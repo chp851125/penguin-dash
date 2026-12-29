@@ -1,5 +1,6 @@
 import { C, ellipse, path, rect, star, type Pen } from '../Pen';
-import { floater, ground, hanging, scenery, sky, stars, standing, wings, wrap, TILE, type MapArt } from './kit';
+import { enrich, floater, ground, hanging, scenery, sky, stars, standing, wings, wrap, TILE, type MapArt } from './kit';
+import { nightExtra } from './props/night';
 
 const house = (wall: string, roof: string) => (p: Pen): void => {
   p.fill(rect(-54, -110, 108, 114, 8), wall);
@@ -22,7 +23,7 @@ const lantern = (color: string) => (p: Pen): void => {
 };
 
 /** 6 糖果夜市 */
-export const nightArt: MapArt = {
+export const nightArt: MapArt = enrich({
   sky: sky('#2b2a6b', '#8b5fb8', (p) => {
     stars(p);
     p.fill(path('M712 56A48 48 0 1 0 748 122A40 40 0 0 1 712 56Z'), '#ffeeb0');
@@ -81,4 +82,4 @@ export const nightArt: MapArt = {
       p.face(0, -28, 0.95, 'mad');
     })],
   },
-};
+}, nightExtra);

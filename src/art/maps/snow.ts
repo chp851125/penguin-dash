@@ -1,5 +1,6 @@
 import { ellipse, path, rect, type Pen } from '../Pen';
-import { clouds, dots, floater, ground, hanging, hills, scenery, sky, standing, wings, type MapArt } from './kit';
+import { clouds, dots, enrich, floater, ground, hanging, hills, scenery, sky, standing, wings, type MapArt } from './kit';
+import { snowExtra } from './props/snow';
 
 const snowPine = (p: Pen): void => {
   p.fill(rect(-7, -28, 14, 32, 4), '#c9b3a6');
@@ -23,7 +24,7 @@ const snowman = (p: Pen): void => {
 };
 
 /** 5 霜糖雪原 */
-export const snowArt: MapArt = {
+export const snowArt: MapArt = enrich({
   sky: sky('#8fb8f0', '#f0f7ff', (p) => dots(p, '#ffffff', 0.75, 0.5, 40)),
   layers: [
     clouds('#ffffff', '#dfeaf8'),
@@ -71,4 +72,4 @@ export const snowArt: MapArt = {
       p.face(0, -52, 0.85, 'mad');
     })],
   },
-};
+}, snowExtra);

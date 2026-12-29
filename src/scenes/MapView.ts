@@ -7,6 +7,9 @@ import type { MapId } from '../core/maps';
 
 let loaded: MapId | null = null;
 
+/** 背景層數多又大張，最多用 2 倍解析度，省手機記憶體 */
+const BACK_SCALE = Math.min(ART_SCALE, 2);
+
 /** 地圖貼圖的 key 前綴 */
 export const mapKey = (id: MapId, part: string): string => `map-${id}-${part}`;
 
@@ -22,12 +25,12 @@ export class MapView {
     }
     loaded = id;
     const art = MAP_ART[id];
-    bake(scene, mapKey(id, 'sky'), art.sky);
-    scene.add.image(0, 0, mapKey(id, 'sky')).setOrigin(0).setScale(1 / ART_SCALE);
+    bake(scene, mapKey(id, 'sky'), art.sky, BACK_SCALE);
+    scene.add.image(0, 0, mapKey(id, 'sky')).setOrigin(0).setScale(1 / BACK_SCALE);
     const strip = (part: string, def: ArtDef, y: number, speed: number, alpha = 1): { sprite: Phaser.GameObjects.TileSprite; speed: number } => {
       const key = mapKey(id, part);
-      bake(scene, key, def);
-      return { speed, sprite: scene.add.tileSprite(0, y, GAME_WIDTH, def.h, key).setOrigin(0).setTileScale(1 / ART_SCALE).setAlpha(alpha) };
+      bake(scene, key, def, BACK_SCALE);
+      return { speed, sprite: scene.add.tileSprite(0, y, GAME_WIDTH, def.h, key).setOrigin(0).setTileScale(1 / BACK_SCALE).setAlpha(alpha) };
     };
     this.tiles = [
       ...art.layers.map((l, i) => strip(`layer${i}`, l.art, l.top ?? GROUND_Y - l.art.oy, l.speed, l.alpha)),
@@ -41,7 +44,7 @@ export class MapView {
   /** distance：鏡頭已前進的距離（遊戲座標） */
   scrollTo(distance: number): void {
     this.tiles.forEach(({ sprite, speed }) => {
-      sprite.tilePositionX = distance * speed * ART_SCALE;
+      sprite.tilePositionX = distance * speed * BACK_SCALE;
     });
     // 飄落位置只由距離決定，暫停時會跟著停
     this.motes.forEach((mote, i) => {

@@ -1,5 +1,6 @@
 import { ellipse, path, star, type Pen } from '../Pen';
-import { dots, floater, ground, hanging, hills, scenery, sky, standing, type MapArt } from './kit';
+import { dots, enrich, floater, ground, hanging, hills, scenery, sky, standing, type MapArt } from './kit';
+import { jellyExtra } from './props/jelly';
 
 const coral = (color: string) => (p: Pen): void => {
   p.line(path('M0 6V-60M0-30Q-34-34-34-74M0-44Q30-50 32-96M-34-60Q-56-64-56-88M32-76Q52-80 54-104'), 18, color);
@@ -19,7 +20,7 @@ const shell = (p: Pen): void => {
 };
 
 /** 7 果凍海底 */
-export const jellyArt: MapArt = {
+export const jellyArt: MapArt = enrich({
   sky: sky('#1f8fc9', '#a6ecec', (p) => {
     [120, 380, 690].forEach((x) => p.fill(path(`M${x} 0H${x + 90}L${x - 40} 540H${x - 220}Z`), '#ffffff', 0.09));
     dots(p, '#ffffff', 0.3, 0.9);
@@ -70,4 +71,4 @@ export const jellyArt: MapArt = {
       p.face(0, -30, 0.9, 'mad');
     })],
   },
-};
+}, jellyExtra);

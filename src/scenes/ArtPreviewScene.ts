@@ -5,7 +5,6 @@ import { CupcakeHills } from '../art/maps/CupcakeHills';
 import { PenguinView, type PenguinPose } from '../art/PenguinView';
 import { C } from '../art/Pen';
 import { PROPS, type PropKey } from '../art/props';
-import { CLASSIC, STRAWBERRY } from '../art/skins';
 import { FONT_FAMILY, GAME_HEIGHT, GAME_WIDTH } from '../config';
 
 const GROUND_Y = 430;
@@ -13,11 +12,11 @@ const PLAYER_X = 250;
 const SPEED = 340;
 const LAP = 5200;
 
-type Page = 'game' | 'gallery' | 'skins';
+type Page = 'game' | 'gallery' | 'poses';
 const NEXT: Record<Page, [Page, string]> = {
   game: ['gallery', '看素材一覽'],
-  gallery: ['skins', '看換裝'],
-  skins: ['game', '看遊戲畫面'],
+  gallery: ['poses', '看企鵝動作'],
+  poses: ['game', '看遊戲畫面'],
 };
 const POSES = [['idle', '站立'], ['run', '奔跑'], ['jump', '跳躍'], ['slide', '滑行'], ['dash', '衝刺'], ['hurt', '受傷']] as const;
 
@@ -59,7 +58,7 @@ export class ArtPreviewScene extends Phaser.Scene {
   }
 
   create(data: { page?: Page }): void {
-    // ?art=skins 可直接開到某一頁
+    // ?art=poses 可直接開到某一頁
     const asked = new URLSearchParams(location.search).get('art') as Page;
     const page = data.page ?? (asked in NEXT ? asked : 'game');
     this.moving = [];
@@ -68,7 +67,7 @@ export class ArtPreviewScene extends Phaser.Scene {
     (Object.keys(PROPS) as PropKey[]).forEach((key) => bake(this, key, PROPS[key]));
     this.map = new CupcakeHills(this, GROUND_Y);
     if (page === 'gallery') this.buildGallery();
-    else if (page === 'skins') this.buildSkins();
+    else if (page === 'poses') this.buildPoses();
     else this.buildCourse();
     this.addSwitch(...NEXT[page]);
   }
@@ -159,26 +158,23 @@ export class ArtPreviewScene extends Phaser.Scene {
     });
   }
 
-  private buildSkins(): void {
+  private buildPoses(): void {
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 40, GAME_HEIGHT - 32, 0xffffff, 0.86);
-    [CLASSIC, STRAWBERRY].forEach((skin, row) => {
-      POSES.forEach(([pose, name], i) => {
-        const x = 84 + i * 158;
-        const y = 214 + row * 242;
-        const view = new PenguinView(this, x, y, skin).setScale(1.3).setPose(pose);
-        if (pose === 'jump') this.hop(view, y);
-        if (row) this.label(x, y + 24, name, 16);
-      });
+    POSES.forEach(([pose, name], i) => {
+      const x = 190 + (i % 3) * 290;
+      const y = 228 + Math.floor(i / 3) * 246;
+      this.add.ellipse(x, y + 4, 112, 13, 0x2c2f63, 0.14);
+      const view = new PenguinView(this, x, y).setScale(1.3).setPose(pose);
+      if (pose === 'jump') this.hop(view, y);
+      this.label(x, y + 26, name, 18);
     });
-    this.label(60, 36, '原版', 20);
-    this.label(60, 250, '草莓裝', 20);
   }
 
   /** 原地跳：站定、起跳、落地，循環播放 */
   private hop(view: PenguinView, ground: number): void {
     const loop = (): void => {
       view.setPose('jump');
-      this.tweens.add({ targets: view, y: ground - 62, duration: 300, yoyo: true, ease: 'Quad.easeOut', onComplete: () => {
+      this.tweens.add({ targets: view, y: ground - 46, duration: 300, yoyo: true, ease: 'Quad.easeOut', onComplete: () => {
         view.setPose('run');
         this.time.delayedCall(450, loop);
       } });

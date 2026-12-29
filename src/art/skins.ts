@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { C, ellipse, path, Pen } from './Pen';
+import { Pen } from './Pen';
 
 /** 企鵝底圖：所有角色共用這 13 格，換色與配件由程式畫上去 */
 export const SHEET = { key: 'penguin', url: 'assets/penguin.webp', w: 360, h: 400, cols: 5 } as const;
@@ -26,8 +26,8 @@ const run = (headY: number, neckY: number): Anchor => ({
 const ANCHORS: Anchor[] = [
   run(209, 262), run(216, 271), run(214, 271), run(213, 270), run(210, 263), run(217, 273), run(217, 274), run(213, 270),
   { head: [211, 248, 0], neck: [211, 303], mouth: [209, 251] },
-  { head: [208, 212, 0.08], neck: [232, 266], mouth: [257, 226] },
-  { head: [211, 267, 0.2], neck: [222, 334], mouth: [263, 293] },
+  { head: [212, 197, 0.06], neck: [241, 251], mouth: [247, 202] },
+  { head: [212, 271, 0.2], neck: [228, 349], mouth: [262, 301] },
   run(217, 274),
   run(213, 270),
 ];
@@ -110,31 +110,3 @@ export function bakeSkin(scene: Phaser.Scene, skin: Skin): string {
 }
 
 export const CLASSIC: Skin = { key: 'classic' };
-
-export const STRAWBERRY: Skin = {
-  key: 'strawberry',
-  body: '#f2809c',
-  scarf: '#35bfa0',
-  hat: (p) => {
-    const brim = 'C82-48 50-63 4-63C-46-63-82-48-96-18';
-    p.clip(ellipse(0, 0, HEAD_R * 2 - 6, HEAD_R * 2 - 6), () => p.line(path(`M96-18${brim}`), 20, C.ink, 0.16));
-    const hood = path(`M-96-18C-102-78-62-130 0-132C62-130 102-78 96-18${brim}Z`);
-    p.shape(hood, '#ff4f6d', 9);
-    p.clip(hood, () => {
-      ([[-76, -52], [-52, -80], [-18, -76], [20, -80], [54, -78], [78, -50], [-34, -106], [2, -104], [38, -106]] as const).forEach(
-        ([x, y]) => p.fill(ellipse(x, y, 7, 11, x / 110), '#ffe08a'),
-      );
-      p.line(path(`M96-18${brim}`), 15, '#ff8ba0');
-    });
-    p.shine(-58, -98, 22, 10, -0.8);
-    p.at(0, -52, 0, 1, () => {
-      p.shape(path('M0-74C-14-92-38-90-46-78C-32-74-26-62-30-52C-16-54-6-60 0-70C6-60 16-54 30-52C26-62 32-74 46-78C38-90 14-92 0-74Z'), '#57c26a', 7);
-      p.line(path('M0-78Q2-92 10-98'), 13);
-      p.line(path('M0-78Q2-92 10-98'), 6, '#57c26a');
-    });
-  },
-  charm: (p) => {
-    for (let i = 0; i < 5; i++) p.at(0, 0, (i / 5) * Math.PI * 2, 1, () => p.shape(ellipse(0, -11, 15, 17), C.white, 5));
-    p.fill(ellipse(0, 0, 14, 14), C.yellow);
-  },
-};

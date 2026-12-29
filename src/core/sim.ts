@@ -1,18 +1,26 @@
 import { BASE_SPEED, bodyBox, newBody, overlaps, PIT_DEPTH, stepBody, type Body, type Input, type Pit, type Platform } from './body';
 import { obstacleBox, type ObstacleKind } from './obstacles';
-import { PATTERNS, REST, type Pattern } from './patterns';
+import { ITEM, type ItemKind } from './items';
+import { PATTERNS, REST, trailPoints, type Pattern } from './patterns';
 import type { MapDef } from './maps';
 import { makeRng, pickWeighted, type Rng } from './rng';
 
 export const STEP = 1 / 120;
 const SPAWN_AHEAD = 1500;
 const KEEP_BEHIND = 500;
+export const HP_MAX = 100;
+const HIT_DAMAGE = 14;
+const FALL_DAMAGE = 20;
+const SODA_HEAL = 18;
+const SODA_EVERY = 14;
 
 export interface Obstacle { id: number; kind: ObstacleKind; x: number; stretch: number; broken: boolean }
 export interface PlacedPlatform extends Platform { id: number }
 export interface PlacedPit extends Pit { id: number }
 
-export type SimEvent = { type: 'jump'; stage: number } | { type: 'land' | 'slide' | 'hit' | 'fall' };
+export interface Item { id: number; kind: ItemKind; x: number; h: number }
+
+export type SimEvent = { type: 'pickup'; kind: ItemKind; x: number; h: number } | { type: 'jump'; stage: number } | { type: 'land' | 'slide' | 'hit' | 'fall' | 'over' };
 
 export interface SimOptions { map: MapDef; seed?: number }
 
@@ -26,7 +34,12 @@ export class Sim {
   hurt = 0;
   /** 掉坑後被泡泡托起的剩餘時間 */
   bubble = 0;
+  hp = HP_MAX;
+  score = 0;
+  coins = 0;
+  over = false;
   obstacles: Obstacle[] = [];
+  items: Item[] = [];
   platforms: PlacedPlatform[] = [];
   pits: PlacedPit[] = [];
   /** 這次 advance 期間發生的事，給畫面與音效用 */
@@ -38,6 +51,8 @@ export class Sim {
   private cursor = 700;
   private lastPattern = '';
   private carry = 0;
+  private sodaAt = 9;
+  private trailCount = 0;
 
   constructor({ map, seed = Date.now() }: SimOptions) {
     this.map = map;
@@ -49,7 +64,7 @@ export class Sim {
     this.events = [];
     this.carry += Math.min(seconds, 0.1);
     let jump = input.jump;
-    while (this.carry >= STEP) {
+    while (this.carry >= STEP && !this.over) {
       this.carry -= STEP;
       this.step({ jump, slide: input.slide });
       jump = false;
@@ -68,6 +83,8 @@ export class Sim {
     this.spawn();
     this.move(input, dt);
     this.collide();
+    this.collect();
+    this.drain(dt);
     this.cleanup();
   }
 
@@ -94,6 +111,7 @@ export class Sim {
 
   private fall(): void {
     this.events.push({ type: 'fall' });
+    this.hp -= FALL_DAMAGE;
     this.bubble = 1.1;
     this.hurt = 0.4;
     this.invincible = Math.max(this.invincible, 2.4);
@@ -112,8 +130,36 @@ export class Sim {
 
   protected hit(): void {
     this.events.push({ type: 'hit' });
+    this.hp -= HIT_DAMAGE;
     this.hurt = 0.5;
     this.invincible = 1.6;
+  }
+
+  private drain(dt: number): void {
+    this.hp -= (1.7 + 0.018 * this.time) * dt;
+    if (this.hp > 0) return;
+    this.hp = 0;
+    this.over = true;
+    this.events.push({ type: 'over' });
+  }
+
+  private collect(): void {
+    const me = bodyBox(this.body, this.x);
+    const taken = this.items.filter((it) => Math.abs(it.x - this.x) < 38 && it.h > me.bottom - 16 && it.h < me.top + 16);
+    if (!taken.length) return;
+    this.items = this.items.filter((it) => !taken.includes(it));
+    taken.forEach((it) => this.pickup(it));
+  }
+
+  protected pickup({ kind, x, h }: Item): void {
+    this.events.push({ type: 'pickup', kind, x, h });
+    this.score += ITEM[kind].score;
+    this.coins += ITEM[kind].coins;
+    if (kind === 'soda') this.heal(SODA_HEAL);
+  }
+
+  protected heal(amount: number): void {
+    this.hp = Math.min(HP_MAX, this.hp + amount);
   }
 
   private spawn(): void {
@@ -139,15 +185,38 @@ export class Sim {
 
   protected place(p: Pattern, at: number, stretch: number): void {
     p.obstacles?.forEach(([kind, x]) => this.obstacles.push({ id: this.nextId++, kind, x: at + x * stretch, stretch, broken: false }));
+    p.trails?.forEach((trail) => trailPoints(trail).forEach(({ x, h }) => {
+      // 每 5 顆放 1 枚金幣，每 23 顆放 1 顆大軟糖
+      const n = ++this.trailCount;
+      const kind: ItemKind = n % 23 === 0 ? 'bigJelly' : n % 61 === 0 ? 'bigCoin' : n % 5 === 0 ? 'coin' : 'jelly';
+      this.items.push({ id: this.nextId++, kind, x: at + x * stretch, h });
+    }));
+    if (p.slot) {
+      const kind = this.slotItem();
+      if (kind) this.items.push({ id: this.nextId++, kind, x: at + p.slot[0] * stretch, h: p.slot[1] });
+    }
     p.pits?.forEach(([x, w]) => this.pits.push({ id: this.nextId++, x: at + x * stretch, w: w * stretch }));
     p.platforms?.forEach(([x, h, w]) => this.platforms.push({ id: this.nextId++, x: at + x * stretch, h, w: w * stretch }));
   }
 
+  /** 決定片段的特殊道具位置要放什麼 */
+  protected slotItem(): ItemKind | null {
+    if (this.time < this.sodaAt - 4) return null;
+    this.sodaAt = Math.max(this.sodaAt, this.time) + SODA_EVERY;
+    return 'soda';
+  }
+
   protected cleanup(): void {
     const edge = this.x - KEEP_BEHIND;
+    if (this.items.length && this.items[0].x < edge) this.items = this.items.filter((it) => it.x >= edge);
     if (this.obstacles.length && this.obstacles[0].x < edge) this.obstacles.shift();
     if (this.pits.length && this.pits[0].x + this.pits[0].w < edge) this.pits.shift();
     if (this.platforms.length && this.platforms[0].x + this.platforms[0].w < edge) this.platforms.shift();
+  }
+
+  /** 含距離分的總分 */
+  get total(): number {
+    return Math.floor(this.score + this.meters);
   }
 
   /** 走了幾公尺 */

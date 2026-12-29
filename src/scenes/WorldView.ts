@@ -4,6 +4,7 @@ import { ellipse, path, rect } from '../art/Pen';
 import { PROPS, type PropKey } from '../art/props';
 import { GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
 import { obstacleLift, type ObstacleKind } from '../core/obstacles';
+import type { ItemKind } from '../core/items';
 import type { Sim } from '../core/sim';
 
 const PLATFORM_CAP = 24;
@@ -36,6 +37,14 @@ const LOOKS: Record<ObstacleKind, Look[]> = {
   hang: [{ key: 'lollipop', dy: -50, scale: 1, swing: true }, { key: 'donut', dy: -54, scale: 1, swing: true }],
   bob: [{ key: 'thornCandy', dy: 0, scale: 0.66 }],
   drop: [{ key: 'pudding', dy: 2, scale: 0.92 }],
+};
+
+const ITEM_LOOK: Record<ItemKind, { keys: PropKey[]; scale: number; float?: boolean }> = {
+  jelly: { keys: ['jellyPink', 'jellyMint', 'jellyPurple'], scale: 0.8 },
+  bigJelly: { keys: ['bigJelly'], scale: 0.85 },
+  coin: { keys: ['coin'], scale: 0.85 },
+  bigCoin: { keys: ['bigCoin'], scale: 0.85 },
+  soda: { keys: ['heartSoda'], scale: 0.95, float: true },
 };
 
 /** 把模擬裡的障礙、平台、坑洞畫到畫面上 */
@@ -80,6 +89,19 @@ export class WorldView {
       image.setPosition(screenX(o.x), GROUND_Y - base - lift + look.dy);
       if (look.swing) image.setAngle(Math.sin(sim.time * 3 + o.id) * 2);
       if (o.kind === 'drop') this.warn(o.id, screenX(o.x), lift);
+    }
+    for (const it of sim.items) {
+      if (!near(it.x, 60)) continue;
+      seen.add(it.id);
+      const { keys, scale, float } = ITEM_LOOK[it.kind];
+      let image = this.sprites.get(it.id);
+      if (!image) {
+        const key = keys[it.id % keys.length];
+        image = placeArt(this.scene, key, PROPS[key], 0, 0).setDepth(DEPTH.item);
+        image.setScale((1 / ART_SCALE) * scale);
+        this.sprites.set(it.id, image);
+      }
+      image.setPosition(screenX(it.x), GROUND_Y - it.h + (float ? Math.sin(sim.time * 5 + it.id) * 6 : 0));
     }
     for (const [id, sprite] of this.sprites) {
       if (seen.has(id)) continue;

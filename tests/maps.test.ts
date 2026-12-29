@@ -9,6 +9,7 @@ describe('地圖', () => {
     const bot = new Bot();
     let hits = 0;
     while (sim.time < 75) {
+      sim.hp = 100;
       sim.advance(1 / 60, bot.next(sim));
       hits += sim.events.filter((e) => e.type === 'hit' || e.type === 'fall').length;
     }

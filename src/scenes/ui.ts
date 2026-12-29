@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { C } from '../art/Pen';
-import { FONT_FAMILY } from '../config';
+import { FONT_FAMILY, GAME_HEIGHT, GAME_WIDTH } from '../config';
 
 export interface TextOptions { size?: number; color?: string; stroke?: number; strokeColor?: string; wrap?: number; align?: 'left' | 'center' | 'right' }
 
@@ -69,4 +69,39 @@ export class Button extends Phaser.GameObjects.Container {
     this.face.fillStyle(this.o.color ?? 0xff5f8a).fillRoundedRect(-w / 2, -h / 2, w, h, r);
     this.face.fillStyle(0xffffff, 0.25).fillRoundedRect(-w / 2 + 8, -h / 2 + 5, w - 16, 7, 3.5);
   }
+}
+
+/** 圓角面板 */
+export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: number, color = 0xffffff, alpha = 1): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics({ x, y });
+  g.fillStyle(0x2c2f63, alpha).fillRoundedRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 26);
+  g.fillStyle(color, alpha).fillRoundedRect(-w / 2, -h / 2, w, h, 22);
+  return g;
+}
+
+/** 蓋住整個畫面的彈出視窗，底下的按鈕會被擋住 */
+export function dialog(scene: Phaser.Scene, w: number, h: number, parts: (cx: number, cy: number) => Phaser.GameObjects.GameObject[]): Phaser.GameObjects.Container {
+  const [cx, cy] = [GAME_WIDTH / 2, GAME_HEIGHT / 2];
+  const shade = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x2c2f63, 0.55).setInteractive();
+  return scene.add.container(0, 0, [shade, panel(scene, cx, cy, w, h), ...parts(cx, cy)]).setDepth(DIALOG_DEPTH);
+}
+export const DIALOG_DEPTH = 30;
+
+/** 遊戲內確認視窗 */
+export function confirm(scene: Phaser.Scene, title: string, body: string, yes: string, onYes: () => void): void {
+  const box = dialog(scene, 560, 290, (cx, cy) => [
+    text(scene, cx, cy - 98, title, { size: 28 }),
+    text(scene, cx, cy - 18, body, { size: 19, wrap: 480 }),
+    new Button(scene, cx - 125, cy + 92, '取消', () => box.destroy(), { w: 200, color: 0x8f95c4 }),
+    new Button(scene, cx + 125, cy + 92, yes, () => {
+      box.destroy();
+      onYes();
+    }, { w: 200 }),
+  ]);
+}
+
+/** 畫面下方短暫出現的訊息 */
+export function toast(scene: Phaser.Scene, message: string): void {
+  const t = text(scene, GAME_WIDTH / 2, GAME_HEIGHT - 60, message, { size: 22, color: C.white, stroke: 8 }).setDepth(DIALOG_DEPTH + 1);
+  scene.tweens.add({ targets: t, alpha: 0, y: t.y - 24, delay: 1500, duration: 400, onComplete: () => t.destroy() });
 }

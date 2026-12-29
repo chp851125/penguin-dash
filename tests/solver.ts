@@ -23,6 +23,12 @@ export function solvable(patterns: readonly Pattern[], speedRatio: number): bool
   const speed = BASE_SPEED * speedRatio;
   while (x < at) {
     const next = new Map<string, Body>();
+    const end = x + speed * DT * HOLD;
+    const near = obstacles.filter((o) => o.x > x - 90 && o.x < end + 90);
+    const terrain = {
+      platforms: platforms.filter((p) => p.x < end + 20 && p.x + p.w > x - 20),
+      pits: pits.filter((p) => p.x < end + 20 && p.x + p.w > x - 20),
+    };
     for (const s of states) {
       for (const action of ['run', 'jump', 'slide'] as const) {
         const b = { ...s };
@@ -30,9 +36,9 @@ export function solvable(patterns: readonly Pattern[], speedRatio: number): bool
         let ok = true;
         for (let i = 0; i < HOLD && ok; i++) {
           px += speed * DT;
-          stepBody(b, px, { jump: action === 'jump' && i === 0, slide: action === 'slide' }, DT, { platforms, pits });
+          stepBody(b, px, { jump: action === 'jump' && i === 0, slide: action === 'slide' }, DT, terrain);
           const box = bodyBox(b, px);
-          ok = b.h > -PIT_DEPTH && !obstacles.some((o) => Math.abs(o.x - px) < 90 && overlaps(box, obstacleBox(o.kind, o.x, px, speedRatio)));
+          ok = b.h > -PIT_DEPTH && !near.some((o) => Math.abs(o.x - px) < 90 && overlaps(box, obstacleBox(o.kind, o.x, px, speedRatio)));
         }
         if (ok) next.set(`${Math.round(b.h / 6)}|${Math.round(b.v / 60)}|${b.jumps}|${b.grounded}`, b);
       }

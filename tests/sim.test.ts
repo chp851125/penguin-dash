@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../src/core/maps';
 import { Sim } from '../src/core/sim';
+import { Bot } from './bot';
 
-const run = (sim: Sim, seconds: number, input = { jump: false, slide: false }): void => {
-  for (let t = 0; t < seconds; t += 1 / 60) sim.advance(1 / 60, input);
+const run = (sim: Sim, seconds: number, immortal = false): void => {
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    if (immortal) sim.hp = 100;
+    sim.advance(1 / 60, { jump: false, slide: false });
+  }
 };
 
 describe('跑酷核心', () => {
@@ -11,7 +15,7 @@ describe('跑酷核心', () => {
     const sim = new Sim({ map: MAPS[0], seed: 1 });
     run(sim, 1);
     const early = sim.speed;
-    run(sim, 30);
+    run(sim, 30, true);
     expect(sim.x).toBeGreaterThan(10000);
     expect(sim.speed).toBeGreaterThan(early);
   });
@@ -32,6 +36,7 @@ describe('跑酷核心', () => {
     let hits = 0;
     let last = -9;
     for (let t = 0; t < 40; t += 1 / 60) {
+      sim.hp = 100;
       sim.advance(1 / 60, { jump: false, slide: false });
       if (sim.events.some((e) => e.type === 'hit')) {
         expect(sim.time - last).toBeGreaterThan(1.5);
@@ -47,5 +52,28 @@ describe('跑酷核心', () => {
     sim.advance(1 / 500, { jump: true, slide: false });
     for (let i = 0; i < 20; i++) sim.advance(1 / 500, { jump: false, slide: false });
     expect(sim.body.h).toBeGreaterThan(0);
+  });
+
+  it('體力會遞減到歸零並結束', () => {
+    const sim = new Sim({ map: MAPS[0], seed: 1 });
+    run(sim, 90);
+    expect(sim.over).toBe(true);
+    expect(sim.hp).toBe(0);
+    expect(sim.time).toBeLessThan(50);
+    expect(sim.total).toBeGreaterThan(sim.meters);
+  });
+
+  it('不受傷並吃道具，可以撐得比較久', () => {
+    const sim = new Sim({ map: MAPS[0], seed: 5 });
+    const bot = new Bot();
+    let sodas = 0;
+    while (!sim.over) {
+      sim.advance(1 / 60, bot.next(sim));
+      sodas += sim.events.filter((e) => e.type === 'pickup' && e.kind === 'soda').length;
+    }
+    expect(sodas).toBeGreaterThan(1);
+    expect(sim.coins).toBeGreaterThan(20);
+    expect(sim.time).toBeGreaterThan(55);
+    expect(sim.time).toBeLessThan(150);
   });
 });

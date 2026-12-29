@@ -117,6 +117,16 @@ const jelly = (color: string): ArtDef => ({
   },
 });
 
+const bigJelly: ArtDef = {
+  w: 84, h: 84, ox: 42, oy: 42,
+  draw: (p) => {
+    [-19, 19].forEach((x) => p.shape(ellipse(x, -22, 20, 20), C.pink, 7));
+    p.shape(path('M-31 24Q-38-26 0-28Q38-26 31 24Q0 33-31 24Z'), C.pink, 7);
+    p.shine(-16, -16, 15, 7);
+    p.face(0, 2, 0.85);
+  },
+};
+
 const coin: ArtDef = {
   w: 50, h: 50, ox: 25, oy: 25,
   draw: (p) => {
@@ -201,7 +211,7 @@ const bonusStar: ArtDef = {
 
 export const OBSTACLES = { pudding, thornCandy, gummyStack, chocoTower, lollipop, donut, icicle, biscuit };
 export const ITEMS = {
-  jellyPink: jelly(C.pink), jellyMint: jelly(C.mint), jellyPurple: jelly(C.purple),
+  jellyPink: jelly(C.pink), jellyMint: jelly(C.mint), jellyPurple: jelly(C.purple), bigJelly,
   coin, bigCoin, heartSoda, magnet, bolt, shield, giantPuff, bonusStar,
 };
 export const PROPS: Record<keyof typeof OBSTACLES | keyof typeof ITEMS, ArtDef> = { ...OBSTACLES, ...ITEMS };

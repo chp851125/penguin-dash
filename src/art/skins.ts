@@ -6,6 +6,10 @@ import { Pen } from './Pen';
 /** 企鵝底圖：所有角色共用這 13 格，換色與配件由程式畫上去 */
 export const SHEET = { key: 'penguin', url: 'assets/penguin.webp', w: 360, h: 400, cols: 5 } as const;
 
+/** 體力歸零時趴倒的圖（使用者提供，已去背、縮到和圖集相同比例）；上方留空間給帽子 */
+export const FAINT = { key: 'penguin-lying', url: 'assets/penguin-faint.webp', w: 440, h: 275, x: 10, y: 55, foot: 262 } as const;
+const FAINT_ANCHOR = { head: [302, 163, 0.1], neck: [186, 177], sweat: [228, 147] } as const;
+
 interface Anchor {
   /** 頭部圓心與傾斜；頭約是半徑 HEAD_R 的圓 */
   head: [x: number, y: number, tilt: number];
@@ -17,7 +21,9 @@ interface Anchor {
 
 /** 頭的半徑（含外框）。畫帽子時外緣要略大於它，才會包住頭 */
 export const HEAD_R = 94;
-const HAT_HEIGHT = 0.82;
+const HAT_HEIGHT = 0.76;
+/** 帽子左右收窄，帽沿才會貼合頭型 */
+const HAT_WIDTH = 0.88;
 const HAT_BRIM = -46;
 
 const run = (headY: number, neckY: number): Anchor => ({
@@ -62,8 +68,8 @@ function tint(d: Uint8ClampedArray, i: number, to: Rgb, base: number, weight: nu
   }
 }
 
-/** only：整張圖就是某一格時給格號，否則依位置判斷 */
-function recolor(image: ImageData, skin: Skin, only?: number): void {
+/** only：整張圖就是某一格時給格號，趴倒的圖給 'faint'，否則依位置判斷 */
+function recolor(image: ImageData, skin: Skin, only?: number | 'faint'): void {
   const d = image.data;
   const body = skin.body ? rgb(skin.body) : null;
   const scarf = skin.scarf ? rgb(skin.scarf) : null;
@@ -75,8 +81,18 @@ function recolor(image: ImageData, skin: Skin, only?: number): void {
     const sat = max ? span / max : 0;
     const weight = Phaser.Math.Clamp((sat - 0.14) / 0.14, 0, 1);
     if (!weight) continue;
-    if (body && b === max && b - r > 8) tint(d, i, body, BODY_LUMA, weight);
+    if (body && b === max && b - r > 8) {
+      // 汗滴維持水藍色
+      const n = i / 4;
+      const [sx, sy] = FAINT_ANCHOR.sweat;
+      if (only === 'faint' && luma(r, g, b) > 125 && Math.hypot((n % image.width) - sx, Math.floor(n / image.width) - sy) < 22) continue;
+      tint(d, i, body, BODY_LUMA, weight);
+    }
     else if (scarf && r === max && sat > 0.4 && g - b < span * 0.2) {
+      if (only === 'faint') {
+        tint(d, i, scarf, SCARF_LUMA, 1);
+        continue;
+      }
       const n = i / 4;
       const x = n % image.width;
       const y = (n - x) / image.width;
@@ -89,12 +105,11 @@ function recolor(image: ImageData, skin: Skin, only?: number): void {
 }
 
 /** 在某一格畫上配件；x、y 是那一格的左上角 */
-function dress(pen: Pen, skin: Skin, cell: number, x: number, y: number): void {
-  const { head, neck } = ANCHORS[cell];
+function dress(pen: Pen, skin: Skin, { head, neck }: { head: readonly [number, number, number]; neck: readonly [number, number] }, x: number, y: number): void {
   if (skin.charm) pen.at(x + neck[0], y + neck[1], head[2], 1, () => skin.charm?.(pen));
   if (skin.hat) pen.at(x + head[0], y + head[1], head[2], 1, () => {
     // 以帽沿為準壓低，避免滑行時帽子頂到懸掛的障礙
-    pen.ctx.transform(1, 0, 0, HAT_HEIGHT, 0, HAT_BRIM * (1 - HAT_HEIGHT));
+    pen.ctx.transform(HAT_WIDTH, 0, 0, HAT_HEIGHT, 0, HAT_BRIM * (1 - HAT_HEIGHT));
     skin.hat?.(pen);
   });
 }
@@ -114,11 +129,11 @@ export function bakeSkin(scene: Phaser.Scene, skin: Skin): string {
     ctx.putImageData(pixels, 0, 0);
   }
   const pen = new Pen(ctx);
-  ANCHORS.forEach((_, i) => {
+  ANCHORS.forEach((anchor, i) => {
     const x = (i % SHEET.cols) * SHEET.w;
     const y = Math.floor(i / SHEET.cols) * SHEET.h;
     tex.add(i, 0, x, y, SHEET.w, SHEET.h);
-    dress(pen, skin, i, x, y);
+    dress(pen, skin, anchor, x, y);
   });
   tex.refresh();
   return key;
@@ -142,7 +157,25 @@ export function bakePortrait(scene: Phaser.Scene, skin: Skin): string {
     recolor(pixels, skin, IDLE);
     ctx.putImageData(pixels, 0, 0);
   }
-  dress(new Pen(ctx), skin, IDLE, -IDLE_SHIFT, 0);
+  dress(new Pen(ctx), skin, ANCHORS[IDLE], -IDLE_SHIFT, 0);
+  tex.refresh();
+  return key;
+}
+
+/** 趴倒的樣子，用到時才產生 */
+export function bakeFaint(scene: Phaser.Scene, skin: Skin): string {
+  const key = `${SHEET.key}-${skin.key}-faint`;
+  if (scene.textures.exists(key)) return key;
+  const tex = scene.textures.createCanvas(key, FAINT.w, FAINT.h);
+  if (!tex) throw new Error(`無法建立造型 ${skin.key}`);
+  const ctx = tex.getContext();
+  ctx.drawImage(scene.textures.get(FAINT.key).getSourceImage() as HTMLImageElement, FAINT.x, FAINT.y);
+  if (skin.body || skin.scarf) {
+    const pixels = ctx.getImageData(0, 0, FAINT.w, FAINT.h);
+    recolor(pixels, skin, 'faint');
+    ctx.putImageData(pixels, 0, 0);
+  }
+  dress(new Pen(ctx), skin, FAINT_ANCHOR, 0, 0);
   tex.refresh();
   return key;
 }
@@ -151,7 +184,7 @@ export function bakePortrait(scene: Phaser.Scene, skin: Skin): string {
 export function releaseSkins(scene: Phaser.Scene, keep: readonly Skin[]): void {
   const used = new Set(keep.map((skin) => `${SHEET.key}-${skin.key}`));
   for (const key of scene.textures.getTextureKeys()) {
-    if (!key.startsWith(`${SHEET.key}-`) || used.has(key)) continue;
+    if (key === FAINT.key || !key.startsWith(`${SHEET.key}-`) || used.has(key)) continue;
     scene.anims.remove(`${key}-run`);
     scene.textures.remove(key);
   }

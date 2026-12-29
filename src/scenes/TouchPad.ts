@@ -5,10 +5,12 @@ const ICON: Record<PadAction, string> = {
   slide: '<path d="M12 19l7-8h-4V5H9v6H5z"/>',
 };
 const LABEL: Record<PadAction, string> = { slide: '蹲下', jump: '跳' };
+/** 電腦上顯示的對應按鍵 */
+const KEYS: Record<PadAction, readonly string[]> = { jump: ['空白鍵', '↑'], slide: ['↓', 'S'] };
 
 /**
  * 畫面左右下角的操作按鈕。用網頁元素而不是畫在畫布裡，
- * 手機螢幕比 16:9 寬時才能放到兩側空白處，不擋畫面。
+ * 多指觸控比較可靠，也能避開手機的瀏海。
  */
 export class TouchPad {
   private readonly root = document.createElement('div');
@@ -23,7 +25,7 @@ export class TouchPad {
       button.tabIndex = -1;
       button.className = `pad-${action}`;
       button.setAttribute('aria-label', LABEL[action]);
-      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[action]}</svg><span>${LABEL[action]}</span>`;
+      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[action]}</svg><span>${LABEL[action]}</span><i class="keys" aria-hidden="true">${KEYS[action].map((k) => `<kbd>${k}</kbd>`).join('')}</i>`;
       const ids = this.held.get(action)!;
       button.addEventListener('pointerdown', (e) => {
         // 不讓按鈕取得焦點，否則空白鍵會變成按按鈕
@@ -67,7 +69,7 @@ export class TouchPad {
     this.root.remove();
   }
 
-  /** 對齊畫布下緣的地面；兩側有空白時往外移 */
+  /** 對齊畫布左右下角 */
   private readonly layout = (): void => {
     // 等畫布先完成縮放
     requestAnimationFrame(() => {

@@ -14,22 +14,46 @@ const deviceScale = (): number => {
 /** 至少 2 倍，縮小顯示仍平滑 */
 export const DETAIL = Math.max(2, Math.ceil(deviceScale() * 2) / 2);
 
-/** 目前畫布要用的倍率：讓畫布像素與螢幕像素一對一 */
-export const renderScale = (): number =>
-  clamp(Math.min(window.innerWidth / GAME_WIDTH, window.innerHeight / GAME_HEIGHT) * window.devicePixelRatio);
+/** 太扁或太高的視窗不再加寬加高 */
+const MAX_VIEW = { w: 1920, h: 960 };
 
 /**
- * 場景仍用 960x540 的座標，由鏡頭放大到實際解析度。
+ * 目前看得到的範圍（場景座標）。960x540 是一定看得到的部分，
+ * 視窗比 16:9 寬時往左右多看一點，比 16:9 高時往下多看一點，畫面就能鋪滿。
+ */
+export const view = { left: 0, right: GAME_WIDTH, width: GAME_WIDTH, height: GAME_HEIGHT, inset: 0 };
+
+/** 依視窗大小更新 view，回傳畫布像素大小 */
+export function measure(): { width: number; height: number } {
+  const [w, h] = [Math.max(1, window.innerWidth), Math.max(1, window.innerHeight)];
+  const k = Math.min(w / GAME_WIDTH, h / GAME_HEIGHT);
+  view.width = Math.min(MAX_VIEW.w, Math.max(GAME_WIDTH, w / k));
+  view.height = Math.min(MAX_VIEW.h, Math.max(GAME_HEIGHT, h / k));
+  view.left = (GAME_WIDTH - view.width) / 2;
+  view.right = view.left + view.width;
+  // 手機瀏海：資訊列往內縮
+  const css = getComputedStyle(document.documentElement);
+  view.inset = Math.max(0, ...['--safe-left', '--safe-right'].map((name) => parseFloat(css.getPropertyValue(name)) || 0)) / k;
+  // 畫布像素與螢幕像素一對一
+  const scale = clamp(k * window.devicePixelRatio);
+  return { width: Math.round(view.width * scale), height: Math.round(view.height * scale) };
+}
+
+/** 有地面的場景貼齊上緣，多出來的高度是地底；選單則上下置中 */
+const GROUNDED = ['Title', 'Game', 'ArtPreview'];
+
+/**
+ * 場景仍用 960x540 的座標，由鏡頭放大到實際解析度並對準 view。
  * 視窗大小改變時一起調整。
  */
 export function sharpen(game: Phaser.Game): void {
   const aim = (scene: Phaser.Scene): void => {
-    scene.cameras?.main?.setOrigin(0, 0).setZoom(game.scale.gameSize.width / GAME_WIDTH);
+    const top = GROUNDED.includes(scene.sys.settings.key) ? 0 : (GAME_HEIGHT - view.height) / 2;
+    scene.cameras?.main?.setOrigin(0, 0).setZoom(game.scale.gameSize.width / view.width).setScroll(view.left, top);
   };
   const resize = (): void => {
-    const k = renderScale();
-    const [w, h] = [Math.round(GAME_WIDTH * k), Math.round(GAME_HEIGHT * k)];
-    if (w !== game.scale.gameSize.width || h !== game.scale.gameSize.height) game.scale.setGameSize(w, h);
+    const { width, height } = measure();
+    if (width !== game.scale.gameSize.width || height !== game.scale.gameSize.height) game.scale.setGameSize(width, height);
     game.scene.scenes.forEach(aim);
   };
   game.events.once(Phaser.Core.Events.READY, () => {

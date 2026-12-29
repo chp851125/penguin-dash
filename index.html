@@ -7,6 +7,7 @@
     <title>企鵝衝衝衝</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐧</text></svg>" />
     <style>
+      :root { --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px); }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe6f5; }
       #game { width: 100%; height: 100%; touch-action: none; }
       canvas { display: block; }
@@ -20,8 +21,16 @@
       }
       .pad svg { width: 46%; fill: currentColor; stroke: #2c2f63; stroke-width: 1.6; stroke-linejoin: round; paint-order: stroke; }
       .pad span { -webkit-text-stroke: 3px #2c2f63; paint-order: stroke fill; }
-      .pad-slide { left: calc(var(--side) + env(safe-area-inset-left)); background: #35cdb0; }
-      .pad-jump { right: calc(var(--side) + env(safe-area-inset-right)); background: #ff5f8a; }
+      .pad-jump { left: calc(var(--side) + env(safe-area-inset-left)); background: #ff5f8a; }
+      .pad-slide { right: calc(var(--side) + env(safe-area-inset-right)); background: #35cdb0; }
+      .keys { display: none; position: absolute; bottom: calc(100% + 10px); gap: 6px; white-space: nowrap; }
+      .pad-jump .keys { left: 0; }
+      .pad-slide .keys { right: 0; }
+      kbd {
+        padding: 6px 9px; border: 3px solid #2c2f63; border-bottom-width: 6px; border-radius: 9px;
+        background: #fff; color: #2c2f63; font: bold 15px/1 "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+      }
+      @media (hover: hover) and (pointer: fine) { .keys { display: flex; } }
       .pad .down { opacity: 1; transform: translateY(4px) scale(.95); box-shadow: 0 1px 0 #2c2f63; }
       #turn { display: none; }
       @media (orientation: portrait) and (pointer: coarse) {

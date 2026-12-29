@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { GAME_WIDTH } from '../config';
 import { TouchPad } from './TouchPad';
 
-/** 鍵盤、左右按鈕與觸控輸入。畫面右半邊點一下也能跳，左半邊按住也能蹲 */
+/** 鍵盤、左右按鈕與觸控輸入。畫面左半邊點一下也能跳，右半邊按住也能蹲 */
 export class Controls {
   private jumpQueued = false;
   private readonly slideKeys: Phaser.Input.Keyboard.Key[];
@@ -25,7 +25,7 @@ export class Controls {
     if (scene.input.manager.pointersTotal < 4) scene.input.addPointer(4 - scene.input.manager.pointersTotal);
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer, over: unknown[]) => {
       if (over.length) return;
-      if (p.worldX < GAME_WIDTH / 2) this.slidePointers.add(p.id);
+      if (p.worldX > GAME_WIDTH / 2) this.slidePointers.add(p.id);
       else {
         this.jumpQueued = true;
         this.jumpPointers.add(p.id);

@@ -3,7 +3,7 @@ import { sound } from '../audio/sound';
 import { bake, placeArt, type ArtDef } from '../art/bake';
 import { C, ellipse, path, rect } from '../art/Pen';
 import { PenguinView } from '../art/PenguinView';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { COVER, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { draw, ODDS, PITY, PRICE, type Machine, type Prize } from '../core/gacha';
 import type { Rarity } from '../core/penguins';
 import { progress } from '../progress';
@@ -125,7 +125,7 @@ export class GachaScene extends Phaser.Scene {
 
   private reveal(prizes: Prize[]): void {
     const box = this.add.container(0, 0).setDepth(DIALOG_DEPTH);
-    const shade = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x2c2f63, 0.92).setInteractive();
+    const shade = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, COVER.w * 1.1, COVER.h * 1.1, 0x2c2f63, 0.92).setInteractive();
     const title = text(this, GAME_WIDTH / 2, 48, '恭喜獲得', { size: 32, color: C.white });
     box.add([shade, title]);
     const single = prizes.length === 1;

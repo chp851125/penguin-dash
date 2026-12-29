@@ -1,6 +1,6 @@
 import type { ObstacleKind } from './obstacles';
 
-export type Tag = 'jump' | 'slide' | 'tall' | 'pit' | 'platform' | 'bob' | 'drop' | 'mix';
+export type Tag = 'jump' | 'slide' | 'tall' | 'pit' | 'platform' | 'bob' | 'drop' | 'mix' | 'foe';
 
 /** 軟糖排列：line 從 x 起一直線；arc 以 x 為中心的弧線，h 為弧頂高度 */
 export type Trail = readonly ['line' | 'arc', x: number, h: number, n: number];
@@ -38,11 +38,14 @@ export const PATTERNS: readonly Pattern[] = [
   { id: 't2', len: 1150, level: 3, tag: 'tall', obstacles: [['tall', 320], ['tall', 820]], trails: [['arc', 320, 250, 9], ['arc', 820, 250, 9]], slot: [570, 60] },
   { id: 't3', len: 1080, level: 3, tag: 'tall', obstacles: [['low', 240], ['tall', 700]], trails: [['arc', 240, 160, 7], ['arc', 700, 250, 9]], slot: [1020, 60] },
   { id: 't4', len: 900, level: 4, tag: 'tall', obstacles: [['tall', 360], ['tall', 425]], trails: [['arc', 392, 270, 11]], slot: [840, 60] },
-  // 坑洞
+  // 斷層
+  { id: 'p0', len: 640, level: 1, tag: 'pit', pits: [[270, 100]], trails: [['arc', 320, 160, 7]], slot: [570, 60] },
   { id: 'p1', len: 700, level: 2, tag: 'pit', pits: [[260, 130]], trails: [['arc', 325, 170, 7]], slot: [620, 60] },
   { id: 'p2', len: 1120, level: 3, tag: 'pit', pits: [[230, 130], [660, 160]], trails: [['arc', 295, 170, 7], ['arc', 740, 180, 8]], slot: [1040, 60] },
   { id: 'p3', len: 860, level: 3, tag: 'pit', pits: [[260, 280]], trails: [['arc', 400, 250, 10]], slot: [780, 60] },
   { id: 'p4', len: 1100, level: 4, tag: 'pit', pits: [[260, 140], [700, 140]], obstacles: [['low', 540]], trails: [['arc', 330, 170, 7], ['arc', 540, 160, 5], ['arc', 770, 170, 7]], slot: [1030, 60] },
+  { id: 'p5', len: 1120, level: 4, tag: 'pit', pits: [[240, 130], [510, 130], [780, 130]], trails: [['arc', 305, 160, 5], ['arc', 575, 160, 5], ['arc', 845, 160, 5]], slot: [1050, 60] },
+  { id: 'p6', len: 1000, level: 3, tag: 'pit', pits: [[260, 130]], obstacles: [['hang', 680]], trails: [['arc', 325, 170, 7], ['line', 590, 18, 5]], slot: [930, 60] },
   // 平台
   { id: 'f1', len: 900, level: 1, tag: 'platform', platforms: [[300, 110, 320]], trails: [['line', 330, 140, 6], ['line', 330, 26, 6]], slot: [590, 170] },
   { id: 'f2', len: 1250, level: 2, tag: 'platform', platforms: [[280, 100, 240], [640, 180, 300]], obstacles: [['low', 800]], trails: [['line', 300, 130, 5], ['line', 660, 210, 6]], slot: [900, 240] },
@@ -56,6 +59,15 @@ export const PATTERNS: readonly Pattern[] = [
   { id: 'd1', len: 720, level: 3, tag: 'drop', obstacles: [['drop', 380]], trails: [['arc', 380, 160, 7]], slot: [650, 60] },
   { id: 'd2', len: 1160, level: 4, tag: 'drop', obstacles: [['drop', 340], ['drop', 760]], trails: [['arc', 340, 160, 7], ['arc', 760, 160, 7]], slot: [1090, 60] },
   { id: 'd3', len: 1200, level: 5, tag: 'drop', obstacles: [['drop', 320], ['drop', 375], ['hang', 800]], trails: [['arc', 347, 200, 9], ['line', 710, 18, 5]], slot: [1130, 60] },
+  // 會動的敵人
+  { id: 'w1', len: 700, level: 1, tag: 'foe', obstacles: [['walk', 380]], trails: [['arc', 380, 160, 7]], slot: [630, 60] },
+  { id: 'w2', len: 1150, level: 2, tag: 'foe', obstacles: [['walk', 360], ['walk', 800]], trails: [['arc', 360, 160, 7], ['arc', 800, 160, 7]], slot: [1080, 60] },
+  { id: 'w3', len: 1000, level: 2, tag: 'foe', obstacles: [['low', 240], ['walk', 660]], trails: [['arc', 240, 160, 7], ['arc', 660, 160, 7]], slot: [930, 60] },
+  { id: 'w4', len: 1080, level: 3, tag: 'foe', pits: [[260, 130]], obstacles: [['walk', 740]], trails: [['arc', 325, 170, 7], ['arc', 740, 160, 7]], slot: [1010, 60] },
+  { id: 'y1', len: 760, level: 2, tag: 'foe', obstacles: [['fly', 400]], trails: [['line', 290, 18, 6]], slot: [690, 60] },
+  { id: 'y2', len: 1180, level: 3, tag: 'foe', obstacles: [['walk', 340], ['fly', 800]], trails: [['arc', 340, 160, 7], ['line', 690, 18, 6]], slot: [1110, 60] },
+  { id: 'y3', len: 1380, level: 4, tag: 'foe', obstacles: [['fly', 340], ['fly', 700], ['walk', 1080]], trails: [['line', 240, 18, 5], ['line', 600, 18, 5], ['arc', 1080, 160, 7]], slot: [1310, 60] },
+  { id: 'y4', len: 1060, level: 4, tag: 'foe', pits: [[260, 150]], obstacles: [['fly', 740]], trails: [['arc', 335, 180, 8], ['line', 630, 18, 6]], slot: [990, 60] },
   // 混合
   { id: 'm1', len: 1050, level: 2, tag: 'mix', obstacles: [['low', 260], ['hang', 700]], trails: [['arc', 260, 160, 7], ['line', 600, 18, 6]], slot: [980, 60] },
   { id: 'm2', len: 1050, level: 3, tag: 'mix', obstacles: [['hang', 260], ['low', 620]], trails: [['line', 160, 18, 5], ['arc', 620, 160, 7]], slot: [980, 60] },

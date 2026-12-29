@@ -17,7 +17,7 @@ const NEXT: Record<Page, [Page, string]> = {
   gallery: ['poses', '看企鵝動作'],
   poses: ['game', '看遊戲畫面'],
 };
-const POSES = [['idle', '站立'], ['run', '奔跑'], ['jump', '跳躍'], ['slide', '滑行'], ['dash', '衝刺'], ['hurt', '受傷']] as const;
+const POSES = [['idle', '站立'], ['run', '奔跑'], ['jump', '跳躍'], ['slide', '滑行'], ['dash', '衝刺'], ['hurt', '受傷'], ['faint', '力竭']] as const;
 
 type Action = 'jump' | 'double' | 'slide' | 'dash';
 interface Obstacle { key: PropKey; x: number; y: number; act: Action }
@@ -151,7 +151,7 @@ export class ArtPreviewScene extends Phaser.Scene {
       });
     });
     POSES.forEach(([pose, name], i) => {
-      const x = 104 + i * 132;
+      const x = 92 + i * 128;
       new PenguinView(this, x, 484).setPose(pose);
       this.label(x, 502, name, 16);
     });
@@ -160,8 +160,8 @@ export class ArtPreviewScene extends Phaser.Scene {
   private buildPoses(): void {
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 40, GAME_HEIGHT - 32, 0xffffff, 0.86);
     POSES.forEach(([pose, name], i) => {
-      const x = 190 + (i % 3) * 290;
-      const y = 228 + Math.floor(i / 3) * 246;
+      const x = 140 + (i % 4) * 226;
+      const y = 228 + Math.floor(i / 4) * 246;
       this.add.ellipse(x, y + 4, 112, 13, 0x2c2f63, 0.14);
       const view = new PenguinView(this, x, y).setScale(1.3).setPose(pose);
       if (pose === 'jump') this.hop(view, y);

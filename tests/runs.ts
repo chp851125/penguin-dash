@@ -7,7 +7,7 @@ import { Bot } from './bot';
 export function checkRuns(part: number, parts: number): void {
   const mine = MAPS.filter((_, i) => i % parts === part);
   it.each(mine.map((m) => [m.name, m] as const))('%s 可以不受傷跑完 75 秒', (_name, map) => {
-    const sim = new Sim({ map, seed: 7 });
+    const sim = new Sim({ map });
     const bot = new Bot();
     let hits = 0;
     while (sim.time < 75) {

@@ -1,5 +1,10 @@
 /** 企鵝的物理：高度 h 以地面為 0、向上為正；時間單位秒、距離單位 px */
 export const BASE_SPEED = 340;
+/** 速度倍率只由距離決定：越跑越快，同一張地圖的同一處每次都一樣 */
+export const MAX_PACE = 2;
+export const paceAt = (x: number): number => Math.min(MAX_PACE, 1.05 + Math.max(0, x) / 35000);
+/** 關卡拉長的幅度比速度小，所以越後面障礙越密 */
+export const stretchAt = (pace: number): number => 1 + (pace - 1) * 0.75;
 export const GRAVITY = 2600;
 export const JUMP_V = [900, 820, 820] as const;
 export const JUMP_BUFFER = 0.12;

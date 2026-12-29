@@ -26,13 +26,17 @@ export interface MapArt {
   /** 坑洞的上下顏色 */
   pit: [string, string];
   platform: { base: string; top: string; dot: string };
-  looks: Record<ObstacleKind, Look[]>;
+  /** 會動的敵人（walk、fly）統一放在 enemies.ts */
+  looks: Record<Exclude<ObstacleKind, 'walk' | 'fly'>, Look[]>;
   /** 這張地圖專屬的吃的東西；沒有就用共用軟糖 */
   treats?: ArtDef[];
   bigTreat?: ArtDef;
   /** 飄在空中的小東西 */
   ambient?: ArtDef[];
 }
+
+/** 併入敵人後的完整地圖 */
+export interface FullMapArt extends Omit<MapArt, 'looks'> { looks: Record<ObstacleKind, Look[]> }
 
 /** 畫在可左右無縫重複的圖磚上：靠邊的東西會在另一側補畫 */
 export function wrap(p: Pen, x: number, y: number, scale: number, draw: () => void): void {
@@ -217,6 +221,6 @@ export function enrich(art: MapArt, x: Extra): MapArt {
   const near = layers.findIndex((l) => l.top === undefined && l.speed >= 0.3);
   layers.splice(near, 0, { speed: 0.23, alpha: 0.85, art: scenery(260, x.mid) });
   layers.push({ speed: 0.62, alpha: 0.88, art: scenery(100, x.road) });
-  const looks = Object.fromEntries((Object.keys(art.looks) as ObstacleKind[]).map((k) => [k, [...art.looks[k], ...(x.looks[k] ?? [])]])) as MapArt['looks'];
+  const looks = Object.fromEntries((Object.keys(art.looks) as (keyof MapArt['looks'])[]).map((k) => [k, [...art.looks[k], ...(x.looks[k] ?? [])]])) as MapArt['looks'];
   return { ...art, layers, looks, treats: x.treats, bigTreat: x.bigTreat, ambient: x.ambient };
 }

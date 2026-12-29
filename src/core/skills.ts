@@ -260,9 +260,10 @@ export class Skills {
   /** 把障礙變成幾顆點心 */
   private convert(o: Obstacle, to: ItemKind, count: number): void {
     o.broken = true;
-    this.sim.events.push({ type: 'morph', x: o.x, kind: o.kind });
+    const x = this.sim.where(o);
+    this.sim.events.push({ type: 'morph', x, kind: o.kind });
     const h = o.kind === 'hang' ? 40 : 55;
-    for (let i = 0; i < count; i++) this.sim.addItem(to, o.x + (i - (count - 1) / 2) * 42, h + (i % 2) * 40);
+    for (let i = 0; i < count; i++) this.sim.addItem(to, x + (i - (count - 1) / 2) * 42, h + (i % 2) * 40);
   }
 
   private path(x: number): number {

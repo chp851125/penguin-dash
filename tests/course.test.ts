@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { bodyBox, newBody, overlaps, SLIDE_BOX, STAND_BOX } from '../src/core/body';
+import { mapSeed, MAPS } from '../src/core/maps';
+import { obstacleBox } from '../src/core/obstacles';
+import { Sim } from '../src/core/sim';
+
+/** 不死、什麼都不按地跑一段，記下經過的所有障礙與斷層位置 */
+function layout(sim: Sim, meters: number, onStep: (sim: Sim) => void = () => {}): string[] {
+  const seen = new Set<string>();
+  while (sim.x < meters * 10) {
+    sim.hp = 100;
+    onStep(sim);
+    sim.advance(1 / 60, { jump: false, slide: false });
+    sim.obstacles.forEach((o) => seen.add(`${o.kind}@${o.x.toFixed(3)}`));
+    sim.pits.forEach((p) => seen.add(`pit@${p.x.toFixed(3)}`));
+  }
+  return [...seen];
+}
+
+describe('固定關卡', () => {
+  it('同一張地圖每次都一樣，不同地圖不一樣', () => {
+    expect(new Set(MAPS.map((m) => mapSeed(m.id))).size).toBe(MAPS.length);
+    const first = layout(new Sim({ map: MAPS[0] }), 2000);
+    expect(layout(new Sim({ map: MAPS[0] }), 2000)).toEqual(first);
+    expect(first).not.toEqual(layout(new Sim({ map: { ...MAPS[1], weights: MAPS[0].weights } }), 2000));
+  });
+
+  it('衝刺和獎勵時間不會改變後面的配置', () => {
+    // 路上自然吃到的星星不算，只在指定的地方進入一次獎勵時間
+    const plain = new Set(layout(new Sim({ map: MAPS[4] }), 3000, (sim) => { sim.stars = 0; }));
+    let done = false;
+    const boosted = layout(new Sim({ map: MAPS[4] }), 2950, (sim) => {
+      sim.stars = 0;
+      if (sim.x > 3000 && sim.x < 6000) sim.dash = 0.5;
+      if (sim.x > 9000 && !done) {
+        done = true;
+        sim.stars = 4;
+        sim.addItem('star', sim.x + 5, sim.body.h + 40);
+      }
+    });
+    expect(done).toBe(true);
+    expect(boosted.filter((o) => !plain.has(o))).toEqual([]);
+    expect(boosted.some((o) => Number(o.split('@')[1]) > 20000)).toBe(true);
+  });
+
+  it('每張地圖 1,500 公尺內都有斷層和會動的敵人', () => {
+    for (const map of MAPS) {
+      const found = layout(new Sim({ map }), 1500);
+      expect(found.some((o) => o.startsWith('pit')), map.name).toBe(true);
+      expect(found.some((o) => /^(walk|fly)/.test(o)), map.name).toBe(true);
+    }
+  });
+
+  it('懸掛物和俯衝的敵人：站著會撞到，蹲下剛好過', () => {
+    for (const kind of ['hang', 'fly'] as const) {
+      const box = obstacleBox(kind, 100, 100, 1);
+      expect(overlaps(bodyBox(newBody(), 100), box), kind).toBe(true);
+      expect(overlaps(bodyBox({ ...newBody(), sliding: true }, 100), box), kind).toBe(false);
+      expect(STAND_BOX.height - box.bottom, kind).toBeGreaterThan(20);
+      expect(box.bottom - SLIDE_BOX.height, kind).toBeLessThan(16);
+    }
+  });
+
+  it('會動的敵人會比地面更快接近', () => {
+    const far = obstacleBox('walk', 400, 0, 1).left;
+    const near = obstacleBox('walk', 400, 300, 1).left - 300;
+    expect(far - near).toBeGreaterThan(300 * 1.3);
+  });
+});

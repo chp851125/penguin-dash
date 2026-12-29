@@ -7,6 +7,9 @@ export function driver(game: Phaser.Game): { go: (scene: string, data?: object) 
   let now = performance.now();
   const bot = new Bot();
   game.loop.sleep();
+  // 補間動畫看的是系統時鐘，一起快轉
+  const base = Date.now() - now;
+  Date.now = () => Math.round(base + now);
   const frames = (n: number, useBot = false): unknown => {
     let sim: Sim | undefined;
     for (let i = 0; i < n; i++) {

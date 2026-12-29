@@ -1,6 +1,9 @@
 import * as Phaser from 'phaser';
+import { ART_SCALE, bake, placeArt } from '../art/bake';
 import { C } from '../art/Pen';
+import { ITEMS } from '../art/props';
 import { FONT_FAMILY, GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { progress } from '../progress';
 
 export interface TextOptions { size?: number; color?: string; stroke?: number; strokeColor?: string; wrap?: number; align?: 'left' | 'center' | 'right' }
 
@@ -105,4 +108,17 @@ export function confirm(scene: Phaser.Scene, title: string, body: string, yes: s
 export function toast(scene: Phaser.Scene, message: string): void {
   const t = text(scene, GAME_WIDTH / 2, GAME_HEIGHT - 60, message, { size: 22, color: C.white, stroke: 8 }).setDepth(DIALOG_DEPTH + 1);
   scene.tweens.add({ targets: t, alpha: 0, y: t.y - 24, delay: 1500, duration: 400, onComplete: () => t.destroy() });
+}
+
+/** 右上角的持有金幣；回傳更新函式 */
+export function coinBadge(scene: Phaser.Scene, y = 42): () => void {
+  bake(scene, 'coin', ITEMS.coin);
+  const amount = text(scene, GAME_WIDTH - 26, y, '', { size: 24, color: C.white, stroke: 7, align: 'right' });
+  const icon = placeArt(scene, 'coin', ITEMS.coin, 0, y).setScale(0.8 / ART_SCALE);
+  const refresh = (): void => {
+    amount.setText(progress.data.coins.toLocaleString('en-US'));
+    icon.setX(amount.x - amount.width - 14);
+  };
+  refresh();
+  return refresh;
 }

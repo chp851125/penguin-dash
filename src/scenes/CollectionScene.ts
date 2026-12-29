@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { ART_SCALE, bake } from '../art/bake';
+import { PenguinView } from '../art/PenguinView';
 import { C } from '../art/Pen';
 import { PET_ART } from '../art/pets';
 import { bakePortrait, SKINS } from '../art/skins';
@@ -9,7 +10,7 @@ import { progress } from '../progress';
 import { petKey } from './PetView';
 import { Button, panel, text } from './ui';
 
-const RARITY_COLOR: Record<Rarity, number> = { N: 0x9fb0cf, R: 0x4fb3f0, SR: 0xa96cf0, SSR: 0xffb020 };
+export const RARITY_COLOR: Record<Rarity, number> = { N: 0x9fb0cf, R: 0x4fb3f0, SR: 0xa96cf0, SSR: 0xffb020 };
 const CELL = { w: 108, h: 172 };
 const DETAIL_X = 780;
 
@@ -17,7 +18,7 @@ export type Tab = 'penguin' | 'pet';
 const TABS: [Tab, string][] = [['penguin', '企鵝'], ['pet', '寵物']];
 
 interface Entry { id: string; perk: Perk; image: (scene: Phaser.Scene, x: number, y: number, scale: number) => Phaser.GameObjects.Image }
-const ENTRIES: Record<Tab, Entry[]> = {
+export const ENTRIES: Record<Tab, Entry[]> = {
   penguin: PENGUIN_IDS.map((id) => ({ id, perk: PENGUINS[id], image: (scene, x, y, scale) => scene.add.image(x, y, bakePortrait(scene, SKINS[id])).setScale(0.31 * scale) })),
   pet: PET_IDS.map((id) => ({ id, perk: PETS[id], image: (scene, x, y, scale) => {
     bake(scene, petKey(id), PET_ART[id]);
@@ -36,6 +37,10 @@ export class CollectionScene extends Phaser.Scene {
     super('Collection');
   }
 
+  preload(): void {
+    PenguinView.preload(this);
+  }
+
   create(data: { tab?: Tab }): void {
     this.cameras.main.setBackgroundColor('#bfe9fb');
     this.tab = data.tab ?? 'penguin';
@@ -51,14 +56,21 @@ export class CollectionScene extends Phaser.Scene {
 
   private card({ id, perk, image }: Entry, x: number, y: number): void {
     const box = this.add.graphics({ x, y });
-    image(this, x, y - 26, 1);
-    text(this, x, y + 46, perk.name, { size: 18 });
+    const picture = image(this, x, y - 26, 1);
+    if (!this.level(id)) picture.setTint(0x59608f).setTintMode(Phaser.TintModes.FILL).setAlpha(0.35);
+    text(this, x, y + 46, perk.name, { size: 18, color: this.level(id) ? C.ink : '#8f95c4' });
     const tag = text(this, x, y + 70, '', { size: 14, color: C.white });
     this.cards.set(id, { box, tag, perk });
     this.add.zone(x, y, CELL.w, CELL.h).setInteractive({ useHandCursor: true }).on('pointerup', () => {
       this.selected = id;
       this.refresh();
     });
+  }
+
+  /** 擁有的等級；沒有則為 0 */
+  private level(id: string): number {
+    const owned: Record<string, number | undefined> = this.tab === 'pet' ? progress.data.pets : progress.data.penguins;
+    return owned[id] ?? 0;
   }
 
   private role(id: string): string {
@@ -90,8 +102,15 @@ export class CollectionScene extends Phaser.Scene {
       text(this, DETAIL_X, 268, perk.name, { size: 28 }),
       text(this, DETAIL_X, 300, perk.rarity, { size: 18, color: `#${RARITY_COLOR[perk.rarity].toString(16).padStart(6, '0')}` }),
       text(this, DETAIL_X, 346, perk.note(1), { size: 18, wrap: 260 }),
-      ...(this.tab === 'penguin' ? this.penguinButtons(this.selected as PenguinId) : this.petButtons(this.selected as PetId)),
+      ...(!this.level(this.selected) ? this.missing() : this.tab === 'penguin' ? this.penguinButtons(this.selected as PenguinId) : this.petButtons(this.selected as PetId)),
     ]);
+  }
+
+  private missing(): Phaser.GameObjects.GameObject[] {
+    return [
+      text(this, DETAIL_X, 408, '還沒有獲得', { size: 18, color: '#8f95c4' }),
+      new Button(this, DETAIL_X, 460, '去扭蛋機', () => this.scene.start('Gacha', { machine: this.tab }), { w: 240, h: 48, color: 0xffa032 }),
+    ];
   }
 
   private action(y: number, label: string, color: number, change: Parameters<typeof progress.update>[0]): Button {

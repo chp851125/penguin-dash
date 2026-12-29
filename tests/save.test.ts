@@ -64,8 +64,43 @@ describe('存檔', () => {
   });
 
   it('拒絕不合理的內容', () => {
-    for (const bad of [null, [], {}, { ...newSave(), coins: -1 }, { ...newSave(), coins: '9' }, { ...newSave(), best: { a: NaN } }, { ...newSave(), version: 99 }]) {
+    for (const bad of [null, [], {}, { ...newSave(), coins: -1 }, { ...newSave(), coins: '9' }, { ...newSave(), best: { a: NaN } }, { ...newSave(), version: 99 }, { ...newSave(), penguins: { dragon: 1 } }, { ...newSave(), pets: { bunny: 11 } }, { ...newSave(), maps: ['mars'] }, { ...newSave(), crumbs: 1.5 }]) {
       expect(() => parseSave(bad)).toThrow();
     }
+  });
+
+  it('第 1 版存檔自動轉換：保留金幣與紀錄，依最高分補開地圖', () => {
+    const old = { version: 1, coins: 120, best: { cupcake: 4200, snow: 10 }, map: 'snow', penguin: 'star', relay: null, pet: 'cat' };
+    const data = parseSave(old);
+    expect(data.version).toBe(2);
+    expect(data.coins).toBe(420);
+    expect(data.best).toEqual(old.best);
+    expect(data.maps).toEqual(['cupcake', 'matcha', 'snow']);
+    expect(data.penguin).toBe('bobo');
+  });
+
+  it('匯出再匯入可以還原', () => {
+    const a = new SaveStore(new MemoryStorage());
+    a.update((d) => { Object.assign(d, { coins: 777, penguins: { bobo: 3, star: 2 }, penguin: 'star' }); });
+    const m = new MemoryStorage();
+    const b = new SaveStore(m);
+    b.import(a.export());
+    expect(b.data).toEqual(a.data);
+    expect(new SaveStore(m).data).toEqual(a.data);
+  });
+
+  it('匯入失敗時不更動原存檔', () => {
+    const m = new MemoryStorage();
+    const s = new SaveStore(m);
+    s.update((d) => { d.coins = 55; });
+    const before = m.getItem('penguin-dash:save');
+    for (const bad of ['', 'hello', '[]', '{"version":2}', '{"version":1,"coins":-5}']) expect(() => s.import(bad), bad).toThrow();
+    expect(s.data.coins).toBe(55);
+    expect(m.getItem('penguin-dash:save')).toBe(before);
+  });
+
+  it('不能使用沒有的角色與地圖', () => {
+    const data = parseSave({ ...newSave(), penguin: 'star', relay: 'sea', pet: 'cat', map: 'galaxy' });
+    expect([data.penguin, data.relay, data.pet, data.map]).toEqual(['bobo', null, null, 'cupcake']);
   });
 });

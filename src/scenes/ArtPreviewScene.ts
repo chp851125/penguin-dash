@@ -5,12 +5,21 @@ import { CupcakeHills } from '../art/maps/CupcakeHills';
 import { PenguinView, type PenguinPose } from '../art/PenguinView';
 import { C } from '../art/Pen';
 import { PROPS, type PropKey } from '../art/props';
+import { CLASSIC, STRAWBERRY } from '../art/skins';
 import { FONT_FAMILY, GAME_HEIGHT, GAME_WIDTH } from '../config';
 
 const GROUND_Y = 430;
 const PLAYER_X = 250;
 const SPEED = 340;
 const LAP = 5200;
+
+type Page = 'game' | 'gallery' | 'skins';
+const NEXT: Record<Page, [Page, string]> = {
+  game: ['gallery', '看素材一覽'],
+  gallery: ['skins', '看換裝'],
+  skins: ['game', '看遊戲畫面'],
+};
+const POSES = [['idle', '站立'], ['run', '奔跑'], ['jump', '跳躍'], ['slide', '滑行'], ['dash', '衝刺'], ['hurt', '受傷（暫用）']] as const;
 
 type Action = 'jump' | 'double' | 'slide' | 'dash';
 interface Obstacle { key: PropKey; x: number; y: number; act: Action }
@@ -49,15 +58,19 @@ export class ArtPreviewScene extends Phaser.Scene {
     PenguinView.preload(this);
   }
 
-  create(data: { gallery?: boolean }): void {
+  create(data: { page?: Page }): void {
+    // ?art=skins 可直接開到某一頁
+    const asked = new URLSearchParams(location.search).get('art') as Page;
+    const page = data.page ?? (asked in NEXT ? asked : 'game');
     this.moving = [];
     // ?art&at=1500 從指定距離開始，方便檢查某一段
     this.distance = Number(new URLSearchParams(location.search).get('at')) || 0;
     (Object.keys(PROPS) as PropKey[]).forEach((key) => bake(this, key, PROPS[key]));
     this.map = new CupcakeHills(this, GROUND_Y);
-    if (data.gallery) this.buildGallery();
+    if (page === 'gallery') this.buildGallery();
+    else if (page === 'skins') this.buildSkins();
     else this.buildCourse();
-    this.addSwitch(data.gallery ? '看遊戲畫面' : '看素材一覽', !data.gallery);
+    this.addSwitch(...NEXT[page]);
   }
 
   update(_time: number, delta: number): void {
@@ -127,28 +140,46 @@ export class ArtPreviewScene extends Phaser.Scene {
 
   private buildGallery(): void {
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 40, GAME_HEIGHT - 32, 0xffffff, 0.86);
-    const label = (x: number, y: number, text: string, size: number): Phaser.GameObjects.Text =>
-      this.add.text(x, y, text, { fontFamily: FONT_FAMILY, fontSize: `${size}px`, fontStyle: 'bold', color: C.ink, resolution: 2 }).setOrigin(0.5);
     GALLERY.forEach(([title, list], row) => {
       const top = 34 + row * 178;
-      label(70, top + 10, title, 22);
+      this.label(70, top + 10, title, 22);
       list.forEach(([key, name, scale], i) => {
         const x = 78 + (i * (GAME_WIDTH - 156)) / (list.length - 1);
         const image = placeArt(this, key, PROPS[key], x, 0);
         image.setOrigin(0.5).setScale(image.scale * scale);
         if (key === 'lollipop' || key === 'donut') image.setCrop(0, image.height * 0.5, image.width, image.height * 0.5).setY(top + 40);
         else image.setY(top + (row ? 74 : 86));
-        label(x, top + (row ? 122 : 154), name, 16);
+        this.label(x, top + (row ? 122 : 154), name, 16);
       });
     });
-    ([['idle', '站立'], ['run', '奔跑'], ['jump', '跳躍'], ['slide', '滑行'], ['dash', '衝刺'], ['hurt', '受傷（暫用）']] as const).forEach(([pose, name], i) => {
+    POSES.forEach(([pose, name], i) => {
       const x = 104 + i * 132;
       new PenguinView(this, x, 484).setPose(pose);
-      label(x, 502, name, 16);
+      this.label(x, 502, name, 16);
     });
   }
 
-  private addSwitch(text: string, gallery: boolean): void {
+  private buildSkins(): void {
+    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 40, GAME_HEIGHT - 32, 0xffffff, 0.86);
+    [CLASSIC, STRAWBERRY].forEach((skin, row) => {
+      POSES.forEach(([pose, name], i) => {
+        const x = 104 + i * 150;
+        const y = 214 + row * 242;
+        new PenguinView(this, x, y, skin).setScale(1.3).setPose(pose);
+        if (row) this.label(x, y + 24, name, 16);
+      });
+    });
+    this.label(60, 36, '原版', 20);
+    this.label(60, 250, '草莓裝', 20);
+  }
+
+  private label(x: number, y: number, text: string, size: number): void {
+    this.add
+      .text(x, y, text, { fontFamily: FONT_FAMILY, fontSize: `${size}px`, fontStyle: 'bold', color: C.ink, resolution: 2 })
+      .setOrigin(0.5);
+  }
+
+  private addSwitch(page: Page, text: string): void {
     this.add
       .text(GAME_WIDTH - 16, GAME_HEIGHT - 12, text, {
         fontFamily: FONT_FAMILY, fontSize: '18px', fontStyle: 'bold', color: C.white, backgroundColor: C.ink,
@@ -156,6 +187,6 @@ export class ArtPreviewScene extends Phaser.Scene {
       })
       .setOrigin(1)
       .setInteractive({ useHandCursor: true })
-      .on('pointerup', () => this.scene.restart({ gallery }));
+      .on('pointerup', () => this.scene.restart({ page }));
   }
 }

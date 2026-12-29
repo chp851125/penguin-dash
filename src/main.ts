@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from './config';
 import { ArtPreviewScene } from './scenes/ArtPreviewScene';
+import { CollectionScene } from './scenes/CollectionScene';
 import { GameScene } from './scenes/GameScene';
 import { progress } from './progress';
 import { MapSelectScene } from './scenes/MapSelectScene';
@@ -17,7 +18,7 @@ const game = new Phaser.Game({
     width: GAME_WIDTH,
     height: GAME_HEIGHT,
   },
-  scene: new URLSearchParams(location.search).has('art') ? [ArtPreviewScene] : [TitleScene, MapSelectScene, GameScene, SettingsScene],
+  scene: new URLSearchParams(location.search).has('art') ? [ArtPreviewScene] : [TitleScene, MapSelectScene, CollectionScene, GameScene, SettingsScene],
 });
 
 // 開發時方便從主控台檢查狀態

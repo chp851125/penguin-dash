@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import type { PenguinId } from '../core/penguins';
 import { Pen } from './Pen';
 
 /** 企鵝底圖：所有角色共用這 13 格，換色與配件由程式畫上去 */
@@ -58,7 +59,8 @@ function tint(d: Uint8ClampedArray, i: number, to: Rgb, base: number, weight: nu
   }
 }
 
-function recolor(image: ImageData, skin: Skin): void {
+/** only：整張圖就是某一格時給格號，否則依位置判斷 */
+function recolor(image: ImageData, skin: Skin, only?: number): void {
   const d = image.data;
   const body = skin.body ? rgb(skin.body) : null;
   const scarf = skin.scarf ? rgb(skin.scarf) : null;
@@ -75,7 +77,7 @@ function recolor(image: ImageData, skin: Skin): void {
       const n = i / 4;
       const x = n % image.width;
       const y = (n - x) / image.width;
-      const cell = Math.floor(y / SHEET.h) * SHEET.cols + Math.floor(x / SHEET.w);
+      const cell = only ?? Math.floor(y / SHEET.h) * SHEET.cols + Math.floor(x / SHEET.w);
       const mouth = ANCHORS[cell]?.mouth;
       if (mouth && Math.hypot((x % SHEET.w) - mouth[0], (y % SHEET.h) - mouth[1]) < 29) continue;
       tint(d, i, scarf, SCARF_LUMA, 1);
@@ -109,4 +111,48 @@ export function bakeSkin(scene: Phaser.Scene, skin: Skin): string {
   return key;
 }
 
-export const CLASSIC: Skin = { key: 'classic' };
+const IDLE = 8;
+
+/** 只畫站立那一格，給選角畫面用，比整張圖集省記憶體 */
+export function bakePortrait(scene: Phaser.Scene, skin: Skin): string {
+  const key = `portrait-${skin.key}`;
+  if (scene.textures.exists(key)) return key;
+  const tex = scene.textures.createCanvas(key, SHEET.w, SHEET.h);
+  if (!tex) throw new Error(`無法建立頭像 ${skin.key}`);
+  const ctx = tex.getContext();
+  const source = scene.textures.get(SHEET.key).getSourceImage() as HTMLImageElement;
+  ctx.drawImage(source, -(IDLE % SHEET.cols) * SHEET.w, -Math.floor(IDLE / SHEET.cols) * SHEET.h);
+  if (skin.body || skin.scarf) {
+    const pixels = ctx.getImageData(0, 0, SHEET.w, SHEET.h);
+    recolor(pixels, skin, IDLE);
+    ctx.putImageData(pixels, 0, 0);
+  }
+  tex.refresh();
+  return key;
+}
+
+/** 釋放目前用不到的造型圖集 */
+export function releaseSkins(scene: Phaser.Scene, keep: readonly Skin[]): void {
+  const used = new Set(keep.map((skin) => `${SHEET.key}-${skin.key}`));
+  for (const key of scene.textures.getTextureKeys()) {
+    if (!key.startsWith(`${SHEET.key}-`) || used.has(key)) continue;
+    scene.anims.remove(`${key}-run`);
+    scene.textures.remove(key);
+  }
+}
+
+const skin = (key: PenguinId, body?: string, scarf?: string): Skin => ({ key, body, scarf });
+
+/** 10 種企鵝的配色；帽子與配件之後再加 */
+export const SKINS: Record<PenguinId, Skin> = {
+  bobo: skin('bobo'),
+  peach: skin('peach', '#f28a9e', '#f3ecff'),
+  mint: skin('mint', '#33b597', '#3f7fe0'),
+  lemon: skin('lemon', '#e6ad1e', '#46b06a'),
+  grape: skin('grape', '#8a5fd0', '#ffc93a'),
+  sea: skin('sea', '#45a6e6', '#f2f6ff'),
+  caramel: skin('caramel', '#a7683c', '#ff9636'),
+  matcha: skin('matcha', '#7bab49', '#ff9cba'),
+  sakura: skin('sakura', '#df7cc0', '#e2485a'),
+  star: skin('star', '#392e88', '#ffc93a'),
+};

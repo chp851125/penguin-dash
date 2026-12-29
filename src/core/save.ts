@@ -1,3 +1,5 @@
+import { isPenguin, type PenguinId } from './penguins';
+
 /** 存檔：全部放在 penguin-dash: 開頭的 key，不碰同網域其他網站的資料 */
 export const PREFIX = 'penguin-dash:';
 const SAVE_KEY = `${PREFIX}save`;
@@ -11,9 +13,12 @@ export interface SaveData {
   best: Record<string, number>;
   /** 上次選的地圖 */
   map: string;
+  /** 出場與接力的企鵝；接力可以不帶 */
+  penguin: PenguinId;
+  relay: PenguinId | null;
 }
 
-export const newSave = (): SaveData => ({ version: SAVE_VERSION, coins: 0, best: {}, map: 'cupcake' });
+export const newSave = (): SaveData => ({ version: SAVE_VERSION, coins: 0, best: {}, map: 'cupcake', penguin: 'bobo', relay: null });
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= Number.MAX_SAFE_INTEGER;
@@ -25,7 +30,15 @@ export function parseSave(raw: unknown): SaveData {
   if (!isCount(raw.coins)) throw new Error('金幣數量不正確');
   if (!isRecord(raw.best) || !Object.values(raw.best).every(isCount)) throw new Error('最高分資料不正確');
   if (raw.map !== undefined && typeof raw.map !== 'string') throw new Error('地圖資料不正確');
-  return { version: SAVE_VERSION, coins: raw.coins, best: { ...raw.best } as Record<string, number>, map: raw.map ?? 'cupcake' };
+  const penguin = isPenguin(raw.penguin) ? raw.penguin : 'bobo';
+  return {
+    version: SAVE_VERSION,
+    coins: raw.coins,
+    best: { ...raw.best } as Record<string, number>,
+    map: raw.map ?? 'cupcake',
+    penguin,
+    relay: isPenguin(raw.relay) && raw.relay !== penguin ? raw.relay : null,
+  };
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;

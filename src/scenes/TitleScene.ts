@@ -2,9 +2,8 @@ import * as Phaser from 'phaser';
 import { CupcakeHills } from '../art/maps/CupcakeHills';
 import { C } from '../art/Pen';
 import { PenguinView } from '../art/PenguinView';
-import { FONT_FAMILY, GAME_WIDTH } from '../config';
-
-const GROUND_Y = 430;
+import { FONT_FAMILY, GAME_WIDTH, GROUND_Y } from '../config';
+import { Button } from './ui';
 
 export class TitleScene extends Phaser.Scene {
   private map!: CupcakeHills;
@@ -33,6 +32,11 @@ export class TitleScene extends Phaser.Scene {
       .setOrigin(0.5);
     this.add.ellipse(GAME_WIDTH / 2, GROUND_Y + 12, 170, 20, 0x2c2f63, 0.16);
     new PenguinView(this, GAME_WIDTH / 2, GROUND_Y + 10).setScale(1.7);
+    const start = (): void => {
+      this.scene.start('Game');
+    };
+    new Button(this, GAME_WIDTH / 2, 484, '開始遊戲', start, { w: 220, h: 56, size: 26 });
+    this.input.keyboard?.once('keydown-SPACE', start);
   }
 
   update(time: number): void {

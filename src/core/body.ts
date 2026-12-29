@@ -1,0 +1,87 @@
+/** 企鵝的物理：高度 h 以地面為 0、向上為正；時間單位秒、距離單位 px */
+export const BASE_SPEED = 340;
+export const GRAVITY = 2600;
+export const JUMP_V = [900, 820, 820] as const;
+export const FAST_FALL_V = -1050;
+export const JUMP_BUFFER = 0.12;
+export const COYOTE = 0.08;
+export const PIT_DEPTH = 110;
+
+export const STAND_BOX = { half: 20, height: 88 };
+export const SLIDE_BOX = { half: 24, height: 52 };
+
+export interface Input {
+  /** 這一步剛按下跳 */
+  jump: boolean;
+  /** 目前按住滑行 */
+  slide: boolean;
+}
+
+export interface Platform { x: number; h: number; w: number }
+export interface Pit { x: number; w: number }
+export interface Terrain { platforms: readonly Platform[]; pits: readonly Pit[]; ignorePits?: boolean }
+
+export interface Body {
+  h: number;
+  v: number;
+  /** 已用掉的跳躍次數 */
+  jumps: number;
+  grounded: boolean;
+  sliding: boolean;
+  coyote: number;
+  buffer: number;
+}
+
+export const newBody = (): Body => ({ h: 0, v: 0, jumps: 0, grounded: true, sliding: false, coyote: 0, buffer: 0 });
+
+export const overPit = (x: number, pits: readonly Pit[]): boolean => pits.some((p) => x > p.x && x < p.x + p.w);
+
+/** 推進一步；回傳這一步是否起跳（0 沒有，1～3 第幾段） */
+export function stepBody(b: Body, x: number, input: Input, dt: number, terrain: Terrain, maxJumps = 2): number {
+  b.buffer = input.jump ? JUMP_BUFFER : Math.max(0, b.buffer - dt);
+  b.coyote = b.grounded ? COYOTE : Math.max(0, b.coyote - dt);
+  let jumped = 0;
+  if (b.buffer > 0) {
+    // 走出邊緣太久才按，視為已用掉第一段
+    if (!b.grounded && b.coyote <= 0 && b.jumps === 0) b.jumps = 1;
+    if (b.jumps < maxJumps && b.h > -30) {
+      b.v = JUMP_V[b.jumps];
+      b.jumps += 1;
+      jumped = b.jumps;
+      b.grounded = false;
+      b.coyote = 0;
+      b.buffer = 0;
+    }
+  }
+  if (input.slide && !b.grounded && !jumped) b.v = Math.min(b.v, FAST_FALL_V);
+
+  const before = b.h;
+  if (!b.grounded) {
+    b.v -= GRAVITY * dt;
+    b.h += b.v * dt;
+  }
+  const pit = !terrain.ignorePits && overPit(x, terrain.pits);
+  let floor = pit ? -Infinity : before >= -12 ? 0 : -Infinity;
+  for (const p of terrain.platforms) {
+    if (x > p.x - 12 && x < p.x + p.w + 12 && before >= p.h - 0.01) floor = Math.max(floor, p.h);
+  }
+  if (b.h <= floor && b.v <= 0) {
+    b.h = floor;
+    b.v = 0;
+    b.jumps = 0;
+    b.grounded = true;
+  } else if (b.grounded && b.h > floor) {
+    b.grounded = false;
+  }
+  b.sliding = b.grounded && input.slide;
+  return jumped;
+}
+
+export interface Box { left: number; right: number; bottom: number; top: number }
+
+export const bodyBox = (b: Body, x: number, size = 1): Box => {
+  const s = b.sliding ? SLIDE_BOX : STAND_BOX;
+  return { left: x - s.half * size, right: x + s.half * size, bottom: b.h, top: b.h + s.height * size };
+};
+
+export const overlaps = (a: Box, b: Box): boolean => a.left < b.right && a.right > b.left && a.bottom < b.top && a.top > b.bottom;

@@ -56,10 +56,10 @@ const chocoTower: ArtDef = {
 };
 
 const lollipop: ArtDef = {
-  w: 136, h: 320, ox: 68, oy: 250,
+  w: 136, h: 400, ox: 68, oy: 330,
   draw: (p) => {
-    p.shape(rect(-7, -260, 14, 220, 5), C.white, 7);
-    for (let y = -236; y < -60; y += 34) p.line(path(`M-4 ${y + 9}L4 ${y}`), 5, '#ffb0c6');
+    p.shape(rect(-7, -350, 14, 310, 5), C.white, 7);
+    for (let y = -338; y < -60; y += 34) p.line(path(`M-4 ${y + 9}L4 ${y}`), 5, '#ffb0c6');
     const ball = ellipse(0, 0, 114, 114);
     p.shape(ball, C.pink, 9);
     p.clip(ball, () => p.line(path('M0-44C40-44 44 30 4 40C-34 44-44 4-34-16'), 9, '#ffc3d4'));
@@ -69,10 +69,10 @@ const lollipop: ArtDef = {
 };
 
 const donut: ArtDef = {
-  w: 150, h: 330, ox: 75, oy: 250,
+  w: 150, h: 410, ox: 75, oy: 330,
   draw: (p) => {
-    p.line(path('M0-260V-52'), 13);
-    p.line(path('M0-260V-52'), 7, '#c98540');
+    p.line(path('M0-350V-52'), 13);
+    p.line(path('M0-350V-52'), 7, '#c98540');
     const ring = new Path2D();
     ring.addPath(ellipse(0, 0, 132, 122));
     p.shape(ring, '#eeb266', 9);

@@ -1,12 +1,14 @@
 import * as Phaser from 'phaser';
-import { CupcakeHills } from '../art/maps/CupcakeHills';
 import { C } from '../art/Pen';
 import { PenguinView } from '../art/PenguinView';
 import { FONT_FAMILY, GAME_WIDTH, GROUND_Y } from '../config';
+import { mapById } from '../core/maps';
+import { progress } from '../progress';
+import { MapView } from './MapView';
 import { Button } from './ui';
 
 export class TitleScene extends Phaser.Scene {
-  private map!: CupcakeHills;
+  private map!: MapView;
 
   constructor() {
     super('Title');
@@ -17,7 +19,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.map = new CupcakeHills(this, GROUND_Y);
+    this.map = new MapView(this, mapById(progress.data.map).id);
     this.add
       .text(GAME_WIDTH / 2, 118, '企鵝衝衝衝', {
         fontFamily: FONT_FAMILY,
@@ -33,7 +35,7 @@ export class TitleScene extends Phaser.Scene {
     this.add.ellipse(GAME_WIDTH / 2, GROUND_Y + 12, 170, 20, 0x2c2f63, 0.16);
     new PenguinView(this, GAME_WIDTH / 2, GROUND_Y + 10).setScale(1.7);
     const start = (): void => {
-      this.scene.start('Game');
+      this.scene.start('MapSelect');
     };
     new Button(this, GAME_WIDTH / 2, 484, '開始遊戲', start, { w: 220, h: 56, size: 26 });
     new Button(this, GAME_WIDTH - 70, 40, '設定', () => this.scene.start('Settings'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });

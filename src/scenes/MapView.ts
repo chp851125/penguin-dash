@@ -1,0 +1,82 @@
+import * as Phaser from 'phaser';
+import { ART_SCALE, bake, type ArtDef } from '../art/bake';
+import { MAP_ART } from '../art/maps';
+import { Pen } from '../art/Pen';
+import { GAME_WIDTH, GROUND_Y } from '../config';
+import type { MapId } from '../core/maps';
+
+let loaded: MapId | null = null;
+
+/** 地圖貼圖的 key 前綴 */
+export const mapKey = (id: MapId, part: string): string => `map-${id}-${part}`;
+
+/** 背景、遠景與地面。同時只保留一張地圖的貼圖，避免占用太多記憶體 */
+export class MapView {
+  private readonly tiles: { sprite: Phaser.GameObjects.TileSprite; speed: number }[];
+
+  constructor(scene: Phaser.Scene, id: MapId) {
+    if (loaded && loaded !== id) {
+      const old = mapKey(loaded, '');
+      scene.textures.getTextureKeys().filter((key) => key.startsWith(old)).forEach((key) => scene.textures.remove(key));
+    }
+    loaded = id;
+    const art = MAP_ART[id];
+    bake(scene, mapKey(id, 'sky'), art.sky);
+    scene.add.image(0, 0, mapKey(id, 'sky')).setOrigin(0).setScale(1 / ART_SCALE);
+    const strip = (part: string, def: ArtDef, y: number, speed: number, alpha = 1): { sprite: Phaser.GameObjects.TileSprite; speed: number } => {
+      const key = mapKey(id, part);
+      bake(scene, key, def);
+      return { speed, sprite: scene.add.tileSprite(0, y, GAME_WIDTH, def.h, key).setOrigin(0).setTileScale(1 / ART_SCALE).setAlpha(alpha) };
+    };
+    this.tiles = [
+      ...art.layers.map((l, i) => strip(`layer${i}`, l.art, l.top ?? GROUND_Y - l.art.oy, l.speed, l.alpha)),
+      strip('ground', art.ground, GROUND_Y - art.ground.oy, 1),
+    ];
+  }
+
+  /** distance：鏡頭已前進的距離（遊戲座標） */
+  scrollTo(distance: number): void {
+    this.tiles.forEach(({ sprite, speed }) => {
+      sprite.tilePositionX = distance * speed * ART_SCALE;
+    });
+  }
+}
+
+const THUMB = { w: 320, h: 180 };
+
+/** 選圖用的小縮圖：直接用地圖的繪圖資料畫在小畫布上 */
+export function mapThumb(scene: Phaser.Scene, id: MapId): string {
+  const key = `thumb-${id}`;
+  if (scene.textures.exists(key)) return key;
+  const tex = scene.textures.createCanvas(key, THUMB.w, THUMB.h);
+  if (!tex) throw new Error(`無法建立縮圖 ${id}`);
+  const ctx = tex.getContext();
+  const k = THUMB.w / GAME_WIDTH;
+  const art = MAP_ART[id];
+  const draw = (def: ArtDef, x: number, y: number, alpha = 1): void => {
+    // 先畫到暫存畫布，才能整層套用透明度
+    const layer = document.createElement('canvas');
+    layer.width = THUMB.w;
+    layer.height = THUMB.h;
+    const c = layer.getContext('2d');
+    if (!c) return;
+    c.setTransform(k, 0, 0, k, x * k, y * k);
+    def.draw(new Pen(c));
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(layer, 0, 0);
+    ctx.globalAlpha = 1;
+  };
+  draw(art.sky, 0, 0);
+  art.layers.forEach((l) => draw(l.art, 0, l.top ?? GROUND_Y, l.alpha));
+  for (let x = 0; x < GAME_WIDTH; x += art.ground.w) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x * k, 0, art.ground.w * k, THUMB.h);
+    ctx.clip();
+    draw(art.ground, x, GROUND_Y);
+    ctx.restore();
+  }
+  tex.refresh();
+  return key;
+}
+

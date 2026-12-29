@@ -1,13 +1,12 @@
 import * as Phaser from 'phaser';
 import { bake, placeArt } from '../art/bake';
 import { Hud } from '../art/Hud';
-import { CupcakeHills } from '../art/maps/CupcakeHills';
 import { PenguinView, type PenguinPose } from '../art/PenguinView';
 import { C } from '../art/Pen';
 import { PROPS, type PropKey } from '../art/props';
-import { FONT_FAMILY, GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { FONT_FAMILY, GAME_HEIGHT, GAME_WIDTH, GROUND_Y } from '../config';
+import { MapView } from './MapView';
 
-const GROUND_Y = 430;
 const PLAYER_X = 250;
 const SPEED = 340;
 const LAP = 5200;
@@ -43,7 +42,7 @@ const GALLERY: [string, [PropKey, string, number][]][] = [
 /** 美術預覽（網址加 ?art）：自動展示的遊戲畫面與素材一覽 */
 export class ArtPreviewScene extends Phaser.Scene {
   private distance = 0;
-  private map!: CupcakeHills;
+  private map!: MapView;
   private hud!: Hud;
   private penguin!: PenguinView;
   private shadow!: Phaser.GameObjects.Ellipse;
@@ -65,7 +64,7 @@ export class ArtPreviewScene extends Phaser.Scene {
     // ?art&at=1500 從指定距離開始，方便檢查某一段
     this.distance = Number(new URLSearchParams(location.search).get('at')) || 0;
     (Object.keys(PROPS) as PropKey[]).forEach((key) => bake(this, key, PROPS[key]));
-    this.map = new CupcakeHills(this, GROUND_Y);
+    this.map = new MapView(this, 'cupcake');
     if (page === 'gallery') this.buildGallery();
     else if (page === 'poses') this.buildPoses();
     else this.buildCourse();
@@ -146,7 +145,7 @@ export class ArtPreviewScene extends Phaser.Scene {
         const x = 78 + (i * (GAME_WIDTH - 156)) / (list.length - 1);
         const image = placeArt(this, key, PROPS[key], x, 0);
         image.setOrigin(0.5).setScale(image.scale * scale);
-        if (key === 'lollipop' || key === 'donut') image.setCrop(0, image.height * 0.5, image.width, image.height * 0.5).setY(top + 40);
+        if (key === 'lollipop' || key === 'donut') image.setCrop(0, image.height * 0.58, image.width, image.height * 0.42).setY(top - 6);
         else image.setY(top + (row ? 74 : 86));
         this.label(x, top + (row ? 122 : 154), name, 16);
       });

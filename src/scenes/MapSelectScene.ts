@@ -1,0 +1,46 @@
+import * as Phaser from 'phaser';
+import { C } from '../art/Pen';
+import { GAME_WIDTH } from '../config';
+import { MAPS, type MapDef } from '../core/maps';
+import { progress } from '../progress';
+import { mapThumb } from './MapView';
+import { Button, panel, text } from './ui';
+
+const CARD = { w: 164, h: 196, gap: 12 };
+
+/** 選擇地圖：每列 5 張卡片 */
+export class MapSelectScene extends Phaser.Scene {
+  constructor() {
+    super('MapSelect');
+  }
+
+  create(): void {
+    this.cameras.main.setBackgroundColor('#bfe9fb');
+    text(this, GAME_WIDTH / 2, 42, '選擇地圖', { size: 34 });
+    new Button(this, 74, 42, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
+    MAPS.forEach((map, i) => {
+      const x = GAME_WIDTH / 2 + ((i % 5) - 2) * (CARD.w + CARD.gap + 4);
+      const y = 186 + Math.floor(i / 5) * (CARD.h + CARD.gap + 8);
+      this.card(map, x, y);
+    });
+  }
+
+  private card(map: MapDef, x: number, y: number): void {
+    const image = this.add.image(0, -44, mapThumb(this, map.id)).setDisplaySize(CARD.w - 14, 92);
+    const best = progress.data.best[map.id];
+    const card = this.add.container(x, y, [
+      panel(this, 0, 0, CARD.w, CARD.h),
+      image,
+      text(this, 0, 18, map.name, { size: 20 }),
+      text(this, 0, 44, '★'.repeat(map.stars) + '☆'.repeat(5 - map.stars), { size: 17, color: '#f0a020' }),
+      text(this, 0, 73, best ? `最高 ${best.toLocaleString('en-US')}` : '還沒跑過', { size: 15, color: best ? C.ink : '#8f95c4' }),
+    ]);
+    card.setSize(CARD.w, CARD.h).setInteractive({ useHandCursor: true });
+    card.on('pointerover', () => card.setScale(1.04));
+    card.on('pointerout', () => card.setScale(1));
+    card.on('pointerup', () => {
+      progress.update((d) => { d.map = map.id; });
+      this.scene.start('Game');
+    });
+  }
+}

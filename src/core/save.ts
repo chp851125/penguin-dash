@@ -9,9 +9,11 @@ export interface SaveData {
   coins: number;
   /** 各地圖最高分 */
   best: Record<string, number>;
+  /** 上次選的地圖 */
+  map: string;
 }
 
-export const newSave = (): SaveData => ({ version: SAVE_VERSION, coins: 0, best: {} });
+export const newSave = (): SaveData => ({ version: SAVE_VERSION, coins: 0, best: {}, map: 'cupcake' });
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= Number.MAX_SAFE_INTEGER;
@@ -22,7 +24,8 @@ export function parseSave(raw: unknown): SaveData {
   if (raw.version !== SAVE_VERSION) throw new Error('不支援的存檔版本');
   if (!isCount(raw.coins)) throw new Error('金幣數量不正確');
   if (!isRecord(raw.best) || !Object.values(raw.best).every(isCount)) throw new Error('最高分資料不正確');
-  return { version: SAVE_VERSION, coins: raw.coins, best: { ...raw.best } as Record<string, number> };
+  if (raw.map !== undefined && typeof raw.map !== 'string') throw new Error('地圖資料不正確');
+  return { version: SAVE_VERSION, coins: raw.coins, best: { ...raw.best } as Record<string, number>, map: raw.map ?? 'cupcake' };
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;

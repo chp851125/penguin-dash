@@ -1,14 +1,14 @@
 import * as Phaser from 'phaser';
 import { Hud, type PowerGauge } from '../art/Hud';
-import { CupcakeHills } from '../art/maps/CupcakeHills';
 import { PenguinView, type PenguinPose } from '../art/PenguinView';
 import { bake } from '../art/bake';
 import { C, ellipse } from '../art/Pen';
 import { GAME_HEIGHT, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
-import { MAPS } from '../core/maps';
+import { mapById, type MapDef } from '../core/maps';
 import { Sim, type SimEvent } from '../core/sim';
 import { progress } from '../progress';
 import { Controls } from './Controls';
+import { MapView } from './MapView';
 import { Button, dialog, text } from './ui';
 import { DEPTH, WorldView } from './WorldView';
 
@@ -16,7 +16,8 @@ const POWER_NAME = { magnet: '磁鐵！', dash: '衝刺！', giant: '變大！',
 
 export class GameScene extends Phaser.Scene {
   private sim!: Sim;
-  private map!: CupcakeHills;
+  private map!: MapView;
+  private mapDef!: MapDef;
   private world!: WorldView;
   private controls!: Controls;
   private penguin!: PenguinView;
@@ -43,10 +44,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.sim = new Sim({ map: MAPS[0] });
+    this.mapDef = mapById(progress.data.map);
+    this.sim = new Sim({ map: this.mapDef });
     bake(this, 'spark', { w: 16, h: 16, ox: 8, oy: 8, draw: (p) => p.fill(ellipse(0, 0, 14, 14), C.white) });
-    this.map = new CupcakeHills(this, GROUND_Y);
-    this.world = new WorldView(this);
+    this.map = new MapView(this, this.mapDef.id);
+    this.world = new WorldView(this, this.mapDef.id);
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 8, 88, 13, 0x2c2f63, 0.16).setDepth(DEPTH.shadow);
     this.penguin = new PenguinView(this, PLAYER_X, GROUND_Y + 5).setDepth(DEPTH.player).setPose('run');
     this.bubble = this.add.circle(0, 0, 70, 0xc8f3ff, 0.18).setStrokeStyle(4, 0x6fc8f2).setDepth(DEPTH.player).setVisible(false);
@@ -181,7 +183,7 @@ export class GameScene extends Phaser.Scene {
       text(this, cx, cy - 116, '暫停', { size: 34 }),
       new Button(this, cx, cy - 46, '繼續', () => this.resume(), { w: 250 }),
       new Button(this, cx, cy + 24, '重新開始', () => this.scene.restart(), { w: 250, color: 0x35cdb0 }),
-      new Button(this, cx, cy + 94, '回主畫面', () => this.scene.start('Title'), { w: 250, color: 0x8f95c4 }),
+      new Button(this, cx, cy + 94, '選擇地圖', () => this.scene.start('MapSelect'), { w: 250, color: 0x8f95c4 }),
     ]);
   }
 
@@ -194,7 +196,7 @@ export class GameScene extends Phaser.Scene {
   private finish(): void {
     this.ended = true;
     const { total, coins, meters } = this.sim;
-    const map = MAPS[0].id;
+    const map = this.mapDef.id;
     const old = progress.data.best[map] ?? 0;
     progress.update((d) => {
       d.coins += coins;
@@ -215,7 +217,7 @@ export class GameScene extends Phaser.Scene {
         ...row(cy + 26, '獲得金幣', `+${n(coins)}`),
         ...row(cy + 62, '持有金幣', n(progress.data.coins)),
         new Button(this, cx - 104, cy + 142, '再跑一次', () => this.scene.restart(), { w: 190 }),
-        new Button(this, cx + 104, cy + 142, '回主畫面', () => this.scene.start('Title'), { w: 190, color: 0x8f95c4 }),
+        new Button(this, cx + 104, cy + 142, '選擇地圖', () => this.scene.start('MapSelect'), { w: 190, color: 0x8f95c4 }),
       ]);
       // 晚一點才接受空白鍵，避免連按時跳過結算
       this.time.delayedCall(700, () => this.input.keyboard?.once('keydown-SPACE', () => this.scene.restart()));

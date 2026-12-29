@@ -31,6 +31,25 @@ describe('跑酷核心', () => {
     expect(stages).toEqual([1, 2]);
   });
 
+  it('按住蹲下時也能跳，跳躍高度和平常一樣', () => {
+    const peak = (slide: boolean): number => {
+      const sim = new Sim({ map: MAPS[0], seed: 1 });
+      sim.advance(1 / 60, { jump: false, slide });
+      expect(sim.body.sliding).toBe(slide);
+      let top = 0;
+      for (let i = 0; i < 60; i++) {
+        sim.advance(1 / 60, { jump: i === 0, slide });
+        if (!sim.body.grounded) expect(sim.body.sliding).toBe(false);
+        top = Math.max(top, sim.body.h);
+      }
+      // 落地後還按著才蹲
+      expect(sim.body.sliding).toBe(slide);
+      return top;
+    };
+    expect(peak(true)).toBe(peak(false));
+    expect(peak(true)).toBeGreaterThan(140);
+  });
+
   it('撞到障礙會受傷，並有無敵時間', () => {
     const sim = new Sim({ map: MAPS[0], seed: 3 });
     let hits = 0;

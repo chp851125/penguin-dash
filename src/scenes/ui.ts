@@ -15,7 +15,7 @@ export function text(scene: Phaser.Scene, x: number, y: number, value: string, o
     // 換行時把空白當一般字元，避免在數字和單位之間斷開
     .text(x, y, o.wrap ? value.replaceAll(' ', '\u00a0') : value, {
       fontFamily: FONT_FAMILY, fontSize: `${o.size ?? 20}px`, fontStyle: 'bold', color: o.color ?? C.ink,
-      stroke: o.strokeColor ?? C.ink, strokeThickness: o.stroke ?? 0, align, padding: { x: pad, y: pad }, resolution: 2,
+      stroke: o.strokeColor ?? C.ink, strokeThickness: o.stroke ?? 0, align, padding: { x: pad, y: pad }, resolution: ART_SCALE,
       wordWrap: o.wrap ? { width: o.wrap, useAdvancedWrap: true } : undefined,
     })
     .setOrigin({ left: 0, center: 0.5, right: 1 }[align], 0.5);

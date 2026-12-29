@@ -42,7 +42,7 @@ export class MapView {
   }
 }
 
-const THUMB = { w: 320, h: 180 };
+const THUMB = { w: 480, h: 270 };
 
 /** 選圖用的小縮圖：直接用地圖的繪圖資料畫在小畫布上 */
 export function mapThumb(scene: Phaser.Scene, id: MapId): string {

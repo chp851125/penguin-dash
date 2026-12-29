@@ -101,9 +101,13 @@ export class GameScene extends Phaser.Scene {
     const pause = (): void => this.pause();
     this.game.events.on(Phaser.Core.Events.BLUR, pause);
     this.game.events.on(Phaser.Core.Events.HIDDEN, pause);
+    // 手機轉成直向時會蓋上「請轉橫」提示，先暫停
+    const portrait = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
+    portrait.addEventListener('change', pause);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(Phaser.Core.Events.BLUR, pause);
       this.game.events.off(Phaser.Core.Events.HIDDEN, pause);
+      portrait.removeEventListener('change', pause);
     });
     this.controls = new Controls(this);
     this.spin = 0;
@@ -180,7 +184,7 @@ export class GameScene extends Phaser.Scene {
       case 'hit':
       case 'fall':
         sound.play(e.type);
-        this.cameras.main.shake(160, 0.008);
+        this.shake(160, 0.008);
         break;
       case 'pickup': {
         const y = GROUND_Y - e.h;
@@ -200,10 +204,15 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** 鏡頭有放大倍率，震動要除回來才會每台裝置一樣 */
+  private shake(ms: number, strength: number): void {
+    this.cameras.main.shake(ms, strength / this.cameras.main.zoom);
+  }
+
   /** 障礙被撞碎 */
   private burst(x: number, y: number): void {
     this.debris.explode(12, x, y);
-    this.cameras.main.shake(90, 0.004);
+    this.shake(90, 0.004);
     this.pop('+200', y - 30, C.yellow, x);
   }
 
@@ -236,6 +245,7 @@ export class GameScene extends Phaser.Scene {
   private pause(): void {
     if (this.pauseBox || this.ended) return;
     this.controls.reset();
+    this.controls.setVisible(false);
     sound.duck(true);
     this.pauseBox = dialog(this, 380, 410, (cx, cy) => [
       text(this, cx, cy - 158, '暫停', { size: 34 }),
@@ -252,10 +262,12 @@ export class GameScene extends Phaser.Scene {
     this.pauseBox?.destroy();
     this.pauseBox = null;
     this.controls.reset();
+    this.controls.setVisible(true);
   }
 
   private finish(): void {
     this.ended = true;
+    this.controls.setVisible(false);
     sound.music(null);
     const { total, reward, meters } = this.sim;
     const map = this.mapDef.id;

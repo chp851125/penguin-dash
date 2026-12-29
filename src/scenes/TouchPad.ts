@@ -1,0 +1,82 @@
+export type PadAction = 'slide' | 'jump';
+
+const ICON: Record<PadAction, string> = {
+  jump: '<path d="M12 5 5 13h4v6h6v-6h4z"/>',
+  slide: '<path d="M12 19l7-8h-4V5H9v6H5z"/>',
+};
+const LABEL: Record<PadAction, string> = { slide: '蹲下', jump: '跳' };
+
+/**
+ * 畫面左右下角的操作按鈕。用網頁元素而不是畫在畫布裡，
+ * 手機螢幕比 16:9 寬時才能放到兩側空白處，不擋畫面。
+ */
+export class TouchPad {
+  private readonly root = document.createElement('div');
+  private readonly held = new Map<PadAction, Set<number>>([['slide', new Set()], ['jump', new Set()]]);
+  private readonly buttons = new Map<PadAction, HTMLButtonElement>();
+
+  constructor(private readonly canvas: HTMLCanvasElement, onPress: (action: PadAction) => void) {
+    this.root.className = 'pad';
+    for (const action of ['slide', 'jump'] as const) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.tabIndex = -1;
+      button.className = `pad-${action}`;
+      button.setAttribute('aria-label', LABEL[action]);
+      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[action]}</svg><span>${LABEL[action]}</span>`;
+      const ids = this.held.get(action)!;
+      button.addEventListener('pointerdown', (e) => {
+        // 不讓按鈕取得焦點，否則空白鍵會變成按按鈕
+        e.preventDefault();
+        if (e.button) return;
+        button.setPointerCapture(e.pointerId);
+        ids.add(e.pointerId);
+        button.classList.add('down');
+        onPress(action);
+      });
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+        button.addEventListener(type, (e) => {
+          ids.delete(e.pointerId);
+          if (!ids.size) button.classList.remove('down');
+        });
+      }
+      button.addEventListener('contextmenu', (e) => e.preventDefault());
+      this.buttons.set(action, button);
+      this.root.append(button);
+    }
+    document.body.append(this.root);
+    window.addEventListener('resize', this.layout);
+    this.layout();
+  }
+
+  isHeld(action: PadAction): boolean {
+    return this.held.get(action)!.size > 0;
+  }
+
+  release(): void {
+    this.held.forEach((ids) => ids.clear());
+    this.buttons.forEach((b) => b.classList.remove('down'));
+  }
+
+  setVisible(on: boolean): void {
+    this.root.hidden = !on;
+  }
+
+  destroy(): void {
+    window.removeEventListener('resize', this.layout);
+    this.root.remove();
+  }
+
+  /** 對齊畫布下緣的地面；兩側有空白時往外移 */
+  private readonly layout = (): void => {
+    // 等畫布先完成縮放
+    requestAnimationFrame(() => {
+      const box = this.canvas.getBoundingClientRect();
+      const size = Math.max(68, Math.min(130, box.height * 0.2));
+      const side = Math.max(10, box.left - size * 0.75);
+      this.root.style.setProperty('--size', `${size}px`);
+      this.root.style.setProperty('--side', `${side}px`);
+      this.root.style.setProperty('--bottom', `${window.innerHeight - box.bottom + 8}px`);
+    });
+  };
+}

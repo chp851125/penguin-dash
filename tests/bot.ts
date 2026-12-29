@@ -34,7 +34,7 @@ export class Bot {
     const obstacles = sim.obstacles.filter((o) => !o.broken && near(o));
     const terrain = { platforms: sim.platforms.filter(near), pits: sim.pits.filter(near).map((p) => ({ x: p.x, w: p.w + 18 * margin })), ignorePits: sim.ignorePits };
     for (let step = 0; step < LOOK; step++) {
-      const next = new Map<string, Node>();
+      const next = new Map<number, Node>();
       for (const node of nodes) {
         for (const action of ['run', 'jump', 'slide'] as const) {
           const body = { ...node.body };
@@ -42,13 +42,13 @@ export class Bot {
           let ok = true;
           for (let i = 0; i < HOLD && ok; i++) {
             px += sim.speed * DT;
-            stepBody(body, px, { jump: action === 'jump' && i === 0, slide: action === 'slide' }, DT, terrain);
+            stepBody(body, px, { jump: action === 'jump' && i === 0, slide: action === 'slide' }, DT, terrain, sim.stats.maxJumps);
             const box = bodyBox(body, px);
             ok = body.h > -PIT_DEPTH && !obstacles.some((o) => Math.abs(o.x - px) < 100 && overlaps(box, grow(obstacleBox(o.kind, o.x, px, o.stretch), margin)));
           }
           if (!ok) continue;
           const cost = node.cost + (action === 'run' ? 0 : 1);
-          const key = `${Math.round(body.h / 6)}|${Math.round(body.v / 60)}|${body.jumps}|${body.grounded}`;
+          const key = (Math.round(body.h / 6) + 50) * 1e5 + (Math.round(body.v / 60) + 100) * 10 + body.jumps * 2 + Number(body.grounded);
           const old = next.get(key);
           if (!old || cost < old.cost) next.set(key, { body, plan: [...node.plan, action], cost });
         }

@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { bakeSkin, CLASSIC, SHEET, type Skin } from './skins';
+import { bakeSkin, SKINS, SHEET, type Skin } from './skins';
 
 /** 圖集內腳底與頭中心的位置 */
 const ORIGIN = { x: 200 / SHEET.w, y: 388 / SHEET.h };
@@ -20,7 +20,7 @@ export class PenguinView extends Phaser.GameObjects.Container {
     scene.load.image(SHEET.key, SHEET.url);
   }
 
-  constructor(scene: Phaser.Scene, x: number, y: number, skin: Skin = CLASSIC) {
+  constructor(scene: Phaser.Scene, x: number, y: number, skin: Skin = SKINS.bobo) {
     super(scene, x, y);
     const sheet = bakeSkin(scene, skin);
     this.runKey = `${sheet}-run`;

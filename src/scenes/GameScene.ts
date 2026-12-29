@@ -3,7 +3,9 @@ import { Hud, type PowerGauge } from '../art/Hud';
 import { PenguinView, type PenguinPose } from '../art/PenguinView';
 import { bake } from '../art/bake';
 import { C, ellipse } from '../art/Pen';
+import { releaseSkins, SKINS, type Skin } from '../art/skins';
 import { GAME_HEIGHT, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
+import { buildStats } from '../core/loadout';
 import { mapById, type MapDef } from '../core/maps';
 import { Sim, type SimEvent } from '../core/sim';
 import { progress } from '../progress';
@@ -27,6 +29,7 @@ export class GameScene extends Phaser.Scene {
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private pauseBox: Phaser.GameObjects.Container | null = null;
   private ended = false;
+  private relaySkin: Skin | null = null;
   private pops = 0;
   private spin = 0;
   private debris!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -45,12 +48,15 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.mapDef = mapById(progress.data.map);
-    this.sim = new Sim({ map: this.mapDef });
+    const { penguin, relay } = progress.data;
+    this.sim = new Sim({ map: this.mapDef, stats: buildStats({ penguin }), relay: relay && buildStats({ penguin: relay }) });
+    this.relaySkin = relay && SKINS[relay];
+    releaseSkins(this, [SKINS[penguin], ...(this.relaySkin ? [this.relaySkin] : [])]);
     bake(this, 'spark', { w: 16, h: 16, ox: 8, oy: 8, draw: (p) => p.fill(ellipse(0, 0, 14, 14), C.white) });
     this.map = new MapView(this, this.mapDef.id);
     this.world = new WorldView(this, this.mapDef.id);
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 8, 88, 13, 0x2c2f63, 0.16).setDepth(DEPTH.shadow);
-    this.penguin = new PenguinView(this, PLAYER_X, GROUND_Y + 5).setDepth(DEPTH.player).setPose('run');
+    this.penguin = this.addPenguin(SKINS[penguin]);
     this.bubble = this.add.circle(0, 0, 70, 0xc8f3ff, 0.18).setStrokeStyle(4, 0x6fc8f2).setDepth(DEPTH.player).setVisible(false);
     this.hud = new Hud(this, DEPTH.hud);
     this.sparks = this.add.particles(0, 0, 'spark', {
@@ -98,6 +104,10 @@ export class GameScene extends Phaser.Scene {
     this.hud.setPowers(this.powers());
   }
 
+  private addPenguin(skin: Skin): PenguinView {
+    return new PenguinView(this, PLAYER_X, GROUND_Y + 5, skin).setDepth(DEPTH.player).setPose('run');
+  }
+
   private powers(): PowerGauge[] {
     const { dash, giant, magnet, shield, bonus } = this.sim;
     return ([['bolt', dash / 4], ['giantPuff', giant / 5], ['magnet', magnet / 7], ['shield', shield ? 1 : 0], ['bonusStar', bonus / 8]] as const)
@@ -121,6 +131,10 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'relay':
         this.banner('接力！', '換下一隻企鵝上場');
+        if (this.relaySkin) {
+          this.penguin.destroy();
+          this.penguin = this.addPenguin(this.relaySkin);
+        }
         break;
       case 'revive':
         this.banner('復活！', '');

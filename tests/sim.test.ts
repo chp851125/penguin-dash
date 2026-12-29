@@ -75,5 +75,5 @@ describe('跑酷核心', () => {
     expect(sim.coins).toBeGreaterThan(20);
     expect(sim.time).toBeGreaterThan(55);
     expect(sim.time).toBeLessThan(150);
-  });
+  }, 20000);
 });

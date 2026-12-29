@@ -15,6 +15,7 @@ export class SettingsScene extends Phaser.Scene {
     panel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 30, 760, 380);
     this.storageRow(170);
     this.resetRow(250);
+    this.backupRow(330);
   }
 
   /** 一列設定：左邊名稱與說明，右邊放按鈕 */
@@ -44,12 +45,46 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   private resetRow(y: number): void {
-    this.row(y, '刪除紀錄', '清除金幣、最高分等所有遊戲進度');
+    this.row(y, '刪除紀錄', '清除金幣、角色、最高分等所有遊戲進度');
     new Button(this, 758, y, '刪除', () => {
-      confirm(this, '刪除所有紀錄？', '金幣、最高分等進度會全部歸零，無法復原。', '全部刪除', () => {
+      confirm(this, '刪除所有紀錄？', '金幣、角色、最高分等進度會全部歸零，無法復原。', '全部刪除', () => {
         progress.reset();
         toast(this, '紀錄已刪除');
       });
     }, { w: 130, h: 46 });
+  }
+
+  private backupRow(y: number): void {
+    this.row(y, '備份存檔', '匯出成檔案，可以在別台裝置匯入');
+    new Button(this, 616, y, '匯出', () => {
+      const url = URL.createObjectURL(new Blob([progress.export()], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'penguin-dash-save.json';
+      link.click();
+      URL.revokeObjectURL(url);
+      toast(this, '存檔已匯出');
+    }, { w: 130, h: 46, color: 0x35cdb0 });
+    new Button(this, 758, y, '匯入', () => this.pickFile(), { w: 130, h: 46, color: 0x6fc8f2 });
+  }
+
+  private pickFile(): void {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const content = await file.text();
+      confirm(this, '匯入這份存檔？', '目前的進度會被存檔內容取代。', '匯入', () => {
+        try {
+          progress.import(content);
+          toast(this, '匯入完成');
+        } catch (e) {
+          toast(this, `匯入失敗：${e instanceof Error ? e.message : '格式不正確'}，原本的進度沒有變動`);
+        }
+      });
+    };
+    input.click();
   }
 }

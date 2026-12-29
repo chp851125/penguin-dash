@@ -1,3 +1,4 @@
+import { MAPS, type MapId } from './maps';
 import { isPenguin, type PenguinId } from './penguins';
 import { isPet, type PetId } from './pets';
 
@@ -5,42 +6,93 @@ import { isPet, type PetId } from './pets';
 export const PREFIX = 'penguin-dash:';
 const SAVE_KEY = `${PREFIX}save`;
 const SWITCH_KEY = `${PREFIX}storage`;
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+export const MAX_LEVEL = 10;
+const START_COINS = 300;
 
 export interface SaveData {
   version: typeof SAVE_VERSION;
   coins: number;
+  /** 糖屑：重複角色換來的升級材料 */
+  crumbs: number;
   /** 各地圖最高分 */
   best: Record<string, number>;
-  /** 上次選的地圖 */
-  map: string;
-  /** 出場與接力的企鵝；接力可以不帶 */
+  /** 已解鎖的地圖與上次選的地圖 */
+  maps: MapId[];
+  map: MapId;
+  /** 擁有的企鵝、寵物與等級 */
+  penguins: Partial<Record<PenguinId, number>>;
+  pets: Partial<Record<PetId, number>>;
+  /** 出場、接力與同行；接力和寵物可以不帶 */
   penguin: PenguinId;
   relay: PenguinId | null;
   pet: PetId | null;
+  /** 兩台扭蛋機距離上次 SR 以上的抽數 */
+  pity: { penguin: number; pet: number };
 }
 
-export const newSave = (): SaveData => ({ version: SAVE_VERSION, coins: 0, best: {}, map: 'cupcake', penguin: 'bobo', relay: null, pet: null });
+export const newSave = (): SaveData => ({
+  version: SAVE_VERSION, coins: START_COINS, crumbs: 0, best: {}, maps: ['cupcake'], map: 'cupcake',
+  penguins: { bobo: 1 }, pets: { bunny: 1 }, penguin: 'bobo', relay: null, pet: 'bunny', pity: { penguin: 0, pet: 0 },
+});
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+type Raw = Record<string, unknown>;
+const isRecord = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= Number.MAX_SAFE_INTEGER;
+const isMap = (v: unknown): v is MapId => MAPS.some((m) => m.id === v);
+const need = (ok: boolean, message: string): void => {
+  if (!ok) throw new Error(message);
+};
 
-/** 驗證存檔內容；格式不符時丟出錯誤 */
-export function parseSave(raw: unknown): SaveData {
-  if (!isRecord(raw)) throw new Error('存檔格式不正確');
-  if (raw.version !== SAVE_VERSION) throw new Error('不支援的存檔版本');
-  if (!isCount(raw.coins)) throw new Error('金幣數量不正確');
-  if (!isRecord(raw.best) || !Object.values(raw.best).every(isCount)) throw new Error('最高分資料不正確');
-  if (raw.map !== undefined && typeof raw.map !== 'string') throw new Error('地圖資料不正確');
-  const penguin = isPenguin(raw.penguin) ? raw.penguin : 'bobo';
+/** 第 1 版只有金幣與最高分，角色當時是暫時全開；轉換後保留金幣與紀錄，並依最高分補開地圖 */
+function fromV1(raw: Raw): Raw {
+  const fresh = newSave();
+  need(isCount(raw.coins), '金幣數量不正確');
+  const best = isRecord(raw.best) ? raw.best : {};
+  const maps = MAPS.filter((m, i) => i === 0 || best[m.id] !== undefined || Number(best[MAPS[i - 1].id]) >= m.goal).map((m) => m.id);
+  return { ...fresh, coins: Number(raw.coins) + START_COINS, best, maps };
+}
+
+/** 擁有清單：id 要認得、等級要在範圍內 */
+function levels<T extends string>(raw: unknown, known: (id: unknown) => id is T, starter: T): Partial<Record<T, number>> {
+  need(isRecord(raw), '收藏資料不正確');
+  const out: Partial<Record<T, number>> = {};
+  for (const [id, level] of Object.entries(raw as Raw)) {
+    need(known(id) && isCount(level) && level >= 1 && level <= MAX_LEVEL, '收藏資料不正確');
+    out[id as T] = level as number;
+  }
+  out[starter] ??= 1;
+  return out;
+}
+
+/** 驗證並整理存檔內容，舊版會自動轉換；格式不符時丟出錯誤 */
+export function parseSave(input: unknown): SaveData {
+  need(isRecord(input), '存檔格式不正確');
+  let raw = input as Raw;
+  if (raw.version === 1) raw = fromV1(raw);
+  need(raw.version === SAVE_VERSION, '不支援的存檔版本');
+  need(isCount(raw.coins) && isCount(raw.crumbs), '金幣或糖屑數量不正確');
+  need(isRecord(raw.best) && Object.values(raw.best).every(isCount), '最高分資料不正確');
+  need(Array.isArray(raw.maps) && raw.maps.every(isMap), '地圖資料不正確');
+  need(isRecord(raw.pity) && isCount(raw.pity.penguin) && isCount(raw.pity.pet), '抽獎資料不正確');
+  const penguins = levels(raw.penguins, isPenguin, 'bobo');
+  const pets = levels(raw.pets, isPet, 'bunny');
+  const maps = [...new Set<MapId>(['cupcake', ...(raw.maps as MapId[])])];
+  const pity = raw.pity as SaveData['pity'];
+  const penguin = isPenguin(raw.penguin) && penguins[raw.penguin] ? raw.penguin : 'bobo';
   return {
     version: SAVE_VERSION,
-    coins: raw.coins,
-    best: { ...raw.best } as Record<string, number>,
-    map: raw.map ?? 'cupcake',
+    coins: raw.coins as number,
+    crumbs: raw.crumbs as number,
+    best: { ...(raw.best as Record<string, number>) },
+    maps,
+    map: isMap(raw.map) && maps.includes(raw.map) ? raw.map : 'cupcake',
+    penguins,
+    pets,
     penguin,
-    relay: isPenguin(raw.relay) && raw.relay !== penguin ? raw.relay : null,
-    pet: isPet(raw.pet) ? raw.pet : null,
+    relay: isPenguin(raw.relay) && penguins[raw.relay] && raw.relay !== penguin ? raw.relay : null,
+    pet: isPet(raw.pet) && pets[raw.pet] ? raw.pet : null,
+    pity: { penguin: pity.penguin, pet: pity.pet },
   };
 }
 
@@ -81,6 +133,23 @@ export class SaveStore {
     }
     this.wipe();
     this.write(SWITCH_KEY, 'off');
+  }
+
+  /** 匯出成文字；內容就是存檔本身 */
+  export(): string {
+    return JSON.stringify(this.data);
+  }
+
+  /** 匯入文字。先完整驗證，失敗時丟出錯誤且不更動目前進度 */
+  import(content: string): void {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(content);
+    } catch {
+      throw new Error('這不是企鵝衝衝衝的存檔');
+    }
+    this.data = parseSave(raw);
+    this.persist();
   }
 
   /** 清除遊戲資料並重置進度，開關狀態不變 */

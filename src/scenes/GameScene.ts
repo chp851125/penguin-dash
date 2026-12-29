@@ -6,14 +6,22 @@ import { C, ellipse } from '../art/Pen';
 import { releaseSkins, SKINS, type Skin } from '../art/skins';
 import { GAME_HEIGHT, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
 import { buildStats } from '../core/loadout';
-import { mapById, type MapDef } from '../core/maps';
+import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/maps';
+import type { PenguinId } from '../core/penguins';
 import { Sim, type SimEvent } from '../core/sim';
+import type { Stats } from '../core/stats';
 import { progress } from '../progress';
 import { Controls } from './Controls';
 import { MapView } from './MapView';
 import { PetView } from './PetView';
 import { Button, dialog, text } from './ui';
 import { DEPTH, WorldView } from './WorldView';
+
+/** 提示下一張地圖的解鎖條件 */
+const nextGoal = (id: MapId): string => {
+  const next = MAPS[MAPS.findIndex((m) => m.id === id) + 1];
+  return next && !progress.data.maps.includes(next.id) ? `達到 ${next.goal.toLocaleString('en-US')} 分可解鎖「${next.name}」` : '';
+};
 
 const POWER_NAME = { magnet: '磁鐵！', dash: '衝刺！', giant: '變大！', shield: '泡泡護盾！' } as const;
 
@@ -50,8 +58,9 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.mapDef = mapById(progress.data.map);
-    const { penguin, relay, pet } = progress.data;
-    this.sim = new Sim({ map: this.mapDef, stats: buildStats({ penguin, pet }), relay: relay && buildStats({ penguin: relay, pet }) });
+    const { penguin, relay, pet, penguins, pets } = progress.data;
+    const stats = (id: PenguinId): Stats => buildStats({ penguin: id, level: penguins[id], pet, petLevel: pet ? pets[pet] : 1 });
+    this.sim = new Sim({ map: this.mapDef, stats: stats(penguin), relay: relay && stats(relay) });
     this.relaySkin = relay && SKINS[relay];
     releaseSkins(this, [SKINS[penguin], ...(this.relaySkin ? [this.relaySkin] : [])]);
     bake(this, 'spark', { w: 16, h: 16, ox: 8, oy: 8, draw: (p) => p.fill(ellipse(0, 0, 14, 14), C.white) });
@@ -215,12 +224,14 @@ export class GameScene extends Phaser.Scene {
 
   private finish(): void {
     this.ended = true;
-    const { total, coins, meters } = this.sim;
+    const { total, reward, meters } = this.sim;
     const map = this.mapDef.id;
     const old = progress.data.best[map] ?? 0;
+    let opened: MapDef | null = null as MapDef | null;
     progress.update((d) => {
-      d.coins += coins;
+      d.coins += reward;
       d.best[map] = Math.max(old, total);
+      opened = unlockByScore(d, map);
     });
     this.penguin.setPose('hurt').setAlpha(1);
     this.time.delayedCall(700, () => {
@@ -230,14 +241,15 @@ export class GameScene extends Phaser.Scene {
       ];
       const n = (v: number): string => v.toLocaleString('en-US');
       dialog(this, 460, 420, (cx, cy) => [
-        text(this, cx, cy - 170, total > old ? '新紀錄！' : '跑步結束', { size: 32, color: total > old ? C.pink : C.ink }),
+        text(this, cx, cy - 172, total > old ? '新紀錄！' : '跑步結束', { size: 32, color: total > old ? C.pink : C.ink }),
         text(this, cx, cy - 108, n(total), { size: 56, color: C.yellow, stroke: 10 }),
         ...row(cy - 46, '最高分', n(Math.max(old, total))),
         ...row(cy - 10, '距離', `${n(meters)} 公尺`),
-        ...row(cy + 26, '獲得金幣', `+${n(coins)}`),
+        ...row(cy + 26, '獲得金幣', `+${n(reward)}`),
         ...row(cy + 62, '持有金幣', n(progress.data.coins)),
-        new Button(this, cx - 104, cy + 142, '再跑一次', () => this.scene.restart(), { w: 190 }),
-        new Button(this, cx + 104, cy + 142, '選擇地圖', () => this.scene.start('MapSelect'), { w: 190, color: 0x8f95c4 }),
+        text(this, cx, cy + 98, opened ? `解鎖新地圖：${opened.name}！` : nextGoal(map), { size: 17, color: opened ? C.pink : '#6a6fa8' }),
+        new Button(this, cx - 104, cy + 150, '再跑一次', () => this.scene.restart(), { w: 190 }),
+        new Button(this, cx + 104, cy + 150, '選擇地圖', () => this.scene.start('MapSelect'), { w: 190, color: 0x8f95c4 }),
       ]);
       // 晚一點才接受空白鍵，避免連按時跳過結算
       this.time.delayedCall(700, () => this.input.keyboard?.once('keydown-SPACE', () => this.scene.restart()));

@@ -134,9 +134,14 @@ export class Sim {
     return Math.floor((this.score + this.meters) * this.stats.finalScore);
   }
 
-  /** 結算可得的金幣 */
+  /** 目前撿到的金幣 */
   get earned(): number {
-    return Math.floor(this.coins * this.stats.finalCoins);
+    return Math.floor(this.coins);
+  }
+
+  /** 結算金幣：撿到的加上每 100 分 1 枚的分數獎金，再乘上加成 */
+  get reward(): number {
+    return Math.floor((this.coins + this.total / 100) * this.stats.finalCoins);
   }
 
   private step(input: Input): void {

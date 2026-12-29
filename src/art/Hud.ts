@@ -2,7 +2,9 @@ import * as Phaser from 'phaser';
 import { FONT_FAMILY, GAME_WIDTH } from '../config';
 import { ART_SCALE, bake, placeArt, type ArtDef } from './bake';
 import { C, path, rect } from './Pen';
-import { ITEMS } from './props';
+import { ITEMS, type PropKey } from './props';
+
+export interface PowerGauge { key: PropKey; left: number }
 
 const BAR = { x: 70, y: 28, w: 300, h: 26 };
 
@@ -30,17 +32,21 @@ const heart: ArtDef = {
 
 /** 上方資訊列：體力條、分數、金幣 */
 export class Hud {
+  private readonly root: Phaser.GameObjects.Container;
+  private readonly powerBars: Phaser.GameObjects.Graphics;
+  private readonly starIcons: Phaser.GameObjects.Image[] = [];
+  private readonly powerIcons = new Map<PropKey, Phaser.GameObjects.Image>();
   private readonly gauge: Phaser.GameObjects.Image;
   private readonly score: Phaser.GameObjects.Text;
   private readonly coinImage: Phaser.GameObjects.Image;
   private readonly coins: Phaser.GameObjects.Text;
 
-  constructor(scene: Phaser.Scene, depth = 0) {
+  constructor(private readonly scene: Phaser.Scene, depth = 0) {
     bake(scene, 'hud-frame', frame);
     bake(scene, 'hud-gauge', gauge);
     bake(scene, 'hud-heart', heart);
     bake(scene, 'coin', ITEMS.coin);
-    const root = scene.add.container(0, 0).setDepth(depth);
+    this.root = scene.add.container(0, 0).setDepth(depth);
     const frameImage = placeArt(scene, 'hud-frame', frame, BAR.x, BAR.y);
     this.gauge = placeArt(scene, 'hud-gauge', gauge, BAR.x + 4, BAR.y + 4);
     const heartImage = placeArt(scene, 'hud-heart', heart, BAR.x - 16, BAR.y + 14);
@@ -54,8 +60,41 @@ export class Hud {
     this.score = text(40, 34);
     this.coins = text(86, 28);
     this.coinImage = placeArt(scene, 'coin', ITEMS.coin, 0, 86).setScale(0.9 / ART_SCALE);
-    root.add([frameImage, this.gauge, heartImage, this.score, this.coins, this.coinImage]);
+    this.powerBars = scene.add.graphics();
+    this.root.add([frameImage, this.gauge, heartImage, this.score, this.coins, this.coinImage, this.powerBars]);
     this.setCoins(0);
+  }
+
+  /** 已收集的獎勵星星 */
+  setStars(have: number, need: number): void {
+    while (this.starIcons.length < need) {
+      const icon = placeArt(this.scene, 'bonusStar', ITEMS.bonusStar, BAR.x + 14 + this.starIcons.length * 32, 80).setScale(0.36 / ART_SCALE);
+      this.starIcons.push(icon);
+      this.root.add(icon);
+    }
+    this.starIcons.forEach((icon, i) => {
+      icon.setVisible(i < need);
+      if (i < have) icon.clearTint().setAlpha(1);
+      else icon.setTint(0x9fb6d8).setAlpha(0.6);
+    });
+  }
+
+  /** 進行中的威力道具：圖示與剩餘時間（0～1） */
+  setPowers(list: PowerGauge[]): void {
+    const g = this.powerBars.clear();
+    this.powerIcons.forEach((icon) => icon.setVisible(false));
+    list.forEach(({ key, left }, i) => {
+      const x = BAR.x + 6 + i * 84;
+      let icon = this.powerIcons.get(key);
+      if (!icon) {
+        icon = placeArt(this.scene, key, ITEMS[key as keyof typeof ITEMS], x, 0).setScale(0.42 / ART_SCALE);
+        this.powerIcons.set(key, icon);
+        this.root.add(icon);
+      }
+      icon.setVisible(true).setPosition(x, 116);
+      g.fillStyle(0x2c2f63).fillRoundedRect(x + 18, 110, 48, 12, 6);
+      g.fillStyle(0xffcf3a).fillRoundedRect(x + 20, 112, Math.max(8, 44 * Math.min(1, left)), 8, 4);
+    });
   }
 
   setHp(ratio: number): void {

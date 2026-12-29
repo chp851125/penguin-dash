@@ -1,16 +1,18 @@
 import * as Phaser from 'phaser';
-import { Hud } from '../art/Hud';
+import { Hud, type PowerGauge } from '../art/Hud';
 import { CupcakeHills } from '../art/maps/CupcakeHills';
 import { PenguinView, type PenguinPose } from '../art/PenguinView';
 import { bake } from '../art/bake';
 import { C, ellipse } from '../art/Pen';
-import { GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
+import { GAME_HEIGHT, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
 import { MAPS } from '../core/maps';
-import { HP_MAX, Sim, type SimEvent } from '../core/sim';
+import { Sim, type SimEvent } from '../core/sim';
 import { progress } from '../progress';
 import { Controls } from './Controls';
 import { Button, dialog, text } from './ui';
 import { DEPTH, WorldView } from './WorldView';
+
+const POWER_NAME = { magnet: '磁鐵！', dash: '衝刺！', giant: '變大！', shield: '泡泡護盾！' } as const;
 
 export class GameScene extends Phaser.Scene {
   private sim!: Sim;
@@ -26,6 +28,11 @@ export class GameScene extends Phaser.Scene {
   private ended = false;
   private pops = 0;
   private spin = 0;
+  private debris!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private lines!: Phaser.GameObjects.Graphics;
+  private bonusSky!: Phaser.GameObjects.Rectangle;
+  /** 目前畫出來的大小，會平滑追上模擬的大小 */
+  private shown = 1;
 
   constructor() {
     super('Game');
@@ -42,11 +49,18 @@ export class GameScene extends Phaser.Scene {
     this.world = new WorldView(this);
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 8, 88, 13, 0x2c2f63, 0.16).setDepth(DEPTH.shadow);
     this.penguin = new PenguinView(this, PLAYER_X, GROUND_Y + 5).setDepth(DEPTH.player).setPose('run');
-    this.bubble = this.add.circle(0, 0, 70, 0xc8f3ff, 0.45).setStrokeStyle(4, 0x6fc8f2).setDepth(DEPTH.player).setVisible(false);
+    this.bubble = this.add.circle(0, 0, 70, 0xc8f3ff, 0.18).setStrokeStyle(4, 0x6fc8f2).setDepth(DEPTH.player).setVisible(false);
     this.hud = new Hud(this, DEPTH.hud);
     this.sparks = this.add.particles(0, 0, 'spark', {
       speed: { min: 60, max: 190 }, lifespan: 380, scale: { start: 0.5, end: 0 }, emitting: false,
     }).setDepth(DEPTH.fx);
+    this.debris = this.add.particles(0, 0, 'spark', {
+      speed: { min: 160, max: 420 }, gravityY: 900, lifespan: 650, scale: { start: 1.1, end: 0.2 },
+      tint: [0xff5f8a, 0xffcf3a, 0x35cdb0, 0xa98bff], emitting: false,
+    }).setDepth(DEPTH.fx);
+    this.lines = this.add.graphics().setDepth(DEPTH.fx);
+    this.bonusSky = this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x7a5cff, 0).setOrigin(0).setDepth(DEPTH.pit - 1);
+    this.shown = 1;
     new Button(this, GAME_WIDTH - 40, 40, 'II', () => this.pause(), { w: 46, h: 42, size: 20, color: 0x6fc8f2 }).setDepth(DEPTH.hud);
     this.pauseBox = null;
     this.ended = false;
@@ -73,16 +87,41 @@ export class GameScene extends Phaser.Scene {
     this.spin = Math.max(0, this.spin - dt);
     this.map.scrollTo(this.sim.x);
     this.world.sync(this.sim);
-    this.syncPenguin();
-    this.hud.setHp(this.sim.hp / HP_MAX);
+    this.syncPenguin(dt);
+    this.syncEffects(dt);
+    this.hud.setHp(this.sim.hp / this.sim.stats.hpMax);
     this.hud.setScore(this.sim.total);
-    this.hud.setCoins(this.sim.coins);
+    this.hud.setCoins(this.sim.earned);
+    this.hud.setStars(this.sim.stars, this.sim.stats.starsNeeded);
+    this.hud.setPowers(this.powers());
+  }
+
+  private powers(): PowerGauge[] {
+    const { dash, giant, magnet, shield, bonus } = this.sim;
+    return ([['bolt', dash / 4], ['giantPuff', giant / 5], ['magnet', magnet / 7], ['shield', shield ? 1 : 0], ['bonusStar', bonus / 8]] as const)
+      .filter(([, left]) => left > 0)
+      .map(([key, left]) => ({ key, left }));
   }
 
   private react(e: SimEvent): void {
     switch (e.type) {
       case 'jump':
         if (e.stage > 1) this.spin = 0.45;
+        break;
+      case 'break':
+        this.burst(PLAYER_X + e.x - this.sim.x, GROUND_Y - (e.kind === 'hang' ? 120 : 50));
+        break;
+      case 'block':
+        this.pop('擋下來了！', GROUND_Y - this.sim.body.h - 80, '#8fe3ff');
+        break;
+      case 'bonus':
+        this.banner('獎勵時間！', '按住往上飛，放開往下降');
+        break;
+      case 'relay':
+        this.banner('接力！', '換下一隻企鵝上場');
+        break;
+      case 'revive':
+        this.banner('復活！', '');
         break;
       case 'hit':
       case 'fall':
@@ -92,6 +131,7 @@ export class GameScene extends Phaser.Scene {
         const y = GROUND_Y - e.h;
         this.sparks.explode(e.kind === 'jelly' ? 3 : 8, PLAYER_X + 10, y);
         if (e.kind === 'soda') this.pop('體力回復！', y, C.pink);
+        else if (e.kind in POWER_NAME) this.pop(POWER_NAME[e.kind as keyof typeof POWER_NAME], y, C.white);
         else if (e.kind === 'bigJelly' || e.kind === 'bigCoin') this.pop(e.kind === 'bigCoin' ? '+10 金幣' : '+100', y, C.yellow);
         break;
       }
@@ -101,9 +141,27 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** 障礙被撞碎 */
+  private burst(x: number, y: number): void {
+    this.debris.explode(12, x, y);
+    this.cameras.main.shake(90, 0.004);
+    this.pop('+200', y - 30, C.yellow, x);
+  }
+
+  /** 畫面中央的大字 */
+  private banner(title: string, note: string): void {
+    const parts = [
+      text(this, GAME_WIDTH / 2, 170, title, { size: 52, color: C.yellow, stroke: 12 }),
+      text(this, GAME_WIDTH / 2, 222, note, { size: 22, color: C.white, stroke: 7 }),
+    ];
+    parts.forEach((t) => t.setDepth(DEPTH.hud));
+    this.tweens.add({ targets: parts, scale: { from: 0.4, to: 1 }, duration: 260, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: parts, alpha: 0, delay: 1500, duration: 300, onComplete: () => parts.forEach((t) => t.destroy()) });
+  }
+
   /** 企鵝旁邊往上飄的字 */
-  private pop(message: string, y: number, color: string): void {
-    const t = text(this, PLAYER_X + 30, y - 30 - this.pops * 26, message, { size: 22, color, stroke: 5 }).setDepth(DEPTH.fx);
+  private pop(message: string, y: number, color: string, x = PLAYER_X + 30): void {
+    const t = text(this, x, y - 30 - this.pops * 26, message, { size: 22, color, stroke: 5 }).setDepth(DEPTH.fx);
     this.pops += 1;
     this.tweens.add({ targets: t, y: t.y - 60, alpha: { from: 1, to: 0 }, duration: 900, ease: 'Quad.easeOut', onComplete: () => {
       this.pops -= 1;
@@ -164,15 +222,37 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private syncPenguin(): void {
-    const { body, bubble, hurt, invincible, time } = this.sim;
+  private syncPenguin(dt: number): void {
+    const { body, bubble, hurt, invincible, time, dash, bonus, size, shield } = this.sim;
     let pose: PenguinPose = 'run';
-    if (bubble > 0 || hurt > 0) pose = 'hurt';
+    if (bonus > 0) pose = 'dash';
+    else if (bubble > 0 || hurt > 0) pose = 'hurt';
     else if (!body.grounded) pose = this.spin > 0 ? 'spin' : 'jump';
     else if (body.sliding) pose = 'slide';
+    else if (dash > 0) pose = 'dash';
     const y = GROUND_Y + 5 - body.h;
-    this.penguin.setPose(pose).setY(y).setAlpha(invincible > 0 && Math.floor(time * 14) % 2 ? 0.45 : 1);
-    this.bubble.setVisible(bubble > 0).setPosition(PLAYER_X, y - 48);
+    this.shown += (size - this.shown) * Math.min(1, dt * 10);
+    this.penguin.setPose(pose).setY(y).setScale(this.shown).setAlpha(invincible > 0 && Math.floor(time * 14) % 2 ? 0.45 : 1);
+    this.bubble.setVisible(bubble > 0 || shield).setPosition(PLAYER_X, y - 48 * this.shown).setScale(this.shown);
     this.shadow.setVisible(body.h > -5).setScale(Math.max(0.3, 1 - body.h / 420));
+  }
+
+  /** 衝刺速度線、磁鐵光圈、獎勵時間的天空 */
+  private syncEffects(dt: number): void {
+    const { dash, magnet, bonus, x, body, time } = this.sim;
+    const g = this.lines.clear();
+    if (dash > 0 || bonus > 0) {
+      g.lineStyle(4, 0xffffff, 0.7);
+      for (let i = 0; i < 9; i++) {
+        const px = GAME_WIDTH + 200 - ((x * 1.6 + i * 317) % (GAME_WIDTH + 400));
+        const py = 90 + ((i * 83) % 320);
+        g.lineBetween(px, py, px + 90, py);
+      }
+    }
+    if (magnet > 0) {
+      const wave = (time * 1.6) % 1;
+      g.lineStyle(4, 0xff5f8a, 0.55 * wave).strokeCircle(PLAYER_X, GROUND_Y - body.h - 45, 60 + 150 * (1 - wave));
+    }
+    this.bonusSky.fillAlpha += ((bonus > 0 ? 0.55 : 0) - this.bonusSky.fillAlpha) * Math.min(1, dt * 5);
   }
 }

@@ -45,6 +45,12 @@ const ITEM_LOOK: Record<ItemKind, { keys: PropKey[]; scale: number; float?: bool
   coin: { keys: ['coin'], scale: 0.85 },
   bigCoin: { keys: ['bigCoin'], scale: 0.85 },
   soda: { keys: ['heartSoda'], scale: 0.95, float: true },
+  miniSoda: { keys: ['heartSoda'], scale: 0.62, float: true },
+  star: { keys: ['bonusStar'], scale: 0.85, float: true },
+  magnet: { keys: ['magnet'], scale: 0.9, float: true },
+  dash: { keys: ['bolt'], scale: 0.9, float: true },
+  giant: { keys: ['giantPuff'], scale: 0.9, float: true },
+  shield: { keys: ['shield'], scale: 0.85, float: true },
 };
 
 /** 把模擬裡的障礙、平台、坑洞畫到畫面上 */

@@ -61,6 +61,14 @@ export const dots = (p: Pen, color: string, alpha: number, size = 1, count = 26)
   }
 };
 
+/** 夜空的星星：位置打散，避免排成一條線 */
+export const stars = (p: Pen, count = 60, color = '#fff6cf'): void => {
+  for (let i = 0; i < count; i++) {
+    const r = 2.5 + (i % 3) * 1.5;
+    p.fill(ellipse(((i * 0.618034) % 1) * GAME_WIDTH, 10 + ((i * 0.754878) % 1) * 330, r, r), color, 0.8);
+  }
+};
+
 export const cloud = (color: string = C.white, shade = '#e6f5ff', mood: 'smile' | 'sleep' | null = 'smile') => (p: Pen): void => {
   p.fill(rect(-80, -6, 160, 42, 21), color);
   p.fill(ellipse(-22, -6, 80, 76), color);

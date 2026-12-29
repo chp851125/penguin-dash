@@ -1,5 +1,6 @@
 import { ellipse, path, rect, star, type Pen } from '../Pen';
-import { cloud, clouds, dots, floater, ground, hanging, scenery, sky, standing, wings, type MapArt } from './kit';
+import { cloud, clouds, dots, enrich, floater, ground, hanging, scenery, sky, standing, wings, type MapArt } from './kit';
+import { cloudcityExtra } from './props/cloudcity';
 
 const castle = (wall: string, roof: string) => (p: Pen): void => {
   p.fill(rect(-60, -86, 120, 92, 6), wall);
@@ -25,7 +26,7 @@ const arch = (p: Pen): void => {
 };
 
 /** 9 棉花雲城 */
-export const cloudcityArt: MapArt = {
+export const cloudcityArt: MapArt = enrich({
   sky: sky('#b7a6f7', '#ffe3ee', (p) => dots(p, '#ffffff', 0.4, 0.7)),
   layers: [
     clouds('#ffffff', '#f0e4fb'),
@@ -69,4 +70,4 @@ export const cloudcityArt: MapArt = {
       p.face(0, -32, 0.85, 'mad');
     })],
   },
-};
+}, cloudcityExtra);

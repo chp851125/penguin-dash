@@ -1,5 +1,6 @@
 import { C, ellipse, path, rect, star, type Pen } from '../Pen';
-import { clouds, dots, floater, ground, hanging, hills, scenery, sky, standing, wings, type MapArt } from './kit';
+import { clouds, dots, enrich, floater, ground, hanging, hills, scenery, sky, standing, wings, type MapArt } from './kit';
+import { volcanoExtra } from './props/volcano';
 
 const volcano = (p: Pen): void => {
   p.fill(path('M-150 10L-46-170Q0-150 46-170L150 10Z'), '#9a5a4e');
@@ -21,7 +22,7 @@ const fondue = (p: Pen): void => {
 };
 
 /** 8 巧克力火山 */
-export const volcanoArt: MapArt = {
+export const volcanoArt: MapArt = enrich({
   sky: sky('#7a3550', '#ffb487', (p) => dots(p, '#ffcf8a', 0.45, 0.45, 36)),
   layers: [
     clouds('#e9a6a0', '#d98a8c', 0.75),
@@ -69,4 +70,4 @@ export const volcanoArt: MapArt = {
       p.face(0, -24, 0.95, 'mad');
     })],
   },
-};
+}, volcanoExtra);

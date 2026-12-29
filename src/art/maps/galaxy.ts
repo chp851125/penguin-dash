@@ -1,5 +1,6 @@
 import { ellipse, path, rect, star, type Pen } from '../Pen';
-import { dots, floater, ground, hanging, hills, scenery, sky, standing, stars, type MapArt } from './kit';
+import { dots, enrich, floater, ground, hanging, hills, scenery, sky, standing, stars, type MapArt } from './kit';
+import { galaxyExtra } from './props/galaxy';
 
 const planet = (color: string, stripe: string, ring: string) => (p: Pen): void => {
   const ball = ellipse(0, -70, 112, 112);
@@ -23,7 +24,7 @@ const rocket = (p: Pen): void => {
 };
 
 /** 10 彩虹銀河 */
-export const galaxyArt: MapArt = {
+export const galaxyArt: MapArt = enrich({
   sky: sky('#1d1b54', '#7a4fc0', (p) => {
     [['#ff8fb5', 0], ['#ffcf7a', 22], ['#8ff0c8', 44], ['#86c5ff', 66]].forEach(([color, d]) => p.line(path(`M-40 ${230 + (d as number)}Q420 ${10 + (d as number)} 1000 ${190 + (d as number)}`), 24, color as string, 0.28));
     stars(p, 90, '#ffffff');
@@ -76,4 +77,4 @@ export const galaxyArt: MapArt = {
       p.face(0, -26, 1, 'mad');
     })],
   },
-};
+}, galaxyExtra);

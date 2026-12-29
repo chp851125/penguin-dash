@@ -1,5 +1,6 @@
 import { ellipse, path, rect, type Pen } from '../Pen';
-import { clouds, dots, floater, ground, hanging, hills, scenery, sky, standing, wings, type MapArt } from './kit';
+import { clouds, dots, enrich, floater, ground, hanging, hills, scenery, sky, standing, wings, type MapArt } from './kit';
+import { matchaExtra } from './props/matcha';
 
 const roundTree = (leaf: string, light: string) => (p: Pen): void => {
   p.fill(path('M-13 4L-9-80H9L13 4Z'), '#d6b48c');
@@ -20,7 +21,7 @@ const dango = (p: Pen): void => {
 const leaf = (x: number, y: number, r: number, color: string) => (p: Pen): void => p.at(x, y, r, 1, () => p.shape(path('M0 0Q-14-16 0-32Q14-16 0 0Z'), color, 5));
 
 /** 2 抹茶森林 */
-export const matchaArt: MapArt = {
+export const matchaArt: MapArt = enrich({
   sky: sky('#a6e4c9', '#fbfbe0', (p) => dots(p, '#fffbd0', 0.5, 0.8)),
   layers: [
     clouds('#fffef2', '#e9f5d6', 0.9),
@@ -73,4 +74,4 @@ export const matchaArt: MapArt = {
       p.face(0, -18, 0.8, 'mad');
     })],
   },
-};
+}, matchaExtra);

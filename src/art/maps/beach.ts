@@ -1,5 +1,6 @@
 import { ellipse, path, rect, star, type Pen } from '../Pen';
-import { clouds, floater, ground, hanging, scenery, sky, standing, wings, wrap, TILE, type MapArt } from './kit';
+import { clouds, enrich, floater, ground, hanging, scenery, sky, standing, wings, wrap, TILE, type MapArt } from './kit';
+import { beachExtra } from './props/beach';
 
 const palm = (p: Pen): void => {
   p.line(path('M0 4Q14-60-2-128'), 15, '#e3bd8c');
@@ -25,7 +26,7 @@ const sail = (p: Pen): void => {
 };
 
 /** 3 汽水海灘 */
-export const beachArt: MapArt = {
+export const beachArt: MapArt = enrich({
   sky: sky('#4fc4f2', '#fff3d6', (p) => {
     p.fill(ellipse(740, 110, 110, 110), '#fff2b0', 0.9);
     p.fill(ellipse(740, 110, 150, 150), '#fff2b0', 0.35);
@@ -96,4 +97,4 @@ export const beachArt: MapArt = {
       p.face(0, -28, 1, 'mad');
     })],
   },
-};
+}, beachExtra);

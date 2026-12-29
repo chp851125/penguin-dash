@@ -1,5 +1,6 @@
 import { ellipse, path, rect, star, type Pen } from '../Pen';
-import { clouds, dots, floater, ground, hanging, hills, scenery, sky, standing, wings, type MapArt } from './kit';
+import { clouds, dots, enrich, floater, ground, hanging, hills, scenery, sky, standing, wings, type MapArt } from './kit';
+import { mapleExtra } from './props/maple';
 
 const mapleTree = (leaf: string, light: string) => (p: Pen): void => {
   p.fill(path('M-11 4L-8-84H8L11 4Z'), '#c99a75');
@@ -20,7 +21,7 @@ const syrup = (p: Pen): void => {
 };
 
 /** 4 楓糖峽谷 */
-export const mapleArt: MapArt = {
+export const mapleArt: MapArt = enrich({
   sky: sky('#ffb27a', '#fff0cf', (p) => {
     p.fill(ellipse(220, 130, 96, 96), '#fff6d8', 0.9);
     dots(p, '#ffe2a8', 0.5, 0.7);
@@ -77,4 +78,4 @@ export const mapleArt: MapArt = {
       p.face(0, -26, 0.95, 'mad');
     })],
   },
-};
+}, mapleExtra);

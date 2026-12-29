@@ -120,7 +120,8 @@ export interface GroundStyle {
 }
 
 const EDGE: Record<GroundStyle['edge'], (x: number) => string> = {
-  drip: (x) => `Q${x - 20} 54 ${x - 40} 26Q${x - 60} 8 ${x - 80} 24`,
+  // 四種深淺輪流，左右仍可無縫相接
+  drip: (x) => `Q${x - 20} ${[54, 74, 42, 64][(((x / 80) % 4) + 4) % 4]} ${x - 40} 26Q${x - 60} 8 ${x - 80} 24`,
   tuft: (x) => `L${x - 14} 40L${x - 28} 24L${x - 42} 36L${x - 56} 22L${x - 68} 42L${x - 80} 24`,
   wave: (x) => `Q${x - 20} 40 ${x - 40} 28Q${x - 60} 16 ${x - 80} 24`,
   brick: (x) => `V30H${x - 40}V22H${x - 80}V24`,
@@ -159,13 +160,13 @@ export const hanging = (cord: string, lift: number, body: (p: Pen) => void, half
 
 /** 站在地上的障礙 */
 export const standing = (w: number, h: number, draw: (p: Pen) => void, scale = 1): Look => ({
-  scale, dy: 2, art: { w: w + 24, h: h + 24, ox: w / 2 + 12, oy: h + 14, draw },
+  scale, dy: 2, art: { w: w + 48, h: h + 38, ox: w / 2 + 24, oy: h + 22, draw },
 });
 
 /** 會浮動的小圓球：直徑約 54，底部在原點 */
 export const floater = (color: string, extra: (p: Pen) => void = () => {}): Look => ({
   art: {
-    w: 110, h: 84, ox: 55, oy: 72,
+    w: 110, h: 92, ox: 55, oy: 76,
     draw: (p) => {
       extra(p);
       p.shape(ellipse(0, -26, 52, 52), color, 7);
@@ -180,3 +181,42 @@ export const wings = (color: string) => (p: Pen): void => {
   p.shape(ellipse(-31, -34, 28, 18, 0.5), color, 6);
   p.shape(ellipse(31, -34, 28, 18, -0.5), color, 6);
 };
+
+// ---- 每張地圖的專屬食物、障礙與加景 ----
+
+/** 吃的東西：約 38x38，原點在中心 */
+export const treat = (draw: (p: Pen) => void): ArtDef => ({ w: 60, h: 60, ox: 30, oy: 30, draw });
+export const eyes = (p: Pen, y = 2, gap = 6, x = 0): void => {
+  [-gap, gap].forEach((dx) => p.fill(ellipse(x + dx, y, 4, 5.5), C.ink));
+};
+/** 大份的食物：約 74x74，原點在中心 */
+export const feast = (draw: (p: Pen) => void): ArtDef => ({ w: 96, h: 96, ox: 48, oy: 50, draw });
+/** 飄在空中的小東西 */
+export const mote = (draw: (p: Pen) => void): ArtDef => ({ w: 28, h: 28, ox: 14, oy: 14, draw });
+/** 會飛的障礙：底部在原點，比 floater 自由 */
+export const flyer = (draw: (p: Pen) => void): Look => ({ art: { w: 124, h: 96, ox: 62, oy: 82, draw } });
+/** 路徑加外框、上色；d 是 SVG 路徑 */
+export const form = (p: Pen, d: string, color: string, width = 5): void => p.shape(path(d), color, width);
+
+export interface Extra {
+  treats: ArtDef[];
+  bigTreat: ArtDef;
+  ambient: ArtDef[];
+  /** 最遠、中間、路邊三層的加景 */
+  far: Spot[];
+  mid: Spot[];
+  road: Spot[];
+  looks: Partial<Record<ObstacleKind, Look[]>>;
+}
+
+/** 把專屬內容併進地圖 */
+export function enrich(art: MapArt, x: Extra): MapArt {
+  const layers = [...art.layers];
+  const first = layers.findIndex((l) => l.top === undefined);
+  layers.splice(first, 0, { speed: 0.09, alpha: 0.75, art: scenery(330, x.far) });
+  const near = layers.findIndex((l) => l.top === undefined && l.speed >= 0.3);
+  layers.splice(near, 0, { speed: 0.23, alpha: 0.85, art: scenery(260, x.mid) });
+  layers.push({ speed: 0.62, alpha: 0.88, art: scenery(100, x.road) });
+  const looks = Object.fromEntries((Object.keys(art.looks) as ObstacleKind[]).map((k) => [k, [...art.looks[k], ...(x.looks[k] ?? [])]])) as MapArt['looks'];
+  return { ...art, layers, looks, treats: x.treats, bigTreat: x.bigTreat, ambient: x.ambient };
+}

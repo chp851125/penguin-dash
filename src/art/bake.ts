@@ -15,12 +15,12 @@ export interface ArtDef {
   draw: (pen: Pen) => void;
 }
 
-export function bake(scene: Phaser.Scene, key: string, def: ArtDef): void {
+export function bake(scene: Phaser.Scene, key: string, def: ArtDef, scale: number = ART_SCALE): void {
   if (scene.textures.exists(key)) return;
-  const tex = scene.textures.createCanvas(key, def.w * ART_SCALE, def.h * ART_SCALE);
+  const tex = scene.textures.createCanvas(key, def.w * scale, def.h * scale);
   if (!tex) throw new Error(`無法建立貼圖 ${key}`);
   const ctx = tex.getContext();
-  ctx.setTransform(ART_SCALE, 0, 0, ART_SCALE, def.ox * ART_SCALE, def.oy * ART_SCALE);
+  ctx.setTransform(scale, 0, 0, scale, def.ox * scale, def.oy * scale);
   def.draw(new Pen(ctx));
   tex.refresh();
 }

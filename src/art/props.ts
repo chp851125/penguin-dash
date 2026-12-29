@@ -1,0 +1,208 @@
+import { C, ellipse, path, rect, star } from './Pen';
+import type { ArtDef } from './bake';
+
+// 障礙物：地面類原點在底部中央；懸掛類原點在本體中心
+const pudding: ArtDef = {
+  w: 110, h: 104, ox: 55, oy: 96,
+  draw: (p) => {
+    p.shape(path('M-44 0Q-38-54-29-62Q0-72 29-62Q38-54 44 0Q0 8-44 0Z'), '#ffd96b');
+    p.shape(path('M-32-54Q-31-69 0-70Q31-69 32-54Q29-38 20-47Q9-31-2-45Q-15-31-20-46Q-29-38-32-54Z'), '#b8623c', 6);
+    p.shine(-14, -62, 16, 5, -0.1);
+    p.shape(ellipse(0, -77, 21, 21), C.pink, 6);
+    p.shine(-4, -81, 6, 5);
+    p.face(0, -23, 1, 'mad');
+  },
+};
+
+const thornCandy: ArtDef = {
+  w: 104, h: 104, ox: 52, oy: 92,
+  draw: (p) => {
+    p.shape(star(0, -42, 11, 44, 29), C.purple);
+    p.fill(ellipse(0, -42, 50, 50), '#c5b0ff');
+    p.shine(-13, -57, 14, 7);
+    p.face(0, -42, 0.85, 'mad');
+  },
+};
+
+const gummyStack: ArtDef = {
+  w: 96, h: 178, ox: 48, oy: 170,
+  draw: (p) => {
+    (['#35cdb0', '#ffcf3a', '#ff5f8a'] as const).forEach((color, i) => {
+      p.at((i - 1) * 3, -i * 50, (i - 1) * 0.05, 1, () => {
+        p.shape(ellipse(-20, -50, 18, 18), color, 7);
+        p.shape(ellipse(20, -50, 18, 18), color, 7);
+        p.shape(path('M-34-6Q-40-52 0-54Q40-52 34-6Q30 2 0 2Q-30 2-34-6Z'), color);
+        p.shine(-19, -42, 14, 7);
+        p.face(0, -26, 0.9, i === 2 ? 'mad' : 'smile');
+      });
+    });
+  },
+};
+
+const chocoTower: ArtDef = {
+  w: 96, h: 182, ox: 48, oy: 174,
+  draw: (p) => {
+    const roll = rect(-30, -156, 60, 156, 12);
+    p.shape(roll, '#d99556');
+    p.clip(roll, () => {
+      for (let y = -190; y < 20; y += 26) p.line(path(`M-40 ${y + 26}L40 ${y}`), 9, '#8a4a2c');
+      p.fill(rect(-26, -156, 8, 156, 4), C.white, 0.35);
+    });
+    p.shape(ellipse(0, -158, 62, 20), '#fff4e2', 7);
+    p.line(path('M-14-158Q-10-164 2-162Q14-160 8-155Q0-152-3-157'), 3.5, '#c98b57');
+    p.fill(ellipse(0, -72, 58, 42), '#e9b078');
+    p.face(0, -76, 1, 'mad');
+  },
+};
+
+const lollipop: ArtDef = {
+  w: 136, h: 320, ox: 68, oy: 250,
+  draw: (p) => {
+    p.shape(rect(-7, -260, 14, 220, 5), C.white, 7);
+    for (let y = -236; y < -60; y += 34) p.line(path(`M-4 ${y + 9}L4 ${y}`), 5, '#ffb0c6');
+    const ball = ellipse(0, 0, 114, 114);
+    p.shape(ball, C.pink, 9);
+    p.clip(ball, () => p.line(path('M0-44C40-44 44 30 4 40C-34 44-44 4-34-16'), 9, '#ffc3d4'));
+    p.shine(-32, -34, 20, 10);
+    p.face(0, 2, 1.25, 'dizzy');
+  },
+};
+
+const donut: ArtDef = {
+  w: 150, h: 330, ox: 75, oy: 250,
+  draw: (p) => {
+    p.line(path('M0-260V-52'), 13);
+    p.line(path('M0-260V-52'), 7, '#c98540');
+    const ring = new Path2D();
+    ring.addPath(ellipse(0, 0, 132, 122));
+    p.shape(ring, '#eeb266', 9);
+    const icing = path('M-58-2C-60-36-32-54 0-54C34-54 60-34 58 0C54 16 44 8 38 16C30 30 20 20 10 26C0 36-12 34-18 24C-28 16-34 28-44 18C-50 10-56 12-58-2Z');
+    p.shape(icing, C.mint, 5);
+    ([[-38, -26, C.yellow, 0.6], [-18, -42, C.pink, -0.4], [14, -42, C.white, 0.5], [38, -24, C.pink, -0.7], [46, 2, C.yellow, 0.4], [-46, 2, C.white, -0.3]] as const).forEach(
+      ([x, y, color, r]) => p.at(x, y, r, 1, () => p.fill(rect(-6, -2.5, 12, 5, 2.5), color)),
+    );
+    p.fill(ellipse(0, -4, 62, 44), '#7fe6d2');
+    p.face(0, -6, 1, 'mad');
+  },
+};
+
+const icicle: ArtDef = {
+  w: 176, h: 150, ox: 88, oy: 8,
+  draw: (p) => {
+    p.shape(path('M-80 0H80V26C76 48 66 48 62 30C56 60 44 86 36 122C26 88 22 62 12 40C4 74-6 96-14 116C-24 92-28 60-34 38C-42 62-48 76-56 90C-64 68-74 44-80 26Z'), '#d9f5ff');
+    p.shine(-52, 14, 34, 8, 0);
+    p.shine(28, 16, 26, 7, 0);
+    p.face(0, 20, 0.8, 'mad');
+  },
+};
+
+const biscuit: ArtDef = {
+  w: 236, h: 64, ox: 118, oy: 12,
+  draw: (p) => {
+    const slab = rect(-108, 0, 216, 38, 14);
+    p.shape(slab, '#e8ad66');
+    p.clip(slab, () => p.fill(rect(-110, 0, 220, 11), '#f7cb8e'));
+    for (let i = -4; i <= 4; i++) p.fill(ellipse(i * 23, 23, 7, 7), '#bd7a3c');
+  },
+};
+
+// 道具：原點都在中心
+const jelly = (color: string): ArtDef => ({
+  w: 48, h: 48, ox: 24, oy: 24,
+  draw: (p) => {
+    p.shape(path('M-17 14Q-20-16 0-17Q20-16 17 14Q0 19-17 14Z'), color, 6);
+    p.fill(ellipse(-6, 1, 4, 6), C.ink);
+    p.fill(ellipse(6, 1, 4, 6), C.ink);
+    p.shine(-7, -9, 8, 4);
+  },
+});
+
+const coin: ArtDef = {
+  w: 50, h: 50, ox: 25, oy: 25,
+  draw: (p) => {
+    p.shape(ellipse(0, 0, 40, 40), C.yellow, 6);
+    p.line(ellipse(0, 0, 29, 29), 2.5, '#e8a21c');
+    p.fill(star(0, 0, 5, 9.5, 4.6), '#fff3b8');
+  },
+};
+
+const bigCoin: ArtDef = {
+  w: 88, h: 88, ox: 44, oy: 44,
+  draw: (p) => {
+    p.shape(ellipse(0, 0, 74, 74), C.yellow, 8);
+    p.line(ellipse(0, 0, 56, 56), 3.5, '#e8a21c');
+    p.shape(star(0, 1, 5, 21, 10.5), '#fff3b8', 5);
+    p.shine(-20, -24, 14, 7);
+  },
+};
+
+const heartSoda: ArtDef = {
+  w: 72, h: 88, ox: 36, oy: 46,
+  draw: (p) => {
+    p.line(path('M6-22L14-38H22'), 9);
+    p.line(path('M6-22L14-38H22'), 4.5, C.mint);
+    const cup = path('M-24-20H24L18 28Q17 34 10 34H-10Q-17 34-18 28Z');
+    p.shape(cup, '#ffb3c8', 7);
+    p.clip(cup, () => p.fill(rect(-30, -22, 60, 14), C.white));
+    p.shape(rect(-28, -27, 56, 11, 5.5), C.white, 6);
+    p.fill(path('M0 25C-22 9-11-7 0 3C11-7 22 9 0 25Z'), C.pink);
+  },
+};
+
+const magnet: ArtDef = {
+  w: 78, h: 78, ox: 39, oy: 39,
+  draw: (p) => p.at(0, 0, 0.35, 1, () => {
+    const u = path('M-28 26V-4A28 28 0 0 1 28-4V26H11V-4A11 11 0 0 0-11-4V26Z');
+    p.shape(u, C.pink, 7);
+    p.clip(u, () => p.fill(rect(-30, 12, 60, 18), C.white));
+    p.line(path('M-28 12H-11M11 12H28'), 3.5);
+    p.shine(-19, -14, 7, 16, 0.5);
+  }),
+};
+
+const bolt: ArtDef = {
+  w: 72, h: 84, ox: 36, oy: 42,
+  draw: (p) => {
+    p.shape(path('M8-34L-24 6H-5L-10 34L25-9H5Z'), C.yellow, 8);
+    p.line(path('M2-20L-10-5'), 4, '#fff3b8');
+  },
+};
+
+const shield: ArtDef = {
+  w: 84, h: 84, ox: 42, oy: 42,
+  draw: (p) => {
+    p.line(ellipse(0, 0, 68, 68), 6);
+    p.fill(ellipse(0, 0, 68, 68), '#c8f3ff');
+    p.fill(ellipse(4, 6, 50, 48), '#e9fbff');
+    p.fill(star(3, 4, 5, 15, 7.5), '#6fc8f2');
+    p.shine(-17, -19, 17, 8);
+  },
+};
+
+const giantPuff: ArtDef = {
+  w: 86, h: 84, ox: 43, oy: 44,
+  draw: (p) => {
+    p.shape(path('M-15 4H15L18 28Q0 36-18 28Z'), '#fff1dc', 7);
+    const cap = path('M-35 6C-37-22-18-34 0-34C18-34 37-22 35 6Q0 17-35 6Z');
+    p.shape(cap, C.orange, 7);
+    p.clip(cap, () => ([[-18, -12, 15], [8, -22, 12], [22, -4, 15], [0, 2, 9]] as const).forEach(([x, y, r]) => p.fill(ellipse(x, y, r, r), '#fff1dc')));
+    p.fill(ellipse(-6, 19, 4, 6), C.ink);
+    p.fill(ellipse(6, 19, 4, 6), C.ink);
+  },
+};
+
+const bonusStar: ArtDef = {
+  w: 86, h: 86, ox: 43, oy: 44,
+  draw: (p) => {
+    p.shape(star(0, 0, 5, 36, 20), '#ffe27a', 8);
+    p.face(0, 0, 0.72);
+  },
+};
+
+export const OBSTACLES = { pudding, thornCandy, gummyStack, chocoTower, lollipop, donut, icicle, biscuit };
+export const ITEMS = {
+  jellyPink: jelly(C.pink), jellyMint: jelly(C.mint), jellyPurple: jelly(C.purple),
+  coin, bigCoin, heartSoda, magnet, bolt, shield, giantPuff, bonusStar,
+};
+export const PROPS: Record<keyof typeof OBSTACLES | keyof typeof ITEMS, ArtDef> = { ...OBSTACLES, ...ITEMS };
+export type PropKey = keyof typeof PROPS;

@@ -1,129 +1,87 @@
 import * as Phaser from 'phaser';
 
-export interface PenguinPalette {
-  body: number;
-  belly: number;
-  beak: number;
-  feet: number;
-  blush: number;
-  scarf: number;
-  scarfShade: number;
-  eye: number;
-}
+const SHEET = 'penguin';
+const CELL = { frameWidth: 360, frameHeight: 330 };
+/** 圖集內腳底與頭中心的位置 */
+const ORIGIN = { x: 200 / 360, y: 318 / 330 };
+const BASE_SCALE = 0.42;
 
-export const DEFAULT_PALETTE: PenguinPalette = {
-  body: 0x34507a,
-  belly: 0xfffaf0,
-  beak: 0xffb03b,
-  feet: 0xf79a2e,
-  blush: 0xffa9b5,
-  scarf: 0xf2647c,
-  scarfShade: 0xd64a66,
-  eye: 0x24304a,
-};
+const FRAME = { idle: 8, jump: 9, slide: 10, dash: 11 } as const;
 
-/**
- * 企鵝的外觀。原點在兩腳之間的地面，身高約 160。
- * 遊戲邏輯只使用這裡的公開方法，換配色、配件或改用圖片時只需改這個檔案。
- */
+export type PenguinPose = 'idle' | 'run' | 'jump' | 'spin' | 'slide' | 'dash' | 'hurt';
+
+/** 企鵝外觀。圖來自使用者提供的設定圖；只做整隻的彈跳、傾斜與壓扁，不拆手腳。 */
 export class PenguinView extends Phaser.GameObjects.Container {
-  private readonly upper: Phaser.GameObjects.Container;
-  private readonly feet: Phaser.GameObjects.Graphics;
-  private readonly torso: Phaser.GameObjects.Graphics;
-  private readonly leftWing: Phaser.GameObjects.Graphics;
-  private readonly rightWing: Phaser.GameObjects.Graphics;
-  private readonly eyes: Phaser.GameObjects.Graphics;
-  private readonly scarf: Phaser.GameObjects.Graphics;
-  private idleTweens: Phaser.Tweens.Tween[] = [];
+  private readonly sprite: Phaser.GameObjects.Sprite;
+  private pose: PenguinPose = 'idle';
+  private clock = 0;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, palette: PenguinPalette = DEFAULT_PALETTE) {
+  static preload(scene: Phaser.Scene): void {
+    scene.load.spritesheet(SHEET, 'assets/penguin.webp', CELL);
+  }
+
+  constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y);
-    const g = () => new Phaser.GameObjects.Graphics(scene);
-    this.feet = g();
-    this.torso = g();
-    this.leftWing = g().setPosition(-50, -88);
-    this.rightWing = g().setPosition(50, -88);
-    this.eyes = g().setPosition(0, -106);
-    this.scarf = g();
-    this.upper = new Phaser.GameObjects.Container(scene, 0, 0, [
-      this.leftWing,
-      this.rightWing,
-      this.torso,
-      this.eyes,
-      this.scarf,
-    ]);
-    this.add([this.feet, this.upper]);
-    this.setPalette(palette);
+    if (!scene.anims.exists('penguin-run')) {
+      scene.anims.create({
+        key: 'penguin-run',
+        frames: scene.anims.generateFrameNumbers(SHEET, { start: 0, end: 7 }),
+        frameRate: 14,
+        repeat: -1,
+      });
+    }
+    this.sprite = scene.add.sprite(0, 0, SHEET, FRAME.idle).setOrigin(ORIGIN.x, ORIGIN.y).setScale(BASE_SCALE);
+    this.add(this.sprite);
     scene.add.existing(this);
+    scene.events.on(Phaser.Scenes.Events.UPDATE, this.tick, this);
+    this.once(Phaser.GameObjects.Events.DESTROY, () => scene.events.off(Phaser.Scenes.Events.UPDATE, this.tick, this));
   }
 
-  setPalette(p: PenguinPalette): this {
-    const smooth = 64;
-
-    this.feet.clear().fillStyle(p.feet);
-    for (const side of [-1, 1]) {
-      this.feet.fillEllipse(side * 25, -5, 38, 16, smooth);
+  setPose(pose: PenguinPose): this {
+    if (pose === this.pose) return this;
+    this.pose = pose;
+    this.clock = 0;
+    this.sprite.setOrigin(ORIGIN.x, ORIGIN.y).setPosition(0, 0).setRotation(0).setScale(BASE_SCALE).clearTint();
+    if (pose === 'run') {
+      this.sprite.play('penguin-run');
+      return this;
     }
+    this.sprite.stop();
+    this.sprite.setFrame(pose === 'spin' || pose === 'hurt' ? FRAME.jump : FRAME[pose]);
+    if (pose === 'spin') this.sprite.setOrigin(ORIGIN.x, 0.58).setPosition(0, -53);
+    if (pose === 'hurt') this.sprite.setTint(0xffb3c0);
+    return this;
+  }
 
-    this.torso.clear();
-    this.torso.fillStyle(p.body);
-    this.torso.fillEllipse(0, -58, 122, 108, smooth);
-    this.torso.fillEllipse(0, -102, 112, 104, smooth);
-    // 頭頂的小呆毛
-    this.torso.fillEllipse(-5, -154, 9, 18, smooth);
-    this.torso.fillEllipse(5, -153, 9, 14, smooth);
-    this.torso.fillStyle(p.belly);
-    this.torso.fillEllipse(0, -46, 90, 80, smooth);
-    this.torso.fillEllipse(-22, -104, 50, 60, smooth);
-    this.torso.fillEllipse(22, -104, 50, 60, smooth);
-    this.torso.fillEllipse(0, -90, 82, 44, smooth);
-    this.torso.fillStyle(p.blush);
-    this.torso.fillEllipse(-36, -90, 17, 10, smooth);
-    this.torso.fillEllipse(36, -90, 17, 10, smooth);
-    this.torso.fillStyle(p.beak);
-    this.torso.fillEllipse(0, -93, 23, 14, smooth);
-
-    this.eyes.clear();
-    for (const side of [-1, 1]) {
-      this.eyes.fillStyle(p.eye).fillEllipse(side * 22, 0, 13, 17, smooth);
-      this.eyes.fillStyle(0xffffff).fillCircle(side * 22 + 2, -4, 3);
+  private tick(_time: number, delta: number): void {
+    this.clock += delta / 1000;
+    const t = this.clock;
+    const s = this.sprite;
+    const squash = (k: number): void => {
+      s.setScale(BASE_SCALE * (1 - k * 0.7), BASE_SCALE * (1 + k));
+    };
+    switch (this.pose) {
+      case 'idle':
+        squash(Math.sin(t * 3.4) * 0.02);
+        break;
+      case 'jump':
+        squash(0.1 * Math.exp(-t * 6));
+        s.setRotation(-0.1 + Math.min(t, 0.6) * 0.25);
+        break;
+      case 'spin':
+        s.setRotation(Math.min(t / 0.45, 1) * Math.PI * 2);
+        break;
+      case 'slide':
+        squash(-0.12 * Math.exp(-t * 9) + Math.sin(t * 24) * 0.008);
+        break;
+      case 'dash':
+        s.setRotation(0.08 + Math.sin(t * 20) * 0.015);
+        break;
+      case 'hurt':
+        s.setRotation(-0.22 + Math.sin(t * 34) * 0.05);
+        break;
+      case 'run':
+        break;
     }
-
-    this.scarf.clear();
-    this.scarf.fillStyle(p.scarfShade).fillRoundedRect(20, -66, 19, 38, 7);
-    this.scarf.fillStyle(p.scarf).fillRoundedRect(-54, -76, 108, 18, 9);
-
-    this.leftWing.clear().fillStyle(p.body).fillEllipse(-9, 25, 25, 62, smooth);
-    this.rightWing.clear().fillStyle(p.body).fillEllipse(9, 25, 25, 62, smooth);
-    return this;
-  }
-
-  playIdle(): this {
-    this.stopAnimation();
-    const loop = (config: Omit<Phaser.Types.Tweens.TweenBuilderConfig, 'yoyo' | 'repeat'>) =>
-      this.idleTweens.push(
-        this.scene.tweens.add({ ease: 'Sine.easeInOut', ...config, yoyo: true, repeat: -1 }),
-      );
-    loop({ targets: this.upper, scaleY: 0.96, scaleX: 1.025, duration: 650 });
-    loop({ targets: this.leftWing, angle: { from: 4, to: 22 }, duration: 650 });
-    loop({ targets: this.rightWing, angle: { from: -4, to: -22 }, duration: 650 });
-    loop({ targets: this.eyes, scaleY: 0.1, duration: 80, delay: 2200, repeatDelay: 2600 });
-    return this;
-  }
-
-  stopAnimation(): this {
-    this.idleTweens.forEach((t) => t.remove());
-    this.idleTweens = [];
-    this.upper.setScale(1);
-    this.eyes.setScale(1);
-    this.leftWing.setAngle(0);
-    this.rightWing.setAngle(0);
-    return this;
-  }
-
-  override destroy(fromScene?: boolean): void {
-    this.idleTweens.forEach((t) => t.remove());
-    this.idleTweens = [];
-    super.destroy(fromScene);
   }
 }

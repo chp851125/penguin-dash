@@ -12,6 +12,8 @@ export interface Stats {
   heal: number;
   invincible: number;
   jellyScore: number;
+  /** 每顆小點心的固定加分；大於 0 時外觀變成草莓 */
+  berryScore: number;
   coinValue: number;
   /** 結算時金幣與總分的倍率 */
   finalCoins: number;
@@ -39,13 +41,14 @@ export interface Stats {
   autoZap: Timed | null;
   autoJelly: Timed | null;
   autoSoda: Timed | null;
+  autoPotion: Timed | null;
 }
 
 export const BASE_STATS: Readonly<Stats> = {
   hpMax: 100, drain: 1, lowDrain: 1, hitDamage: 14, fallDamage: 20, heal: 1, invincible: 1.6,
-  jellyScore: 1, coinValue: 1, finalCoins: 1, finalScore: 1, breakScore: 1,
+  jellyScore: 1, berryScore: 0, coinValue: 1, finalCoins: 1, finalScore: 1, breakScore: 1,
   slideScore: 0, doubleJumpScore: 0, thirdJumpScore: 0, maxJumps: 2,
   powerTime: 1, jellyMagnet: 0, jellyCoinChance: 0,
   starsNeeded: 5, starScore: 0, bonusTime: 8, bonusScore: 1, revive: 0, startDash: 0,
-  autoMagnet: null, autoGiant: null, autoShield: null, autoZap: null, autoJelly: null, autoSoda: null,
+  autoMagnet: null, autoGiant: null, autoShield: null, autoZap: null, autoJelly: null, autoSoda: null, autoPotion: null,
 };

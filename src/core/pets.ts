@@ -1,6 +1,6 @@
 import type { Perk } from './penguins';
 
-export type PetId = 'bunny' | 'sheep' | 'mouse' | 'turtle' | 'dog' | 'bird' | 'jellyfish' | 'dragon' | 'fox' | 'cat';
+export type PetId = 'bunny' | 'sheep' | 'mouse' | 'turtle' | 'berry' | 'dog' | 'bird' | 'jellyfish' | 'dragon' | 'fox' | 'cat';
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 const sec = (v: number): string => `${Math.round(v * 10) / 10} 秒`;
@@ -25,6 +25,11 @@ export const PETS: Record<PetId, Perk> = {
     name: '馬卡龜', rarity: 'N',
     note: (k) => `掉進坑洞時，扣的體力減少 ${pct(Math.min(1, 0.65 * k))}`,
     apply: (s, k) => { s.fallDamage *= Math.max(0, 1 - 0.65 * k); },
+  },
+  berry: {
+    name: '小草莓', rarity: 'N',
+    note: (k) => `每 20 秒把前方 3 顆點心變成小藥水，每瓶回復 ${Math.round(2 * k * 10) / 10} 點體力`,
+    apply: (s, k) => { s.autoPotion = { every: 20, amount: 2 * k }; },
   },
   dog: {
     name: '布丁狗', rarity: 'R',

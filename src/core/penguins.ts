@@ -10,7 +10,7 @@ export interface Perk {
   apply: (stats: Stats, k: number) => void;
 }
 
-export type PenguinId = 'bobo' | 'peach' | 'mint' | 'lemon' | 'grape' | 'sea' | 'caramel' | 'matcha' | 'sakura' | 'star';
+export type PenguinId = 'bobo' | 'peach' | 'mint' | 'lemon' | 'strawberry' | 'grape' | 'sea' | 'caramel' | 'matcha' | 'sakura' | 'star';
 
 export const levelPower = (level: number): number => 1 + 0.06 * (level - 1);
 
@@ -37,6 +37,11 @@ export const PENGUINS: Record<PenguinId, Perk> = {
     name: '檸檬波', rarity: 'N',
     note: (k) => `撞到障礙時，扣的體力減少 ${pct(0.35 * k)}`,
     apply: (s, k) => { s.hitDamage *= 1 - 0.35 * k; },
+  },
+  strawberry: {
+    name: '草莓波', rarity: 'N',
+    note: (k) => `小點心變草莓點心，每顆 +${Math.round(3 * k * 10) / 10} 分`,
+    apply: (s, k) => { s.berryScore += 3 * k; },
   },
   grape: {
     name: '葡萄波', rarity: 'R',

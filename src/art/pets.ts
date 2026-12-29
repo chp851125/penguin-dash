@@ -47,8 +47,30 @@ const BUNNY = runner((p, step, lift) => {
   p.at(12, -20, 0.5 + step * 0.5, 1, () => p.shape(ellipse(3, 2, 14, 9), fur, 5));
 });
 
+/** 小草莓：代表物本身長出小手小腳，手上拿著藥水 */
+const BERRY = runner((p, step, lift) => {
+  p.at(9, -9, step * 0.7, 1, () => p.shape(ellipse(3, 5, 18, 11), '#ffb7c2', 5));
+  p.at(-20, -30, 0.9 + step * 0.6, 1, () => p.shape(ellipse(-5, 3, 17, 10), '#ff6b85', 5));
+  p.shape(path('M2-4C-20-4-38-34-32-54C-27-70-10-68 2-64C14-68 31-70 36-54C42-34 24-4 2-4Z'), '#ff4767', 6);
+  [[-22, -52], [-24, -36], [-14, -20], [2, -12], [18, -20], [30, -34]].forEach(([x, y]) => p.fill(ellipse(x, y, 4, 6), '#ffe08a'));
+  p.shine(-16, -58, 12, 6, -0.5);
+  p.at(-6, -8, -step * 0.7, 1, () => p.shape(ellipse(4, 5, 19, 12), '#ffb7c2', 5));
+  // 葉子帽隨步伐晃動
+  p.at(2, -62, -0.08 - lift * 0.08, 1, () => {
+    p.line(path('M0-6Q0-18 8-22'), 9);
+    p.line(path('M0-6Q0-18 8-22'), 4, '#3f9e58');
+    p.shape(path('M0 8L-10-1L-30 4L-20-9L-26-18L-7-13L0-20L7-13L26-18L20-9L30 4L10-1Z'), '#5fd07c', 5);
+  });
+  p.face(8, -38, 0.82);
+  p.at(27, -24, 0.2 + step * 0.25, 1, () => {
+    p.shape(path('M7-15H15V-8Q23-3 21 5Q19 12 11 12Q3 12 1 5Q-1-3 7-8Z'), '#ffd1dc', 4);
+    p.fill(ellipse(11, 5, 13, 9), C.pink);
+    p.shape(ellipse(0, 1, 14, 10), '#ff6b85', 5);
+  });
+});
+
 /** 有跑步動畫的寵物；沒有列在這裡的只彈跳 */
-export const PET_RUN: Partial<Record<PetId, ArtDef[]>> = { bunny: BUNNY };
+export const PET_RUN: Partial<Record<PetId, ArtDef[]>> = { bunny: BUNNY, berry: BERRY };
 
 export const PET_ART: Record<PetId, ArtDef> = {
   bunny: BUNNY[0],
@@ -84,6 +106,7 @@ export const PET_ART: Record<PetId, ArtDef> = {
     p.fill(ellipse(39, -27, 5, 7), C.ink);
     p.line(path('M31-19Q34-16 37-19'), 3);
   }),
+  berry: BERRY[0],
   dog: pet((p) => {
     blob(p, '#ffe08a', 60, 50);
     [-1, 1].forEach((s) => p.shape(path(`M${s * 20}-50Q${s * 42}-50 ${s * 38}-20Q${s * 28}-16 ${s * 24}-34Z`), '#b8683c', 6));

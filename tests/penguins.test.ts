@@ -34,6 +34,14 @@ const EFFECT: Record<PenguinId, () => void> = {
     });
     expect(a - b).toBeCloseTo(14 * 0.35, 1);
   },
+  strawberry: () => {
+    const [a, b] = [arena('strawberry'), base()].map((sim) => {
+      jelly(sim, 'jelly');
+      run(sim, 0.3);
+      return sim.score;
+    });
+    expect(a - b).toBeCloseTo(3);
+  },
   grape: () => {
     const sim = arena('grape');
     run(sim, 15);
@@ -86,14 +94,14 @@ const EFFECT: Record<PenguinId, () => void> = {
 };
 
 describe('企鵝', () => {
-  it('共 10 種，名稱、說明與能力都不重複', () => {
-    expect(PENGUIN_IDS).toHaveLength(10);
+  it('共 11 種，名稱、說明與能力都不重複', () => {
+    expect(PENGUIN_IDS).toHaveLength(11);
     for (const pick of [
       (id: PenguinId) => PENGUINS[id].name,
       (id: PenguinId) => PENGUINS[id].note(1),
       // 每隻改動的欄位組合都不同
       (id: PenguinId) => Object.entries(buildStats({ penguin: id })).filter(([k, v]) => v !== BASE_STATS[k as keyof typeof BASE_STATS]).map(([k]) => k).join(),
-    ]) expect(new Set(PENGUIN_IDS.map(pick)).size).toBe(10);
+    ]) expect(new Set(PENGUIN_IDS.map(pick)).size).toBe(11);
   });
 
   it.each(PENGUIN_IDS)('%s 的能力確實生效', (id) => EFFECT[id]());

@@ -157,6 +157,7 @@ export const SKINS: Record<PenguinId, Skin> = {
   peach: skin('peach', '#f28a9e', '#f3ecff'),
   mint: skin('mint', '#33b597', '#3f7fe0'),
   lemon: skin('lemon', '#e6ad1e', '#46b06a'),
+  strawberry: skin('strawberry', '#de5467', '#5cc277'),
   grape: skin('grape', '#8a5fd0', '#ffc93a'),
   sea: skin('sea', '#45a6e6', '#f2f6ff'),
   caramel: skin('caramel', '#a7683c', '#ff9636'),

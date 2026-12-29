@@ -6,6 +6,7 @@ import { C } from '../art/Pen';
 import { PET_ART } from '../art/pets';
 import { bakePortrait, SKINS } from '../art/skins';
 import { TREASURE_ART } from '../art/treasures';
+import { PAIR_BONUS, PAIRS, partnerOf } from '../core/pairs';
 import { PENGUIN_IDS, levelPower, PENGUINS, type PenguinId, type Perk, type Rarity } from '../core/penguins';
 import { PET_IDS, PETS, type PetId } from '../core/pets';
 import { TREASURE_IDS, TREASURES, type TreasureId } from '../core/treasures';
@@ -17,6 +18,7 @@ import { Button, coinBadge, panel, text, toast } from './ui';
 export const RARITY_COLOR: Record<Rarity, number> = { N: 0x9fb0cf, R: 0x4fb3f0, SR: 0xa96cf0, SSR: 0xffb020 };
 const CELL = { w: 108, h: 172 };
 const DETAIL_X = 780;
+const PAGE = 10;
 
 type Tab = Kind;
 const TABS: [Tab, string][] = [['penguin', '企鵝'], ['pet', '寵物'], ['treasure', '寶物']];
@@ -51,7 +53,7 @@ export class CollectionScene extends Phaser.Scene {
     PenguinView.preload(this);
   }
 
-  create(data: { tab?: Tab }): void {
+  create(data: { tab?: Tab; page?: number }): void {
     sound.music('title');
     this.cameras.main.setBackgroundColor('#bfe9fb');
     this.tab = data.tab ?? 'penguin';
@@ -59,9 +61,21 @@ export class CollectionScene extends Phaser.Scene {
     const { penguin, pet, equipped } = progress.data;
     this.selected = { penguin, pet, treasure: equipped[0] }[this.tab] ?? entries[0].id;
     this.cards.clear();
+    const page = data.page ?? Math.max(0, Math.floor(entries.findIndex((e) => e.id === this.selected) / PAGE));
+    const pages = Math.ceil(entries.length / PAGE);
+    const shown = entries.slice(page * PAGE, (page + 1) * PAGE);
+    if (data.page !== undefined && !shown.some((e) => e.id === this.selected)) this.selected = shown[0].id;
     new Button(this, 74, 42, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
     TABS.forEach(([tab, name], i) => new Button(this, 220 + i * 130, 42, name, () => this.scene.restart({ tab }), { w: 116, h: 44, size: 20, color: tab === this.tab ? 0xff5f8a : 0x8f95c4 }));
-    entries.forEach((entry, i) => this.card(entry, 82 + (i % 5) * (CELL.w + 10), 178 + Math.floor(i / 5) * (CELL.h + 22)));
+    if (pages > 1) {
+      const turn = (x: number, label: string, to: number): void => {
+        new Button(this, x, 506, label, () => this.scene.restart({ tab: this.tab, page: to }), { w: 104, h: 42, size: 18, color: 0x6fc8f2 }).setEnabled(to >= 0 && to < pages);
+      };
+      turn(208, '上一頁', page - 1);
+      turn(428, '下一頁', page + 1);
+      text(this, 318, 506, `${page + 1}／${pages}`, { size: 20 });
+    }
+    shown.forEach((entry, i) => this.card(entry, 82 + (i % 5) * (CELL.w + 10), 178 + Math.floor(i / 5) * (CELL.h + 22)));
     this.refreshCoins = coinBadge(this, 34);
     this.crumbs = text(this, 624, 34, '', { size: 20, align: 'left' });
     this.detail = this.add.container(0, 0);
@@ -112,11 +126,20 @@ export class CollectionScene extends Phaser.Scene {
     this.detail.add([
       panel(this, DETAIL_X, 292, 312, 456),
       entry.image(this, DETAIL_X, 136, 1.35),
-      text(this, DETAIL_X, 232, perk.name, { size: 26 }),
-      text(this, DETAIL_X, 262, level ? `${perk.rarity}　等級 ${level}` : perk.rarity, { size: 17, color: `#${RARITY_COLOR[perk.rarity].toString(16).padStart(6, '0')}` }),
-      text(this, DETAIL_X, 304, perk.note(levelPower(level || 1)), { size: 17, wrap: 270 }),
+      text(this, DETAIL_X, 226, perk.name, { size: 26 }),
+      text(this, DETAIL_X, 253, level ? `${perk.rarity}　等級 ${level}` : perk.rarity, { size: 17, color: `#${RARITY_COLOR[perk.rarity].toString(16).padStart(6, '0')}` }),
+      text(this, DETAIL_X, 292, perk.note(levelPower(level || 1)), { size: 17, wrap: 270 }),
+      ...this.partner(id),
       ...(level ? [this.upgradeButton(id), ...this.roleButtons(id)] : this.missing(id)),
     ]);
+  }
+
+  /** 專屬搭檔的說明 */
+  private partner(id: string): Phaser.GameObjects.GameObject[] {
+    const other = this.tab === 'penguin' ? PAIRS[id as PenguinId] : this.tab === 'pet' ? partnerOf(id as PetId) : undefined;
+    if (!other) return [];
+    const name = this.tab === 'penguin' ? PETS[other as PetId].name : PENGUINS[other as PenguinId].name;
+    return [text(this, DETAIL_X, 328, `搭檔「${name}」同行，總分 +${PAIR_BONUS * 100}%`, { size: 14, color: '#e0457a' })];
   }
 
   /** 還沒擁有：寶物可以直接買，其他要去扭蛋機 */

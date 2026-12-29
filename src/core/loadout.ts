@@ -1,3 +1,4 @@
+import { isPair, PAIR_BONUS } from './pairs';
 import { levelPower, PENGUINS, type PenguinId } from './penguins';
 import { PETS, type PetId } from './pets';
 import type { SaveData } from './save';
@@ -17,6 +18,7 @@ export function buildStats({ penguin, level = 1, pet, petLevel = 1, treasures = 
   const stats: Stats = { ...BASE_STATS };
   PENGUINS[penguin].apply(stats, levelPower(level));
   if (pet) PETS[pet].apply(stats, levelPower(petLevel));
+  if (isPair(penguin, pet)) stats.finalScore *= 1 + PAIR_BONUS;
   for (const [id, lv] of treasures) TREASURES[id].apply(stats, levelPower(lv));
   return stats;
 }

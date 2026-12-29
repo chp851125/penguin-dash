@@ -25,7 +25,7 @@ const nextGoal = (id: MapId): string => {
 };
 
 const PICKUP_SFX: Record<ItemKind, SfxId> = {
-  jelly: 'jelly', bigJelly: 'bigItem', coin: 'coin', bigCoin: 'bigItem', soda: 'soda', miniSoda: 'soda',
+  jelly: 'jelly', bigJelly: 'bigItem', coin: 'coin', bigCoin: 'bigItem', soda: 'soda', miniSoda: 'soda', potion: 'soda',
   star: 'star', magnet: 'power', dash: 'power', giant: 'power', shield: 'power',
 };
 
@@ -167,7 +167,7 @@ export class GameScene extends Phaser.Scene {
         sound.music(this.mapDef.id);
         break;
       case 'auto':
-        if (e.key === 'autoJelly' || e.key === 'autoSoda' || e.key === 'autoZap') this.pet?.cheer();
+        if (e.key === 'autoPotion' || e.key === 'autoJelly' || e.key === 'autoSoda' || e.key === 'autoZap') this.pet?.cheer();
         break;
       case 'relay':
         sound.play('relay');

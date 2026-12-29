@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CRUMBS, draw, ODDS, PITY, PRICE } from '../src/core/gacha';
 import { MAPS, unlockByScore } from '../src/core/maps';
+import { PENGUIN_IDS } from '../src/core/penguins';
 import { makeRng } from '../src/core/rng';
 import { newSave } from '../src/core/save';
 
@@ -61,7 +62,7 @@ describe('抽角色', () => {
       crumbs += p.crumbs;
     }
     expect(save.crumbs).toBe(crumbs);
-    expect(Object.keys(save.penguins)).toHaveLength(10);
+    expect(Object.keys(save.penguins)).toHaveLength(PENGUIN_IDS.length);
     expect(Object.keys(save.pets)).toEqual(['bunny']);
   });
 });

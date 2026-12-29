@@ -30,7 +30,7 @@ export interface PlacedPlatform extends Platform { id: number }
 export interface PlacedPit extends Pit { id: number }
 export interface Item { id: number; kind: ItemKind; x: number; h: number }
 
-export type AutoKey = 'autoMagnet' | 'autoGiant' | 'autoShield' | 'autoZap' | 'autoJelly' | 'autoSoda';
+export type AutoKey = 'autoMagnet' | 'autoGiant' | 'autoShield' | 'autoZap' | 'autoJelly' | 'autoSoda' | 'autoPotion';
 export type SimEvent =
   | { type: 'pickup'; kind: ItemKind; x: number; h: number }
   | { type: 'break'; x: number; kind: ObstacleKind; zap: boolean }
@@ -341,6 +341,17 @@ export class Sim {
       this.addItem('miniSoda', this.x + 520, 90);
       return true;
     });
+    run('autoPotion', () => this.brewPotions());
+  }
+
+  /** 把前方的小點心平均挑 3 顆變成藥水；點心不夠就等下一批 */
+  private brewPotions(): boolean {
+    const ahead = this.items.filter((it) => it.kind === 'jelly' && it.x > this.x + 250 && it.x < this.x + 1000);
+    if (ahead.length < 3) return false;
+    const picked = new Set([0.2, 0.5, 0.8].map((u) => ahead[Math.floor(u * ahead.length)].id));
+    // 換新編號，畫面才會重畫成藥水
+    this.items = this.items.map((it) => (picked.has(it.id) ? { ...it, id: this.nextId++, kind: 'potion' } : it));
+    return true;
   }
 
   private pull(dt: number): void {
@@ -373,7 +384,8 @@ export class Sim {
     const s = this.stats;
     this.events.push({ type: 'pickup', kind, x, h });
     const jelly = kind === 'jelly' || kind === 'bigJelly';
-    this.score += ITEM[kind].score * (jelly ? s.jellyScore : 1) * (this.bonus > 0 ? s.bonusScore : 1);
+    const base = ITEM[kind].score + (kind === 'jelly' ? s.berryScore : 0);
+    this.score += base * (jelly ? s.jellyScore : 1) * (this.bonus > 0 ? s.bonusScore : 1);
     this.coins += ITEM[kind].coins * s.coinValue;
     if (jelly && s.jellyCoinChance && this.rng() < s.jellyCoinChance) this.coins += 1;
     switch (kind) {
@@ -382,6 +394,9 @@ export class Sim {
         break;
       case 'miniSoda':
         this.heal(s.autoSoda?.amount ?? 8);
+        break;
+      case 'potion':
+        this.heal(s.autoPotion?.amount ?? 2);
         break;
       case 'magnet':
         this.magnet = Math.max(this.magnet, MAGNET_TIME * s.powerTime);

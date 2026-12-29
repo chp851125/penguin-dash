@@ -44,6 +44,18 @@ const EFFECT: Record<PetId, () => void> = {
     });
     expect(a - b).toBeCloseTo(13, 1);
   },
+  berry: () => {
+    const sim = arena('berry');
+    run(sim, 19.8);
+    sim.items = Array.from({ length: 12 }, (_, id) => ({ id, kind: 'jelly' as const, x: sim.x + 400 + id * 44, h: 40 }));
+    expect(has(run(sim, 0.5), 'auto')).toBe(true);
+    const potions = sim.items.filter((i) => i.kind === 'potion');
+    expect(potions).toHaveLength(3);
+    const before = sim.hp;
+    sim.items = potions.map((it) => ({ ...it, x: sim.x + 5, h: 40 }));
+    run(sim, 0.05);
+    expect(sim.hp - before).toBeGreaterThan(5.5);
+  },
   dog: () => {
     const sim = arena('dog');
     run(sim, 24.2);
@@ -98,19 +110,25 @@ const EFFECT: Record<PetId, () => void> = {
 const changed = (stats: Stats): string => Object.entries(stats).filter(([k, v]) => v !== BASE_STATS[k as keyof Stats]).map(([k]) => k).join();
 
 describe('寵物', () => {
-  it('共 10 種，名稱、說明與能力都不重複，也和企鵝不同', () => {
-    expect(PET_IDS).toHaveLength(10);
-    expect(new Set(PET_IDS.map((id) => PETS[id].name)).size).toBe(10);
-    expect(new Set(PET_IDS.map((id) => PETS[id].note(1))).size).toBe(10);
+  it('共 11 種，名稱、說明與能力都不重複，也和企鵝不同', () => {
+    expect(PET_IDS).toHaveLength(11);
+    expect(new Set(PET_IDS.map((id) => PETS[id].name)).size).toBe(11);
+    expect(new Set(PET_IDS.map((id) => PETS[id].note(1))).size).toBe(11);
     const pets = PET_IDS.map((id) => {
       const stats = { ...BASE_STATS };
       PETS[id].apply(stats, 1);
       return changed(stats);
     });
-    expect(new Set([...pets, ...PENGUIN_IDS.map((penguin) => changed(buildStats({ penguin })))]).size).toBe(20);
+    expect(new Set([...pets, ...PENGUIN_IDS.map((penguin) => changed(buildStats({ penguin })))]).size).toBe(22);
   });
 
   it.each(PET_IDS)('%s 的能力確實生效', (id) => EFFECT[id]());
+
+  it('帶對搭檔時總分增加 5%，混搭沒有', () => {
+    expect(buildStats({ penguin: 'strawberry', pet: 'berry' }).finalScore).toBeCloseTo(1.05);
+    expect(buildStats({ penguin: 'bobo', pet: 'berry' }).finalScore).toBe(1);
+    expect(buildStats({ penguin: 'strawberry', pet: 'bunny' }).finalScore).toBe(1);
+  });
 
   it('滿級時數值仍合理', () => {
     for (const pet of PET_IDS) {

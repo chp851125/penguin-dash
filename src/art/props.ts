@@ -209,10 +209,34 @@ const bonusStar: ArtDef = {
   },
 };
 
+/** 草莓波的草莓點心：比一般點心大一點，帶閃光 */
+const berryTreat: ArtDef = {
+  w: 64, h: 68, ox: 32, oy: 34,
+  draw: (p) => {
+    p.fill(ellipse(0, 2, 56, 58), '#fff0b8', 0.75);
+    p.shape(path('M0 24C-30 8-24-15 0-11C24-15 30 8 0 24Z'), '#ff3f62', 6);
+    [[-12, -1], [0, 5], [12, -1], [-7, 11], [7, 11]].forEach(([x, y]) => p.fill(ellipse(x, y, 3, 5), '#ffe08a'));
+    p.shape(path('M0-8L-16-15L-6-18L0-26L6-18L16-15Z'), '#4cc46f', 5);
+    p.shine(-10, -5, 8, 4);
+    p.fill(star(20, -16, 4, 9, 3), C.white);
+  },
+};
+
+const potion: ArtDef = {
+  w: 56, h: 68, ox: 28, oy: 36,
+  draw: (p) => {
+    p.shape(path('M-7-20H7V-8Q20-2 18 12Q16 26 0 26Q-16 26-18 12Q-20-2-7-8Z'), '#eafaff', 6);
+    p.clip(path('M-7-20H7V-8Q20-2 18 12Q16 26 0 26Q-16 26-18 12Q-20-2-7-8Z'), () => p.fill(rect(-22, 2, 44, 30), C.pink));
+    p.shape(rect(-9, -28, 18, 9, 3), '#d99556', 5);
+    p.fill(path('M0 20C-12 11-6 3 0 9C6 3 12 11 0 20Z'), C.white);
+    p.shine(-9, -1, 5, 8, 0.3);
+  },
+};
+
 export const OBSTACLES = { pudding, thornCandy, gummyStack, chocoTower, lollipop, donut, icicle, biscuit };
 export const ITEMS = {
   jellyPink: jelly(C.pink), jellyMint: jelly(C.mint), jellyPurple: jelly(C.purple), bigJelly,
-  coin, bigCoin, heartSoda, magnet, bolt, shield, giantPuff, bonusStar,
+  coin, bigCoin, berryTreat, potion, heartSoda, magnet, bolt, shield, giantPuff, bonusStar,
 };
 export const PROPS: Record<keyof typeof OBSTACLES | keyof typeof ITEMS, ArtDef> = { ...OBSTACLES, ...ITEMS };
 export type PropKey = keyof typeof PROPS;

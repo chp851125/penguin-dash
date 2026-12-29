@@ -6,6 +6,7 @@ export const ITEM = {
   bigCoin: { score: 100, coins: 10 },
   soda: { score: 50, coins: 0 },
   miniSoda: { score: 20, coins: 0 },
+  potion: { score: 20, coins: 0 },
   star: { score: 50, coins: 0 },
   magnet: { score: 50, coins: 0 },
   dash: { score: 50, coins: 0 },

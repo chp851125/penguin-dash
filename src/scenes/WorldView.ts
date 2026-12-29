@@ -40,6 +40,7 @@ const ITEM_LOOK: Record<ItemKind, { keys: PropKey[]; scale: number; float?: bool
   bigCoin: { keys: ['bigCoin'], scale: 0.85 },
   soda: { keys: ['heartSoda'], scale: 0.95, float: true },
   miniSoda: { keys: ['heartSoda'], scale: 0.62, float: true },
+  potion: { keys: ['potion'], scale: 0.95 },
   star: { keys: ['bonusStar'], scale: 0.85, float: true },
   magnet: { keys: ['magnet'], scale: 0.9, float: true },
   dash: { keys: ['bolt'], scale: 0.9, float: true },
@@ -118,7 +119,7 @@ export class WorldView {
       const { float } = ITEM_LOOK[it.kind];
       let image = this.sprites.get(it.id);
       if (!image) {
-        const { key, def, scale } = this.itemLook(it.kind, it.id, it.x);
+        const { key, def, scale } = this.itemLook(it.kind, it.id, it.x, sim.stats.berryScore > 0);
         image = placeArt(this.scene, key, def, 0, 0).setDepth(DEPTH.item);
         image.setScale((1 / ART_SCALE) * scale);
         this.sprites.set(it.id, image);
@@ -139,7 +140,8 @@ export class WorldView {
   }
 
   /** 地圖有專屬食物就用專屬的；同一排盡量同一種，看起來才整齊 */
-  private itemLook(kind: ItemKind, id: number, x: number): { key: string; def: ArtDef; scale: number } {
+  private itemLook(kind: ItemKind, id: number, x: number, berry: boolean): { key: string; def: ArtDef; scale: number } {
+    if (kind === 'jelly' && berry) return { key: 'berryTreat', def: PROPS.berryTreat, scale: 0.9 };
     const { treats, bigTreat } = this.art;
     if (kind === 'jelly' && treats) {
       const n = Math.floor(x / 480) % treats.length;

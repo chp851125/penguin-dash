@@ -11,6 +11,7 @@ import { Sim, type SimEvent } from '../core/sim';
 import { progress } from '../progress';
 import { Controls } from './Controls';
 import { MapView } from './MapView';
+import { PetView } from './PetView';
 import { Button, dialog, text } from './ui';
 import { DEPTH, WorldView } from './WorldView';
 
@@ -29,6 +30,7 @@ export class GameScene extends Phaser.Scene {
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private pauseBox: Phaser.GameObjects.Container | null = null;
   private ended = false;
+  private pet: PetView | null = null;
   private relaySkin: Skin | null = null;
   private pops = 0;
   private spin = 0;
@@ -48,8 +50,8 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.mapDef = mapById(progress.data.map);
-    const { penguin, relay } = progress.data;
-    this.sim = new Sim({ map: this.mapDef, stats: buildStats({ penguin }), relay: relay && buildStats({ penguin: relay }) });
+    const { penguin, relay, pet } = progress.data;
+    this.sim = new Sim({ map: this.mapDef, stats: buildStats({ penguin, pet }), relay: relay && buildStats({ penguin: relay, pet }) });
     this.relaySkin = relay && SKINS[relay];
     releaseSkins(this, [SKINS[penguin], ...(this.relaySkin ? [this.relaySkin] : [])]);
     bake(this, 'spark', { w: 16, h: 16, ox: 8, oy: 8, draw: (p) => p.fill(ellipse(0, 0, 14, 14), C.white) });
@@ -57,6 +59,7 @@ export class GameScene extends Phaser.Scene {
     this.world = new WorldView(this, this.mapDef.id);
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 8, 88, 13, 0x2c2f63, 0.16).setDepth(DEPTH.shadow);
     this.penguin = this.addPenguin(SKINS[penguin]);
+    this.pet = pet && new PetView(this, pet, PLAYER_X - 78, GROUND_Y, DEPTH.shadow);
     this.bubble = this.add.circle(0, 0, 70, 0xc8f3ff, 0.18).setStrokeStyle(4, 0x6fc8f2).setDepth(DEPTH.player).setVisible(false);
     this.hud = new Hud(this, DEPTH.hud);
     this.sparks = this.add.particles(0, 0, 'spark', {
@@ -128,6 +131,9 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'bonus':
         this.banner('獎勵時間！', '按住往上飛，放開往下降');
+        break;
+      case 'auto':
+        if (e.key === 'autoJelly' || e.key === 'autoSoda' || e.key === 'autoZap') this.pet?.cheer();
         break;
       case 'relay':
         this.banner('接力！', '換下一隻企鵝上場');
@@ -249,6 +255,7 @@ export class GameScene extends Phaser.Scene {
     const y = GROUND_Y + 5 - body.h;
     this.shown += (size - this.shown) * Math.min(1, dt * 10);
     this.penguin.setPose(pose).setY(y).setScale(this.shown).setAlpha(invincible > 0 && Math.floor(time * 14) % 2 ? 0.45 : 1);
+    this.pet?.follow(y, this.shown, dt);
     this.bubble.setVisible(bubble > 0 || shield).setPosition(PLAYER_X, y - 48 * this.shown).setScale(this.shown);
     this.shadow.setVisible(body.h > -5).setScale(Math.max(0.3, 1 - body.h / 420));
   }

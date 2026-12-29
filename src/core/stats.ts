@@ -26,6 +26,8 @@ export interface Stats {
   jellyMagnet: number;
   jellyCoinChance: number;
   starsNeeded: number;
+  /** 每顆獎勵星星的額外分數 */
+  starScore: number;
   bonusTime: number;
   bonusScore: number;
   /** 體力歸零時以多少比例復活一次；0 為沒有 */
@@ -44,6 +46,6 @@ export const BASE_STATS: Readonly<Stats> = {
   jellyScore: 1, coinValue: 1, finalCoins: 1, finalScore: 1, breakScore: 1,
   slideScore: 0, doubleJumpScore: 0, thirdJumpScore: 0, maxJumps: 2,
   powerTime: 1, jellyMagnet: 0, jellyCoinChance: 0,
-  starsNeeded: 5, bonusTime: 8, bonusScore: 1, revive: 0, startDash: 0,
+  starsNeeded: 5, starScore: 0, bonusTime: 8, bonusScore: 1, revive: 0, startDash: 0,
   autoMagnet: null, autoGiant: null, autoShield: null, autoZap: null, autoJelly: null, autoSoda: null,
 };

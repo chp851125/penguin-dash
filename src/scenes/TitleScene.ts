@@ -39,7 +39,7 @@ export class TitleScene extends Phaser.Scene {
       this.scene.start('MapSelect');
     };
     new Button(this, GAME_WIDTH / 2, 484, '開始遊戲', start, { w: 220, h: 56, size: 26 });
-    new Button(this, GAME_WIDTH / 2 - 230, 484, '企鵝', () => this.scene.start('Collection'), { w: 170, h: 52, color: 0x35cdb0 });
+    new Button(this, GAME_WIDTH / 2 - 230, 484, '企鵝與寵物', () => this.scene.start('Collection'), { w: 170, h: 52, color: 0x35cdb0 });
     new Button(this, GAME_WIDTH - 70, 40, '設定', () => this.scene.start('Settings'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
     this.input.keyboard?.once('keydown-SPACE', start);
   }

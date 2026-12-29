@@ -392,6 +392,7 @@ export class Sim {
         break;
       case 'star':
         this.stars += 1;
+        this.score += s.starScore;
         if (this.stars >= s.starsNeeded && this.bonus <= 0) this.startBonus();
         break;
     }

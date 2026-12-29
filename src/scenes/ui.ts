@@ -8,7 +8,8 @@ export function text(scene: Phaser.Scene, x: number, y: number, value: string, o
   const align = o.align ?? 'center';
   const pad = Math.ceil((o.stroke ?? 0) / 2) + 2;
   return scene.add
-    .text(x, y, value, {
+    // 換行時把空白當一般字元，避免在數字和單位之間斷開
+    .text(x, y, o.wrap ? value.replaceAll(' ', '\u00a0') : value, {
       fontFamily: FONT_FAMILY, fontSize: `${o.size ?? 20}px`, fontStyle: 'bold', color: o.color ?? C.ink,
       stroke: o.strokeColor ?? C.ink, strokeThickness: o.stroke ?? 0, align, padding: { x: pad, y: pad }, resolution: 2,
       wordWrap: o.wrap ? { width: o.wrap, useAdvancedWrap: true } : undefined,

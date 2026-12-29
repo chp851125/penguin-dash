@@ -1,4 +1,5 @@
 import { isPenguin, type PenguinId } from './penguins';
+import { isPet, type PetId } from './pets';
 
 /** 存檔：全部放在 penguin-dash: 開頭的 key，不碰同網域其他網站的資料 */
 export const PREFIX = 'penguin-dash:';
@@ -16,9 +17,10 @@ export interface SaveData {
   /** 出場與接力的企鵝；接力可以不帶 */
   penguin: PenguinId;
   relay: PenguinId | null;
+  pet: PetId | null;
 }
 
-export const newSave = (): SaveData => ({ version: SAVE_VERSION, coins: 0, best: {}, map: 'cupcake', penguin: 'bobo', relay: null });
+export const newSave = (): SaveData => ({ version: SAVE_VERSION, coins: 0, best: {}, map: 'cupcake', penguin: 'bobo', relay: null, pet: null });
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= Number.MAX_SAFE_INTEGER;
@@ -38,6 +40,7 @@ export function parseSave(raw: unknown): SaveData {
     map: raw.map ?? 'cupcake',
     penguin,
     relay: isPenguin(raw.relay) && raw.relay !== penguin ? raw.relay : null,
+    pet: isPet(raw.pet) ? raw.pet : null,
   };
 }
 

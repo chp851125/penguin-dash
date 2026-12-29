@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser';
+import { sound } from '../audio/sound';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { progress } from '../progress';
-import { Button, confirm, panel, text, toast } from './ui';
+import { Button, confirm, panel, soundButton, text, toast } from './ui';
 
 export class SettingsScene extends Phaser.Scene {
   constructor() {
@@ -9,13 +10,17 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   create(): void {
+    sound.music('title');
     this.cameras.main.setBackgroundColor('#bfe9fb');
     text(this, GAME_WIDTH / 2, 48, '設定', { size: 36 });
     new Button(this, 74, 48, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
     panel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 30, 760, 380);
-    this.storageRow(170);
-    this.resetRow(250);
-    this.backupRow(330);
+    this.row(162, '聲音', '背景音樂和音效可以分開關閉');
+    soundButton(this, 616, 162, 'music');
+    soundButton(this, 758, 162, 'sfx');
+    this.storageRow(248);
+    this.backupRow(334);
+    this.resetRow(420);
   }
 
   /** 一列設定：左邊名稱與說明，右邊放按鈕 */

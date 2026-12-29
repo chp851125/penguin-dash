@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { sound } from '../audio/sound';
 import { ART_SCALE, bake } from '../art/bake';
 import { PenguinView } from '../art/PenguinView';
 import { C } from '../art/Pen';
@@ -51,6 +52,7 @@ export class CollectionScene extends Phaser.Scene {
   }
 
   create(data: { tab?: Tab }): void {
+    sound.music('title');
     this.cameras.main.setBackgroundColor('#bfe9fb');
     this.tab = data.tab ?? 'penguin';
     const entries = ENTRIES[this.tab];
@@ -74,6 +76,7 @@ export class CollectionScene extends Phaser.Scene {
     const tag = text(this, x, y + 70, '', { size: 14, color: C.white });
     this.cards.set(id, { box, tag, perk });
     this.add.zone(x, y, CELL.w, CELL.h).setInteractive({ useHandCursor: true }).on('pointerup', () => {
+      sound.play('click');
       this.selected = id;
       this.refresh();
     });
@@ -124,6 +127,7 @@ export class CollectionScene extends Phaser.Scene {
       return [this.button(420, `購買　${price.toLocaleString('en-US')} 金幣`, 0xffa032, () => {
         let ok = false;
         progress.update((d) => { ok = buyTreasure(d, treasure); });
+        sound.play(ok ? 'upgrade' : 'error');
         toast(this, ok ? `獲得${name}！` : '金幣不夠，再去跑幾場吧！');
       })];
     }
@@ -140,6 +144,7 @@ export class CollectionScene extends Phaser.Scene {
     return this.button(368, label, 0xffa032, () => {
       let ok = false;
       progress.update((d) => { ok = upgrade(d, this.tab, id); });
+      sound.play(ok ? 'upgrade' : 'error');
       toast(this, ok ? '升級成功！' : progress.data.coins < cost.coins ? '金幣不夠，再去跑幾場吧！' : '糖屑不夠，抽到重複的夥伴就會有');
     });
   }

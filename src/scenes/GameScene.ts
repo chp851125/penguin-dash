@@ -2,23 +2,31 @@ import * as Phaser from 'phaser';
 import { Hud, type PowerGauge } from '../art/Hud';
 import { PenguinView, type PenguinPose } from '../art/PenguinView';
 import { bake } from '../art/bake';
+import type { SfxId } from '../audio/sfx';
+import { sound } from '../audio/sound';
 import { C, ellipse } from '../art/Pen';
 import { releaseSkins, SKINS, type Skin } from '../art/skins';
 import { GAME_HEIGHT, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
 import { statsFor } from '../core/loadout';
 import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/maps';
+import type { ItemKind } from '../core/items';
 import { Sim, type SimEvent } from '../core/sim';
 import { progress } from '../progress';
 import { Controls } from './Controls';
 import { MapView } from './MapView';
 import { PetView } from './PetView';
-import { Button, dialog, text } from './ui';
+import { Button, dialog, soundButton, text } from './ui';
 import { DEPTH, WorldView } from './WorldView';
 
 /** 提示下一張地圖的解鎖條件 */
 const nextGoal = (id: MapId): string => {
   const next = MAPS[MAPS.findIndex((m) => m.id === id) + 1];
   return next && !progress.data.maps.includes(next.id) ? `達到 ${next.goal.toLocaleString('en-US')} 分可解鎖「${next.name}」` : '';
+};
+
+const PICKUP_SFX: Record<ItemKind, SfxId> = {
+  jelly: 'jelly', bigJelly: 'bigItem', coin: 'coin', bigCoin: 'bigItem', soda: 'soda', miniSoda: 'soda',
+  star: 'star', magnet: 'power', dash: 'power', giant: 'power', shield: 'power',
 };
 
 const POWER_NAME = { magnet: '磁鐵！', dash: '衝刺！', giant: '變大！', shield: '泡泡護盾！' } as const;
@@ -39,6 +47,8 @@ export class GameScene extends Phaser.Scene {
   private pet: PetView | null = null;
   private relaySkin: Skin | null = null;
   private pops = 0;
+  private chain = 0;
+  private lastPickup = 0;
   private spin = 0;
   private debris!: Phaser.GameObjects.Particles.ParticleEmitter;
   private lines!: Phaser.GameObjects.Graphics;
@@ -56,6 +66,7 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.mapDef = mapById(progress.data.map);
+    sound.music(this.mapDef.id);
     const { penguin, relay, pet } = progress.data;
     this.sim = new Sim({ map: this.mapDef, stats: statsFor(progress.data, penguin), relay: relay && statsFor(progress.data, relay) });
     this.relaySkin = relay && SKINS[relay];
@@ -82,6 +93,8 @@ export class GameScene extends Phaser.Scene {
     this.pauseBox = null;
     this.ended = false;
     this.pops = 0;
+    this.chain = 0;
+    this.lastPickup = 0;
     this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
     this.input.keyboard?.on('keydown-P', () => this.togglePause());
     // 切到別的分頁或視窗時自動暫停
@@ -128,20 +141,32 @@ export class GameScene extends Phaser.Scene {
     switch (e.type) {
       case 'jump':
         if (e.stage > 1) this.spin = 0.45;
+        sound.play(e.stage > 1 ? 'jump2' : 'jump');
+        break;
+      case 'slide':
+        sound.play('slide');
         break;
       case 'break':
+        sound.play('break');
         this.burst(PLAYER_X + e.x - this.sim.x, GROUND_Y - (e.kind === 'hang' ? 120 : 50));
         break;
       case 'block':
+        sound.play('block');
         this.pop('擋下來了！', GROUND_Y - this.sim.body.h - 80, '#8fe3ff');
         break;
       case 'bonus':
+        sound.play('bonus');
+        sound.music('bonus');
         this.banner('獎勵時間！', '按住往上飛，放開往下降');
+        break;
+      case 'bonusEnd':
+        sound.music(this.mapDef.id);
         break;
       case 'auto':
         if (e.key === 'autoJelly' || e.key === 'autoSoda' || e.key === 'autoZap') this.pet?.cheer();
         break;
       case 'relay':
+        sound.play('relay');
         this.banner('接力！', '換下一隻企鵝上場');
         if (this.relaySkin) {
           this.penguin.destroy();
@@ -149,14 +174,20 @@ export class GameScene extends Phaser.Scene {
         }
         break;
       case 'revive':
+        sound.play('relay');
         this.banner('復活！', '');
         break;
       case 'hit':
       case 'fall':
+        sound.play(e.type);
         this.cameras.main.shake(160, 0.008);
         break;
       case 'pickup': {
         const y = GROUND_Y - e.h;
+        // 連續吃軟糖時音高跟著爬升
+        this.chain = this.sim.time - this.lastPickup < 0.45 ? Math.min(this.chain + 1, 12) : 0;
+        this.lastPickup = this.sim.time;
+        sound.play(PICKUP_SFX[e.kind], e.kind === 'jelly' ? 2 ** (this.chain / 24) : 1);
         this.sparks.explode(e.kind === 'jelly' ? 3 : 8, PLAYER_X + 10, y);
         if (e.kind === 'soda') this.pop('體力回復！', y, C.pink);
         else if (e.kind in POWER_NAME) this.pop(POWER_NAME[e.kind as keyof typeof POWER_NAME], y, C.white);
@@ -205,15 +236,19 @@ export class GameScene extends Phaser.Scene {
   private pause(): void {
     if (this.pauseBox || this.ended) return;
     this.controls.reset();
-    this.pauseBox = dialog(this, 380, 330, (cx, cy) => [
-      text(this, cx, cy - 116, '暫停', { size: 34 }),
-      new Button(this, cx, cy - 46, '繼續', () => this.resume(), { w: 250 }),
-      new Button(this, cx, cy + 24, '重新開始', () => this.scene.restart(), { w: 250, color: 0x35cdb0 }),
-      new Button(this, cx, cy + 94, '選擇地圖', () => this.scene.start('MapSelect'), { w: 250, color: 0x8f95c4 }),
+    sound.duck(true);
+    this.pauseBox = dialog(this, 380, 410, (cx, cy) => [
+      text(this, cx, cy - 158, '暫停', { size: 34 }),
+      new Button(this, cx, cy - 92, '繼續', () => this.resume(), { w: 250 }),
+      new Button(this, cx, cy - 24, '重新開始', () => this.scene.restart(), { w: 250, color: 0x35cdb0 }),
+      new Button(this, cx, cy + 44, '選擇地圖', () => this.scene.start('MapSelect'), { w: 250, color: 0x8f95c4 }),
+      soundButton(this, cx - 66, cy + 124, 'music', 118),
+      soundButton(this, cx + 66, cy + 124, 'sfx', 118),
     ]);
   }
 
   private resume(): void {
+    sound.duck(false);
     this.pauseBox?.destroy();
     this.pauseBox = null;
     this.controls.reset();
@@ -221,6 +256,7 @@ export class GameScene extends Phaser.Scene {
 
   private finish(): void {
     this.ended = true;
+    sound.music(null);
     const { total, reward, meters } = this.sim;
     const map = this.mapDef.id;
     const old = progress.data.best[map] ?? 0;
@@ -231,7 +267,9 @@ export class GameScene extends Phaser.Scene {
       opened = unlockByScore(d, map);
     });
     this.penguin.setPose('hurt').setAlpha(1);
+    sound.play('over');
     this.time.delayedCall(700, () => {
+      if (opened || total > old) sound.play('record');
       const row = (y: number, name: string, value: string): Phaser.GameObjects.Text[] => [
         text(this, GAME_WIDTH / 2 - 150, y, name, { size: 21, align: 'left' }),
         text(this, GAME_WIDTH / 2 + 150, y, value, { size: 23, align: 'right' }),

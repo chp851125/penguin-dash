@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { sound } from '../audio/sound';
 import { C } from '../art/Pen';
 import { GAME_WIDTH } from '../config';
 import { MAPS, type MapDef } from '../core/maps';
@@ -15,6 +16,7 @@ export class MapSelectScene extends Phaser.Scene {
   }
 
   create(): void {
+    sound.music('title');
     this.cameras.main.setBackgroundColor('#bfe9fb');
     text(this, GAME_WIDTH / 2, 42, '選擇地圖', { size: 34 });
     new Button(this, 74, 42, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
@@ -38,6 +40,7 @@ export class MapSelectScene extends Phaser.Scene {
         d.coins -= map.price;
         d.maps.push(map.id);
       });
+      sound.play('upgrade');
       this.scene.restart();
     });
   }
@@ -60,6 +63,7 @@ export class MapSelectScene extends Phaser.Scene {
     card.on('pointerover', () => card.setScale(1.04));
     card.on('pointerout', () => card.setScale(1));
     card.on('pointerup', () => {
+      sound.play('click');
       if (!open) {
         this.buy(map, prev);
         return;

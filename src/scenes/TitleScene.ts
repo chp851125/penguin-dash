@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { sound } from '../audio/sound';
 import { C } from '../art/Pen';
 import { PenguinView } from '../art/PenguinView';
 import { SKINS } from '../art/skins';
@@ -20,6 +21,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
+    sound.music('title');
     this.map = new MapView(this, mapById(progress.data.map).id);
     this.add
       .text(GAME_WIDTH / 2, 118, '企鵝衝衝衝', {

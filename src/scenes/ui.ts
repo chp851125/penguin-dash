@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { ART_SCALE, bake, placeArt } from '../art/bake';
 import { C } from '../art/Pen';
 import { ITEMS } from '../art/props';
+import { sound } from '../audio/sound';
 import { FONT_FAMILY, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { progress } from '../progress';
 
@@ -43,7 +44,9 @@ export class Button extends Phaser.GameObjects.Container {
     this.on('pointerout', () => this.setScale(1));
     this.on('pointerup', () => {
       this.setScale(1);
-      if (this.enabled) onClick();
+      if (!this.enabled) return;
+      sound.play('click');
+      onClick();
     });
     scene.add.existing(this);
   }
@@ -108,6 +111,16 @@ export function confirm(scene: Phaser.Scene, title: string, body: string, yes: s
 export function toast(scene: Phaser.Scene, message: string): void {
   const t = text(scene, GAME_WIDTH / 2, GAME_HEIGHT - 60, message, { size: 22, color: C.white, stroke: 8 }).setDepth(DIALOG_DEPTH + 1);
   scene.tweens.add({ targets: t, alpha: 0, y: t.y - 24, delay: 1500, duration: 400, onComplete: () => t.destroy() });
+}
+
+/** 音樂或音效的開關按鈕 */
+export function soundButton(scene: Phaser.Scene, x: number, y: number, kind: 'music' | 'sfx', w = 130): Button {
+  const paint = (on: boolean): void => {
+    button.setLabel(`${kind === 'music' ? '音樂' : '音效'}：${on ? '開' : '關'}`).setColor(on ? 0x35cdb0 : 0x8f95c4);
+  };
+  const button = new Button(scene, x, y, '', () => paint(sound.toggle(kind)), { w, h: 46, size: 20 });
+  paint(progress.data.sound[kind]);
+  return button;
 }
 
 /** 右上角的持有金幣；回傳更新函式 */

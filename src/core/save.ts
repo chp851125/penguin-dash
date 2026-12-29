@@ -1,6 +1,7 @@
 import { MAPS, type MapId } from './maps';
 import { isPenguin, type PenguinId } from './penguins';
 import { isPet, type PetId } from './pets';
+import { isTreasure, MAX_EQUIPPED, type TreasureId } from './treasures';
 
 /** 存檔：全部放在 penguin-dash: 開頭的 key，不碰同網域其他網站的資料 */
 export const PREFIX = 'penguin-dash:';
@@ -27,13 +28,16 @@ export interface SaveData {
   penguin: PenguinId;
   relay: PenguinId | null;
   pet: PetId | null;
+  /** 寶物等級與目前攜帶的寶物 */
+  treasures: Partial<Record<TreasureId, number>>;
+  equipped: TreasureId[];
   /** 兩台扭蛋機距離上次 SR 以上的抽數 */
   pity: { penguin: number; pet: number };
 }
 
 export const newSave = (): SaveData => ({
   version: SAVE_VERSION, coins: START_COINS, crumbs: 0, best: {}, maps: ['cupcake'], map: 'cupcake',
-  penguins: { bobo: 1 }, pets: { bunny: 1 }, penguin: 'bobo', relay: null, pet: 'bunny', pity: { penguin: 0, pet: 0 },
+  penguins: { bobo: 1 }, pets: { bunny: 1 }, penguin: 'bobo', relay: null, pet: 'bunny', treasures: {}, equipped: [], pity: { penguin: 0, pet: 0 },
 });
 
 type Raw = Record<string, unknown>;
@@ -54,14 +58,14 @@ function fromV1(raw: Raw): Raw {
 }
 
 /** 擁有清單：id 要認得、等級要在範圍內 */
-function levels<T extends string>(raw: unknown, known: (id: unknown) => id is T, starter: T): Partial<Record<T, number>> {
+function levels<T extends string>(raw: unknown, known: (id: unknown) => id is T, starter?: T): Partial<Record<T, number>> {
   need(isRecord(raw), '收藏資料不正確');
   const out: Partial<Record<T, number>> = {};
   for (const [id, level] of Object.entries(raw as Raw)) {
     need(known(id) && isCount(level) && level >= 1 && level <= MAX_LEVEL, '收藏資料不正確');
     out[id as T] = level as number;
   }
-  out[starter] ??= 1;
+  if (starter) out[starter] ??= 1;
   return out;
 }
 
@@ -78,6 +82,10 @@ export function parseSave(input: unknown): SaveData {
   const penguins = levels(raw.penguins, isPenguin, 'bobo');
   const pets = levels(raw.pets, isPet, 'bunny');
   const maps = [...new Set<MapId>(['cupcake', ...(raw.maps as MapId[])])];
+  // 寶物是後來加的，早期的第 2 版存檔沒有這兩欄
+  const treasures = levels(raw.treasures ?? {}, isTreasure);
+  need(Array.isArray(raw.equipped ?? []), '寶物資料不正確');
+  const equipped = [...new Set((raw.equipped ?? []) as unknown[])].filter(isTreasure).filter((id) => treasures[id]).slice(0, MAX_EQUIPPED);
   const pity = raw.pity as SaveData['pity'];
   const penguin = isPenguin(raw.penguin) && penguins[raw.penguin] ? raw.penguin : 'bobo';
   return {
@@ -92,6 +100,8 @@ export function parseSave(input: unknown): SaveData {
     penguin,
     relay: isPenguin(raw.relay) && penguins[raw.relay] && raw.relay !== penguin ? raw.relay : null,
     pet: isPet(raw.pet) && pets[raw.pet] ? raw.pet : null,
+    treasures,
+    equipped,
     pity: { penguin: pity.penguin, pet: pity.pet },
   };
 }

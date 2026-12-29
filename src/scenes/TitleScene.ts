@@ -1,11 +1,13 @@
 import * as Phaser from 'phaser';
 import { sound } from '../audio/sound';
+import { ART_SCALE } from '../art/bake';
 import { C } from '../art/Pen';
 import { PenguinView } from '../art/PenguinView';
 import { SKINS } from '../art/skins';
 import { FONT_FAMILY, GAME_WIDTH, GROUND_Y } from '../config';
 import { mapById } from '../core/maps';
 import { progress } from '../progress';
+import { goLandscape } from '../screen';
 import { MapView } from './MapView';
 import { Button } from './ui';
 
@@ -32,12 +34,13 @@ export class TitleScene extends Phaser.Scene {
         stroke: C.ink,
         strokeThickness: 14,
         padding: { x: 12, y: 12 },
-        resolution: 2,
+        resolution: ART_SCALE,
       })
       .setOrigin(0.5);
     this.add.ellipse(GAME_WIDTH / 2, GROUND_Y + 12, 170, 20, 0x2c2f63, 0.16);
     new PenguinView(this, GAME_WIDTH / 2, GROUND_Y + 10, SKINS[progress.data.penguin]).setScale(1.7);
     const start = (): void => {
+      if (this.sys.game.device.input.touch) void goLandscape();
       this.scene.start('MapSelect');
     };
     new Button(this, GAME_WIDTH / 2, 484, '開始遊戲', start, { w: 220, h: 56, size: 26 });

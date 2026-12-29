@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { bake, placeArt } from '../art/bake';
+import { ART_SCALE, bake, placeArt } from '../art/bake';
 import { Hud } from '../art/Hud';
 import { PenguinView, type PenguinPose } from '../art/PenguinView';
 import { C } from '../art/Pen';
@@ -183,7 +183,7 @@ export class ArtPreviewScene extends Phaser.Scene {
 
   private label(x: number, y: number, text: string, size: number): void {
     this.add
-      .text(x, y, text, { fontFamily: FONT_FAMILY, fontSize: `${size}px`, fontStyle: 'bold', color: C.ink, resolution: 2 })
+      .text(x, y, text, { fontFamily: FONT_FAMILY, fontSize: `${size}px`, fontStyle: 'bold', color: C.ink, resolution: ART_SCALE })
       .setOrigin(0.5);
   }
 
@@ -191,7 +191,7 @@ export class ArtPreviewScene extends Phaser.Scene {
     this.add
       .text(GAME_WIDTH - 16, GAME_HEIGHT - 12, text, {
         fontFamily: FONT_FAMILY, fontSize: '18px', fontStyle: 'bold', color: C.white, backgroundColor: C.ink,
-        padding: { x: 14, y: 8 }, resolution: 2,
+        padding: { x: 14, y: 8 }, resolution: ART_SCALE,
       })
       .setOrigin(1)
       .setInteractive({ useHandCursor: true })

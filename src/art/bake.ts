@@ -1,8 +1,9 @@
 import * as Phaser from 'phaser';
+import { DETAIL } from '../screen';
 import { Pen } from './Pen';
 
-/** 貼圖以 2 倍解析度烘焙，放大到全螢幕仍清楚 */
-export const ART_SCALE = 2;
+/** 貼圖與文字的烘焙倍率，依裝置螢幕決定（2～3 倍） */
+export const ART_SCALE = DETAIL;
 
 export interface ArtDef {
   /** 貼圖尺寸（遊戲座標） */

@@ -54,7 +54,7 @@ export class Hud {
       scene.add
         .text(GAME_WIDTH - 82, y, '0', {
           fontFamily: FONT_FAMILY, fontSize: `${size}px`, fontStyle: 'bold', color: C.white,
-          stroke: C.ink, strokeThickness: 8, resolution: 2,
+          stroke: C.ink, strokeThickness: 8, resolution: ART_SCALE,
         })
         .setOrigin(1, 0.5);
     this.score = text(40, 34);

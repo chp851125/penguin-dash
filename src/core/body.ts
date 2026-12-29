@@ -2,7 +2,6 @@
 export const BASE_SPEED = 340;
 export const GRAVITY = 2600;
 export const JUMP_V = [900, 820, 820] as const;
-export const FAST_FALL_V = -1050;
 export const JUMP_BUFFER = 0.12;
 export const COYOTE = 0.08;
 export const PIT_DEPTH = 110;
@@ -53,7 +52,6 @@ export function stepBody(b: Body, x: number, input: Input, dt: number, terrain: 
       b.buffer = 0;
     }
   }
-  if (input.slide && !b.grounded && !jumped) b.v = Math.min(b.v, FAST_FALL_V);
 
   const before = b.h;
   if (!b.grounded) {
@@ -73,6 +71,7 @@ export function stepBody(b: Body, x: number, input: Input, dt: number, terrain: 
   } else if (b.grounded && b.h > floor) {
     b.grounded = false;
   }
+  // 跳躍優先於滑行；空中按著滑行不影響飛行，落地後還按著才滑
   b.sliding = b.grounded && input.slide;
   return jumped;
 }

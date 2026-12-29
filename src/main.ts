@@ -5,6 +5,7 @@ import { CollectionScene } from './scenes/CollectionScene';
 import { GachaScene } from './scenes/GachaScene';
 import { GameScene } from './scenes/GameScene';
 import { progress } from './progress';
+import { renderScale, sharpen } from './screen';
 import { MapSelectScene } from './scenes/MapSelectScene';
 import { SettingsScene } from './scenes/SettingsScene';
 import { TitleScene } from './scenes/TitleScene';
@@ -18,11 +19,14 @@ const game = new Phaser.Game({
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
-    width: GAME_WIDTH,
-    height: GAME_HEIGHT,
+    // 畫布用螢幕的實際像素，場景座標仍是 960x540（見 screen.ts）
+    width: Math.round(GAME_WIDTH * renderScale()),
+    height: Math.round(GAME_HEIGHT * renderScale()),
   },
   scene: new URLSearchParams(location.search).has('art') ? [ArtPreviewScene] : [TitleScene, MapSelectScene, CollectionScene, GachaScene, GameScene, SettingsScene],
 });
+
+sharpen(game);
 
 // 開發時方便從主控台檢查狀態
 if (import.meta.env.DEV) Object.assign(window, { game, progress });

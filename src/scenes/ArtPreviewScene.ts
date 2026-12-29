@@ -165,12 +165,25 @@ export class ArtPreviewScene extends Phaser.Scene {
       POSES.forEach(([pose, name], i) => {
         const x = 84 + i * 158;
         const y = 214 + row * 242;
-        new PenguinView(this, x, y, skin).setScale(1.3).setPose(pose);
+        const view = new PenguinView(this, x, y, skin).setScale(1.3).setPose(pose);
+        if (pose === 'jump') this.hop(view, y);
         if (row) this.label(x, y + 24, name, 16);
       });
     });
     this.label(60, 36, '原版', 20);
     this.label(60, 250, '草莓裝', 20);
+  }
+
+  /** 原地跳：站定、起跳、落地，循環播放 */
+  private hop(view: PenguinView, ground: number): void {
+    const loop = (): void => {
+      view.setPose('jump');
+      this.tweens.add({ targets: view, y: ground - 62, duration: 300, yoyo: true, ease: 'Quad.easeOut', onComplete: () => {
+        view.setPose('run');
+        this.time.delayedCall(450, loop);
+      } });
+    };
+    loop();
   }
 
   private label(x: number, y: number, text: string, size: number): void {

@@ -66,8 +66,8 @@ export class PenguinView extends Phaser.GameObjects.Container {
         squash(Math.sin(t * 3.4) * 0.02);
         break;
       case 'jump':
-        squash(0.1 * Math.exp(-t * 6));
-        s.setRotation(-0.1 + Math.min(t, 0.6) * 0.25);
+        squash(0.14 * Math.exp(-t * 5));
+        s.setRotation(-0.2 + Math.min(t, 0.7) * 0.45);
         break;
       case 'spin':
         s.setRotation(Math.min(t / 0.45, 1) * Math.PI * 2);

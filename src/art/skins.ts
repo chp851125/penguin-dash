@@ -26,7 +26,7 @@ const run = (headY: number, neckY: number): Anchor => ({
 const ANCHORS: Anchor[] = [
   run(209, 262), run(216, 271), run(214, 271), run(213, 270), run(210, 263), run(217, 273), run(217, 274), run(213, 270),
   { head: [211, 248, 0], neck: [211, 303], mouth: [209, 251] },
-  run(218, 275),
+  { head: [208, 212, 0.08], neck: [232, 266], mouth: [257, 226] },
   { head: [211, 267, 0.2], neck: [222, 334], mouth: [263, 293] },
   run(217, 274),
   run(213, 270),

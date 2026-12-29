@@ -1,13 +1,14 @@
 import * as Phaser from 'phaser';
 import { ART_SCALE, bake, placeArt, type ArtDef } from '../art/bake';
 import { MAP_ART } from '../art/maps';
-import type { MapArt } from '../art/maps/kit';
+import type { FullMapArt, MapArt } from '../art/maps/kit';
 import { ellipse, path, rect, star } from '../art/Pen';
 import { PROPS, type PropKey } from '../art/props';
 import { SKILL_TREATS } from '../art/skillArt';
-import { GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
+import { GAME_HEIGHT, GROUND_Y, PLAYER_X } from '../config';
+import { view } from '../screen';
 import type { MapId } from '../core/maps';
-import { obstacleLift } from '../core/obstacles';
+import { obstacleLift, obstacleShift } from '../core/obstacles';
 import type { ItemKind } from '../core/items';
 import type { PenguinId } from '../core/penguins';
 import type { Sim } from '../core/sim';
@@ -27,9 +28,16 @@ const PIT_EDGE = 20;
 const pitArt = ([light, deep]: MapArt['pit']): ArtDef => ({
   w: 100, h: 122, ox: 0, oy: 8,
   draw: (p) => {
-    p.fill(rect(6, -8, 88, 130), light);
-    p.fill(rect(6, 60, 88, 62), deep);
-    p.line(path('M6-4V120M94-4V120'), 7);
+    // 上淺下深、沒有上框線，看起來才是空的斷層而不是一塊磚
+    const g = p.ctx.createLinearGradient(0, -5, 0, 116);
+    g.addColorStop(0, '#eaf6ff');
+    g.addColorStop(0.3, light);
+    g.addColorStop(1, deep);
+    p.fill(rect(4, -5, 92, 130), g);
+    // 兩側土壁的陰影
+    p.fill(path('M4 0H19L14 40L18 78L12 125H4Z'), deep, 0.6);
+    p.fill(path('M96 0H81L86 40L82 78L88 125H96Z'), deep, 0.6);
+    p.line(path('M5 0V125M95 0V125'), 7);
   },
 });
 
@@ -62,8 +70,8 @@ const HALO: ArtDef = {
   },
 };
 
-/** 懸掛物的圖離地高度。碰撞底部是 82，圖再高一點，滑行時最高的帽子（89）才不會疊到 */
-const HANG_CLEARANCE = 95;
+/** 懸掛物的圖離地高度。碰撞底部是 66；滑行時帽子最高約 78，站著時頭會明顯卡到 */
+const HANG_CLEARANCE = 80;
 
 /** 圖的最低點在原點下方多少 */
 function lowest(scene: Phaser.Scene, key: string, def: ArtDef): number {
@@ -81,7 +89,7 @@ export class WorldView {
 
   /** 每種懸掛物原點離地多高，讓圖的最低點剛好在 HANG_CLEARANCE */
   private readonly hangBase: number[];
-  private readonly art: MapArt;
+  private readonly art: FullMapArt;
   private readonly pitDef: ArtDef;
   private readonly platformDef: ArtDef;
 
@@ -102,11 +110,11 @@ export class WorldView {
   sync(sim: Sim): void {
     const seen = new Set<number>();
     const screenX = (x: number): number => PLAYER_X + x - sim.x;
-    const near = (x: number, margin = 160): boolean => screenX(x) < GAME_WIDTH + margin;
+    const near = (x: number, margin = 160): boolean => screenX(x) < view.right + margin;
     for (const p of sim.pits) {
       if (!near(p.x)) continue;
       seen.add(p.id);
-      this.slice(p.id, mapKey(this.mapId, 'pit'), this.pitDef, p.w + 12, PIT_EDGE, DEPTH.pit).setPosition(screenX(p.x) - 6, GROUND_Y - 8);
+      this.slice(p.id, mapKey(this.mapId, 'pit'), this.pitDef, p.w + 12, PIT_EDGE, DEPTH.pit, this.pitDef.h + Math.max(0, view.height - GAME_HEIGHT)).setPosition(screenX(p.x) - 6, GROUND_Y - 8);
     }
     for (const p of sim.platforms) {
       if (!near(p.x)) continue;
@@ -117,7 +125,8 @@ export class WorldView {
       if (!near(o.x) || o.broken) continue;
       seen.add(o.id);
       const looks = this.art.looks[o.kind];
-      const n = o.id % looks.length;
+      // 用位置決定外觀，固定關卡每次看起來才會一樣
+      const n = Math.floor(o.x) % looks.length;
       const look = looks[n];
       let image = this.sprites.get(o.id);
       if (!image) {
@@ -126,10 +135,17 @@ export class WorldView {
         this.sprites.set(o.id, image);
       }
       const lift = obstacleLift(o.kind, o.x - sim.x, o.stretch);
-      const base = o.kind === 'hang' ? this.hangBase[n] : 0;
-      image.setPosition(screenX(o.x), GROUND_Y - base - lift + (o.kind === 'hang' ? 0 : look.dy ?? 0));
+      const base = o.kind === 'hang' ? this.hangBase[n] : o.kind === 'fly' ? HANG_CLEARANCE : 0;
+      const x = screenX(o.x) + obstacleShift(o.kind, o.x - sim.x, o.stretch);
+      image.setPosition(x, GROUND_Y - base - lift + (o.kind === 'hang' ? 0 : look.dy ?? 0));
       if (o.kind === 'hang') image.setAngle(Math.sin(sim.time * 3 + o.id) * 2);
-      if (o.kind === 'drop') this.warn(o.id, screenX(o.x), lift);
+      if (o.kind === 'drop') this.warn(o.id, x, lift);
+      if (o.kind === 'walk') {
+        // 左右搖擺加小跳步，看得出在走路
+        const beat = sim.time * 11 + o.x;
+        image.setAngle(Math.sin(beat) * 9).y -= Math.abs(Math.sin(beat)) * 7;
+      }
+      if (o.kind === 'fly') image.setAngle(-6 + Math.sin(sim.time * 14 + o.x) * 7);
     }
     for (const it of sim.items) {
       if (!near(it.x, 60)) continue;
@@ -186,11 +202,11 @@ export class WorldView {
     mark.setX(x).setVisible(lift > 4).setScale(1.2 - lift / 900);
   }
 
-  private slice(id: number, key: string, def: ArtDef, width: number, cap: number, depth: number): Phaser.GameObjects.Image | Phaser.GameObjects.NineSlice {
+  private slice(id: number, key: string, def: ArtDef, width: number, cap: number, depth: number, height = def.h): Phaser.GameObjects.Image | Phaser.GameObjects.NineSlice {
     let sprite = this.sprites.get(id);
     if (!sprite) {
       const c = cap * ART_SCALE;
-      sprite = this.scene.add.nineslice(0, 0, key, undefined, width * ART_SCALE, def.h * ART_SCALE, c, c).setOrigin(0).setScale(1 / ART_SCALE).setDepth(depth);
+      sprite = this.scene.add.nineslice(0, 0, key, undefined, width * ART_SCALE, def.h * ART_SCALE, c, c).setOrigin(0).setScale(1 / ART_SCALE, height / def.h / ART_SCALE).setDepth(depth);
       this.sprites.set(id, sprite);
     }
     return sprite;

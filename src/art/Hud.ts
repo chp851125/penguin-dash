@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { FONT_FAMILY, GAME_WIDTH } from '../config';
+import { view } from '../screen';
 import { ART_SCALE, bake, placeArt, type ArtDef } from './bake';
 import { C, path, rect } from './Pen';
 import { ITEMS, type PropKey } from './props';
@@ -33,6 +34,8 @@ const heart: ArtDef = {
 /** 上方資訊列：體力條、分數、金幣 */
 export class Hud {
   private readonly root: Phaser.GameObjects.Container;
+  /** 分數與金幣，貼齊畫面右邊 */
+  private readonly corner: Phaser.GameObjects.Container;
   private readonly powerBars: Phaser.GameObjects.Graphics;
   private readonly skillBar: Phaser.GameObjects.Graphics;
   private readonly starIcons: Phaser.GameObjects.Image[] = [];
@@ -48,6 +51,7 @@ export class Hud {
     bake(scene, 'hud-heart', heart);
     bake(scene, 'coin', ITEMS.coin);
     this.root = scene.add.container(0, 0).setDepth(depth);
+    this.corner = scene.add.container(0, 0).setDepth(depth);
     const frameImage = placeArt(scene, 'hud-frame', frame, BAR.x, BAR.y);
     this.gauge = placeArt(scene, 'hud-gauge', gauge, BAR.x + 4, BAR.y + 4);
     const heartImage = placeArt(scene, 'hud-heart', heart, BAR.x - 16, BAR.y + 14);
@@ -63,8 +67,16 @@ export class Hud {
     this.coinImage = placeArt(scene, 'coin', ITEMS.coin, 0, 86).setScale(0.9 / ART_SCALE);
     this.powerBars = scene.add.graphics();
     this.skillBar = scene.add.graphics();
-    this.root.add([frameImage, this.gauge, heartImage, this.score, this.coins, this.coinImage, this.powerBars, this.skillBar]);
+    this.root.add([frameImage, this.gauge, heartImage, this.powerBars, this.skillBar]);
+    this.corner.add([this.score, this.coins, this.coinImage]);
+    this.layout();
     this.setCoins(0);
+  }
+
+  /** 左右兩組資訊貼齊目前畫面的兩側 */
+  layout(): void {
+    this.root.setX(view.left + view.inset);
+    this.corner.setX(view.right - GAME_WIDTH - view.inset);
   }
 
   /** 已收集的獎勵星星 */

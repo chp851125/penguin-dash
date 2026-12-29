@@ -1,14 +1,16 @@
 import type { Box } from './body';
 
-/** low 跳過、tall 二段跳、hang 滑行、bob 上下浮動、drop 接近時從天而降 */
-export type ObstacleKind = 'low' | 'tall' | 'hang' | 'bob' | 'drop';
+/** low 跳過、tall 二段跳、hang 滑行、bob 上下浮動、drop 接近時從天而降、walk 迎面走來、fly 俯衝到頭部高度（滑行） */
+export type ObstacleKind = 'low' | 'tall' | 'hang' | 'bob' | 'drop' | 'walk' | 'fly';
 
 export const OBSTACLE_BOX: Record<ObstacleKind, { half: number; bottom: number; top: number }> = {
   low: { half: 23, bottom: 0, top: 52 },
   tall: { half: 20, bottom: 0, top: 126 },
-  hang: { half: 34, bottom: 82, top: 600 },
+  hang: { half: 34, bottom: 66, top: 600 },
   bob: { half: 22, bottom: 0, top: 46 },
   drop: { half: 23, bottom: 0, top: 52 },
+  walk: { half: 22, bottom: 0, top: 50 },
+  fly: { half: 24, bottom: 64, top: 118 },
 };
 
 const DROP_START = 430;
@@ -22,11 +24,27 @@ export function obstacleLift(kind: ObstacleKind, gap: number, stretch: number): 
     const u = Math.min(1, Math.max(0, (d - DROP_LAND) / (DROP_START - DROP_LAND)));
     return 420 * u * u;
   }
+  if (kind === 'fly') {
+    const u = Math.min(1, Math.max(0, (d - 200) / 320));
+    return 130 * u * u;
+  }
   return 0;
+}
+
+/** 會動的敵人比地面多往前衝一段：越遠偏右越多，剛好在企鵝面前時歸零，所以位置一樣可以預測 */
+const CHARGE: Partial<Record<ObstacleKind, { rate: number; from: number }>> = {
+  walk: { rate: 0.35, from: 450 },
+  fly: { rate: 0.5, from: 500 },
+};
+
+export function obstacleShift(kind: ObstacleKind, gap: number, stretch: number): number {
+  const c = CHARGE[kind];
+  return c ? c.rate * Math.min(gap, c.from * stretch) : 0;
 }
 
 export function obstacleBox(kind: ObstacleKind, x: number, playerX: number, stretch: number): Box {
   const b = OBSTACLE_BOX[kind];
   const lift = obstacleLift(kind, x - playerX, stretch);
-  return { left: x - b.half, right: x + b.half, bottom: b.bottom + lift, top: b.top + lift };
+  const at = x + obstacleShift(kind, x - playerX, stretch);
+  return { left: at - b.half, right: at + b.half, bottom: b.bottom + lift, top: b.top + lift };
 }

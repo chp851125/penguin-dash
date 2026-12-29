@@ -3,7 +3,7 @@ import { ART_SCALE, bake, placeArt } from '../art/bake';
 import { C } from '../art/Pen';
 import { ITEMS } from '../art/props';
 import { sound } from '../audio/sound';
-import { FONT_FAMILY, GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { COVER, FONT_FAMILY, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { progress } from '../progress';
 
 export interface TextOptions { size?: number; color?: string; stroke?: number; strokeColor?: string; wrap?: number; align?: 'left' | 'center' | 'right' }
@@ -96,10 +96,10 @@ export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: n
   return g;
 }
 
-/** 蓋住整個畫面的彈出視窗，底下的按鈕會被擋住 */
-export function dialog(scene: Phaser.Scene, w: number, h: number, parts: (cx: number, cy: number) => Phaser.GameObjects.GameObject[]): Phaser.GameObjects.Container {
-  const [cx, cy] = [GAME_WIDTH / 2, GAME_HEIGHT / 2];
-  const shade = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x2c2f63, 0.55).setInteractive();
+/** 蓋住整個畫面的彈出視窗，底下的按鈕會被擋住；dx 是往右偏多少 */
+export function dialog(scene: Phaser.Scene, w: number, h: number, parts: (cx: number, cy: number) => Phaser.GameObjects.GameObject[], dx = 0): Phaser.GameObjects.Container {
+  const [cx, cy] = [GAME_WIDTH / 2 + dx, GAME_HEIGHT / 2];
+  const shade = scene.add.rectangle(GAME_WIDTH / 2, cy, COVER.w * 1.1, COVER.h * 2, 0x2c2f63, 0.55).setInteractive();
   return scene.add.container(0, 0, [shade, panel(scene, cx, cy, w, h), ...parts(cx, cy)]).setDepth(DIALOG_DEPTH);
 }
 export const DIALOG_DEPTH = 30;

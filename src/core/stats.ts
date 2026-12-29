@@ -21,7 +21,7 @@ export interface Stats {
 }
 
 export const BASE_STATS: Readonly<Stats> = {
-  hpMax: 100, lowDrain: 1, hitDamage: 14, fallDamage: 20, heal: 1, invincible: 1.6,
+  hpMax: 100, lowDrain: 1, hitDamage: 18, fallDamage: 24, heal: 1, invincible: 1.6,
   finalCoins: 1, finalScore: 1, breakScore: 1, doubleJumpScore: 0, startDash: 0,
   skill: null, petSkill: null,
 };

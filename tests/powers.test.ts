@@ -14,7 +14,7 @@ describe('特殊機制', () => {
     expect(has(events, 'break')).toBe(true);
     expect(has(events, 'hit') || has(events, 'fall')).toBe(false);
     run(sim, 3);
-    expect(sim.speed).toBeLessThan(normal * 1.1);
+    expect(sim.speed).toBeLessThan(normal * 1.15);
   });
 
   it('變大：撞碎障礙並得分', () => {

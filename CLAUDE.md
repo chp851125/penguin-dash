@@ -59,7 +59,7 @@ https://chp851125.github.io/penguin-dash/
 ## 程式結構
 
 * `npm run dev` 開發、`npm run build` 型別檢查加建置
-* 畫面固定 960x540（`src/config.ts`），Scale.FIT 置中
+* 場景座標以 960x540 為準（`src/config.ts`），畫面鋪滿視窗，實際可視範圍用 `src/screen.ts` 的 `view`
 * `src/art/`：繪圖模組，只管外觀，不含遊戲邏輯。場景只透過 `PenguinView` 的公開方法操作企鵝
 * `src/scenes/`：Phaser 場景
 * `src/core/`：純遊戲邏輯，不依賴 Phaser，用 `npm test` 測試

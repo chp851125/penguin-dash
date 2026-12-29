@@ -7,7 +7,8 @@ import type { SfxId } from '../audio/sfx';
 import { sound } from '../audio/sound';
 import { C, ellipse } from '../art/Pen';
 import { releaseSkins, SKINS, type Skin } from '../art/skins';
-import { GAME_HEIGHT, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
+import { COVER, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
+import { view } from '../screen';
 import { statsFor } from '../core/loadout';
 import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/maps';
 import type { ItemKind } from '../core/items';
@@ -51,6 +52,7 @@ export class GameScene extends Phaser.Scene {
   private shadow!: Phaser.GameObjects.Ellipse;
   private bubble!: Phaser.GameObjects.Arc;
   private hud!: Hud;
+  private pauseButton!: Button;
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private pauseBox: Phaser.GameObjects.Container | null = null;
   private ended = false;
@@ -87,7 +89,7 @@ export class GameScene extends Phaser.Scene {
     this.world = new WorldView(this, this.mapDef.id);
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 8, 88, 13, 0x2c2f63, 0.16).setDepth(DEPTH.shadow);
     this.penguin = this.addPenguin(SKINS[penguin]);
-    this.pet = pet && new PetView(this, pet, PLAYER_X - 104, GROUND_Y, DEPTH.shadow);
+    this.pet = pet && new PetView(this, pet, PLAYER_X - 92, GROUND_Y, DEPTH.shadow);
     this.bubble = this.add.circle(0, 0, 70, 0xc8f3ff, 0.18).setStrokeStyle(4, 0x6fc8f2).setDepth(DEPTH.player).setVisible(false);
     this.hud = new Hud(this, DEPTH.hud);
     this.sparks = this.add.particles(0, 0, 'spark', {
@@ -98,9 +100,9 @@ export class GameScene extends Phaser.Scene {
       tint: [0xff5f8a, 0xffcf3a, 0x35cdb0, 0xa98bff], emitting: false,
     }).setDepth(DEPTH.fx);
     this.lines = this.add.graphics().setDepth(DEPTH.fx);
-    this.bonusSky = this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x7a5cff, 0).setOrigin(0).setDepth(DEPTH.pit - 1);
+    this.bonusSky = this.add.rectangle(COVER.x, COVER.y, COVER.w, COVER.h * 2, 0x7a5cff, 0).setOrigin(0).setDepth(DEPTH.pit - 1);
     this.shown = 1;
-    new Button(this, GAME_WIDTH - 40, 40, 'II', () => this.pause(), { w: 46, h: 42, size: 20, color: 0x6fc8f2 }).setDepth(DEPTH.hud);
+    this.pauseButton = new Button(this, GAME_WIDTH - 40, 40, 'II', () => this.pause(), { w: 46, h: 42, size: 20, color: 0x6fc8f2 }).setDepth(DEPTH.hud);
     this.pauseBox = null;
     this.ride = null;
     this.ended = false;
@@ -126,8 +128,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    if (this.pauseBox || this.ended) return;
     const dt = Math.min(delta, 100) / 1000;
+    if (this.ended) this.pet?.rest(this.penguin.y, dt);
+    if (this.pauseBox || this.ended) return;
     this.sim.advance(dt, this.controls.take());
     this.sim.events.forEach((e) => this.react(e));
     this.spin = Math.max(0, this.spin - dt);
@@ -135,6 +138,8 @@ export class GameScene extends Phaser.Scene {
     this.world.sync(this.sim);
     this.syncPenguin(dt);
     this.syncEffects(dt);
+    this.hud.layout();
+    this.pauseButton.setX(view.right - 40 - view.inset);
     this.hud.setHp(this.sim.hp / this.sim.stats.hpMax);
     this.hud.setScore(this.sim.total);
     this.hud.setCoins(this.sim.earned);
@@ -191,6 +196,9 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'dodge':
         this.pop(`+${e.points}`, GROUND_Y - this.sim.body.h - 70, C.yellow);
+        break;
+      case 'speedup':
+        this.pop('加速！', GROUND_Y - this.sim.body.h - 110, '#8fe3ff');
         break;
       case 'relay':
         sound.play('relay');
@@ -301,13 +309,13 @@ export class GameScene extends Phaser.Scene {
       d.best[map] = Math.max(old, total);
       opened = unlockByScore(d, map);
     });
-    this.penguin.setPose('hurt').setAlpha(1);
     sound.play('over');
-    this.time.delayedCall(700, () => {
+    this.collapse();
+    this.time.delayedCall(1500, () => {
       if (opened || total > old) sound.play('record');
       const row = (y: number, name: string, value: string): Phaser.GameObjects.Text[] => [
-        text(this, GAME_WIDTH / 2 - 150, y, name, { size: 21, align: 'left' }),
-        text(this, GAME_WIDTH / 2 + 150, y, value, { size: 23, align: 'right' }),
+        text(this, GAME_WIDTH / 2 + 76 - 150, y, name, { size: 21, align: 'left' }),
+        text(this, GAME_WIDTH / 2 + 76 + 150, y, value, { size: 23, align: 'right' }),
       ];
       const n = (v: number): string => v.toLocaleString('en-US');
       dialog(this, 460, 420, (cx, cy) => [
@@ -320,10 +328,35 @@ export class GameScene extends Phaser.Scene {
         text(this, cx, cy + 98, opened ? `解鎖新地圖：${opened.name}！` : nextGoal(map), { size: 17, color: opened ? C.pink : '#6a6fa8' }),
         new Button(this, cx - 104, cy + 150, '再跑一次', () => this.scene.restart(), { w: 190 }),
         new Button(this, cx + 104, cy + 150, '選擇地圖', () => this.scene.start('MapSelect'), { w: 190, color: 0x8f95c4 }),
-      ]);
+      // 往右讓一點，才看得到趴倒的企鵝
+      ], 76);
       // 晚一點才接受空白鍵，避免連按時跳過結算
       this.time.delayedCall(700, () => this.input.keyboard?.once('keydown-SPACE', () => this.scene.restart()));
     });
+  }
+
+  /** 體力歸零：落到地面後力竭趴下。倒在斷層上時先滑到對岸 */
+  private collapse(): void {
+    const { sim } = this;
+    const { x, body } = sim;
+    const pit = sim.pits.find((p) => x > p.x - 70 && x < p.x + p.w + 150);
+    const floor = Math.max(0, ...sim.platforms.filter((p) => x > p.x && x < p.x + p.w && p.h <= body.h + 1).map((p) => p.h));
+    const slide = pit && !floor ? pit.x + pit.w + 160 - x : 0;
+    const y = GROUND_Y + 5 - floor;
+    const drop = Math.abs(this.penguin.y - y);
+    this.ride?.setVisible(false);
+    this.bubble.setVisible(false);
+    this.shadow.setVisible(true).setScale(1).setY(GROUND_Y + 8 - floor);
+    this.penguin.setPose('hurt').setAlpha(1).setScale(1);
+    this.tweens.add({ targets: this.penguin, y, duration: 160 + drop * 1.4, ease: 'Quad.easeIn', onComplete: () => {
+      this.penguin.setPose('faint');
+      this.shadow.setScale(1.7, 1);
+    } });
+    if (!slide) return;
+    this.tweens.add({ targets: sim, x: x + slide, duration: 160 + slide, ease: 'Quad.easeOut', onUpdate: () => {
+      this.map.scrollTo(sim.x);
+      this.world.sync(sim);
+    } });
   }
 
   private syncPenguin(dt: number): void {
@@ -372,7 +405,7 @@ export class GameScene extends Phaser.Scene {
     if (dash > 0 || bonus > 0) {
       g.lineStyle(4, 0xffffff, 0.7);
       for (let i = 0; i < 9; i++) {
-        const px = GAME_WIDTH + 200 - ((x * 1.6 + i * 317) % (GAME_WIDTH + 400));
+        const px = view.right + 200 - ((x * 1.6 + i * 317) % (view.width + 400));
         const py = 90 + ((i * 83) % 320);
         g.lineBetween(px, py, px + 90, py);
       }

@@ -1,8 +1,8 @@
-import { BASE_SPEED, bodyBox, FLY_RANGE, newBody, overlaps, overPit, PIT_DEPTH, stepBody, type Body, type Input as BodyInput, type Pit, type Platform } from './body';
+import { BASE_SPEED, bodyBox, FLY_RANGE, newBody, overlaps, overPit, paceAt, PIT_DEPTH, stepBody, stretchAt, type Body, type Input as BodyInput, type Pit, type Platform } from './body';
 import { ITEM, POWERS, type ItemKind } from './items';
-import type { MapDef } from './maps';
+import { mapSeed, type MapDef } from './maps';
 import type { PenguinId } from './penguins';
-import { obstacleBox, type ObstacleKind } from './obstacles';
+import { obstacleBox, obstacleShift, type ObstacleKind } from './obstacles';
 import { PATTERNS, REST, trailPoints, type Pattern } from './patterns';
 import { makeRng, pick, pickWeighted, type Rng } from './rng';
 import { Skills } from './skills';
@@ -10,7 +10,8 @@ import { BASE_STATS, type Stats } from './stats';
 
 export const STEP = 1 / 120;
 const SPAWN_AHEAD = 1500;
-const KEEP_BEHIND = 500;
+/** 寬螢幕左邊看得到比較遠，離開畫面才移除 */
+const KEEP_BEHIND = 1000;
 const SODA_HEAL = 18;
 const DASH_TIME = 4;
 const GIANT_TIME = 5;
@@ -43,10 +44,11 @@ export type SimEvent =
   /** 障礙變成點心 */
   | { type: 'morph'; x: number; kind: ObstacleKind }
   | { type: 'dodge'; points: number }
-  | { type: 'skillEnd' | 'land' | 'slide' | 'hit' | 'fall' | 'block' | 'bonus' | 'bonusEnd' | 'relay' | 'revive' | 'over' };
+  | { type: 'skillEnd' | 'land' | 'slide' | 'hit' | 'fall' | 'block' | 'bonus' | 'bonusEnd' | 'relay' | 'revive' | 'speedup' | 'over' };
 
 export interface SimOptions {
   map: MapDef;
+  /** 不給就用地圖固定的種子 */
   seed?: number;
   stats?: Stats;
   /** 接力企鵝的數值；沒有就不接力 */
@@ -92,18 +94,22 @@ export class Sim {
   private readonly rng: Rng;
   private readonly map: MapDef;
   private readonly relay: Stats | null;
-  private pace = BASE_SPEED;
+  private pace = BASE_SPEED * paceAt(0);
   private nextId = 1;
   private cursor = 700;
   private lastPattern = '';
   private carry = 0;
   private trailCount = 0;
-  private sodaAt = 9;
-  private starAt = 6;
-  private powerAt = 8;
+  /** 下一個補給、星星、威力道具最早出現的位置。用距離而不是時間，每次才會一樣 */
+  private sodaAt = 3000;
+  private starAt = 2000;
+  private powerAt = 2800;
+  /** 獎勵時間飛過的路段：片段照常往下抽，但不放到場上 */
+  private skipTo = 0;
+  private skippedSoda = false;
   readonly skills: Skills;
 
-  constructor({ map, seed = Date.now(), stats = BASE_STATS, relay = null }: SimOptions) {
+  constructor({ map, seed = mapSeed(map.id), stats = BASE_STATS, relay = null }: SimOptions) {
     this.map = map;
     this.rng = makeRng(seed);
     this.stats = stats;
@@ -154,7 +160,9 @@ export class Sim {
   private step(input: Input): void {
     const dt = STEP;
     this.time += dt;
-    this.pace = BASE_SPEED * Math.min(1.6, 1 + (0.04 * this.time) / 15);
+    const ratio = paceAt(this.x);
+    if (Math.floor(ratio * 5) > Math.floor((this.pace / BASE_SPEED) * 5)) this.events.push({ type: 'speedup' });
+    this.pace = BASE_SPEED * ratio;
     this.speed = this.pace * (this.dash > 0 ? DASH_SPEED : 1);
     this.x += this.speed * dt;
     this.countdown(dt);
@@ -240,14 +248,16 @@ export class Sim {
     this.pits = [];
     this.items = [];
     const from = this.x + 260;
-    const to = this.x + this.pace * this.bonus;
+    // 飛行期間會持續加速，多留一點距離
+    const to = this.x + this.pace * this.bonus * 1.05;
     for (let x = from, i = 0; x < to; x += 46, i++) {
       const h = 170 + 105 * Math.sin((x - from) / 230);
       const kind: ItemKind = i % 16 === 15 ? 'bigCoin' : i % 8 === 7 ? 'bigJelly' : i % 4 === 3 ? 'coin' : 'jelly';
       this.addItem(kind, x, h);
       if (kind === 'jelly' || kind === 'coin') this.addItem('jelly', x, h + 46);
     }
-    this.cursor = to + 500;
+    this.skipTo = to + 500;
+    this.skippedSoda = false;
   }
 
   private fall(): void {
@@ -278,7 +288,12 @@ export class Sim {
   smash(o: Obstacle, zap: boolean): void {
     o.broken = true;
     this.score += BREAK_SCORE * this.stats.breakScore;
-    this.events.push({ type: 'break', x: o.x, kind: o.kind, zap });
+    this.events.push({ type: 'break', x: this.where(o), kind: o.kind, zap });
+  }
+
+  /** 障礙目前真正的位置（會動的敵人和落點不同） */
+  where(o: Obstacle): number {
+    return o.x + obstacleShift(o.kind, o.x - this.x, o.stretch);
   }
 
   private hit(): void {
@@ -398,17 +413,23 @@ export class Sim {
   private spawn(): void {
     while (this.cursor < this.x + SPAWN_AHEAD) {
       const pattern = this.choose();
-      const stretch = this.pace / BASE_SPEED;
-      this.place(pattern, this.cursor, stretch);
+      const stretch = stretchAt(paceAt(this.cursor));
+      const skip = this.cursor < this.skipTo;
+      this.place(pattern, this.cursor, stretch, skip);
+      if (!skip && this.skippedSoda) {
+        // 飛過的路段若有補給，落地後補一瓶
+        this.skippedSoda = false;
+        this.addItem('soda', this.cursor + 90, 60);
+      }
       this.cursor += pattern.len * stretch;
     }
   }
 
   private choose(): Pattern {
-    // 難度隨時間提高，但不超過這張地圖的星數上限
-    const cap = Math.min(5, this.map.stars + 1, 1 + this.map.stars * 0.5 + this.time / 25);
+    // 難度隨距離提高，但不超過這張地圖的星數上限
+    const cap = Math.min(5, this.map.stars + 2, 1 + this.map.stars * 0.5 + this.cursor / 8000);
     const pool = PATTERNS.filter((p) => p.level <= cap && p.id !== this.lastPattern && this.map.weights[p.tag]);
-    if (!pool.length || (this.lastPattern && this.lastPattern !== REST.id && this.rng() < 0.12)) {
+    if (!pool.length || (this.lastPattern && this.lastPattern !== REST.id && this.rng() < 0.08)) {
       this.lastPattern = REST.id;
       return REST;
     }
@@ -425,7 +446,12 @@ export class Sim {
     this.items.push({ id: this.newId(), kind, x, h });
   }
 
-  private place(p: Pattern, at: number, stretch: number): void {
+  private place(p: Pattern, at: number, stretch: number, skip: boolean): void {
+    if (skip) {
+      this.trailCount += p.trails?.reduce((n, t) => n + t[3], 0) ?? 0;
+      if (p.slot && this.slotItem(at) === 'soda') this.skippedSoda = true;
+      return;
+    }
     p.obstacles?.forEach(([kind, x]) => this.obstacles.push({ id: this.nextId++, kind, x: at + x * stretch, stretch, broken: false }));
     p.trails?.forEach((trail) => trailPoints(trail).forEach(({ x, h }) => {
       // 每 5 顆放 1 枚金幣，每 23 顆放 1 顆大軟糖
@@ -434,26 +460,26 @@ export class Sim {
       this.addItem(kind, at + x * stretch, h);
     }));
     if (p.slot) {
-      const kind = this.slotItem();
+      const kind = this.slotItem(at);
       if (kind) this.addItem(kind, at + p.slot[0] * stretch, p.slot[1]);
     }
     p.pits?.forEach(([x, w]) => this.pits.push({ id: this.nextId++, x: at + x * stretch, w: w * stretch }));
     p.platforms?.forEach(([x, h, w]) => this.platforms.push({ id: this.nextId++, x: at + x * stretch, h, w: w * stretch }));
   }
 
-  /** 決定片段的特殊道具位置要放什麼。片段約提早 4 秒產生，所以用抵達時間來算 */
-  private slotItem(): ItemKind | null {
-    const arrive = this.time + 4;
-    if (arrive >= this.sodaAt) {
-      this.sodaAt = arrive + 14;
+  /** 決定片段的特殊道具位置要放什麼。間隔以秒計，換算成當時速度下的距離 */
+  private slotItem(at: number): ItemKind | null {
+    const after = (seconds: number): number => at + seconds * BASE_SPEED * paceAt(at);
+    if (at >= this.sodaAt) {
+      this.sodaAt = after(14);
       return 'soda';
     }
-    if (arrive >= this.starAt) {
-      this.starAt = arrive + 8;
+    if (at >= this.starAt) {
+      this.starAt = after(8);
       return 'star';
     }
-    if (arrive >= this.powerAt) {
-      this.powerAt = arrive + 11;
+    if (at >= this.powerAt) {
+      this.powerAt = after(11);
       return pick(this.rng, POWERS);
     }
     return null;

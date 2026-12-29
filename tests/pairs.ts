@@ -10,7 +10,7 @@ export function checkPairs(part: number): void {
     const bad: string[] = [];
     PATTERNS.forEach((a, i) => {
       if (i % PAIR_PARTS !== part) return;
-      for (const b of PATTERNS) if (!solvable([a, b], 1.3)) bad.push(`${a.id}+${b.id}`);
+      for (const b of PATTERNS) if (!solvable([a, b], 2)) bad.push(`${a.id}+${b.id}`);
     });
     expect(bad).toEqual([]);
   }, 60000);

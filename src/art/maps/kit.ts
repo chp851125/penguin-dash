@@ -27,6 +27,11 @@ export interface MapArt {
   pit: [string, string];
   platform: { base: string; top: string; dot: string };
   looks: Record<ObstacleKind, Look[]>;
+  /** 這張地圖專屬的吃的東西；沒有就用共用軟糖 */
+  treats?: ArtDef[];
+  bigTreat?: ArtDef;
+  /** 飄在空中的小東西 */
+  ambient?: ArtDef[];
 }
 
 /** 畫在可左右無縫重複的圖磚上：靠邊的東西會在另一側補畫 */

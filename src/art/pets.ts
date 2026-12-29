@@ -9,15 +9,49 @@ const blob = (p: Pen, color: string, w = 58, h = 48): void => {
   p.shape(path(`M${-w / 2} ${-h * 0.4}Q${-w / 2} ${-h} 0 ${-h}Q${w / 2} ${-h} ${w / 2} ${-h * 0.4}Q${w / 2} 0 0 0Q${-w / 2} 0 ${-w / 2} ${-h * 0.4}Z`), color, 7);
 };
 
+const RUN_FRAMES = 6;
+/** 全身會跑的寵物：依步伐畫出每一格；step 為 -1～1 的前後擺動 */
+const runner = (draw: (p: Pen, step: number, lift: number) => void): ArtDef[] => Array.from({ length: RUN_FRAMES }, (_, i) => {
+  const t = (i / RUN_FRAMES) * Math.PI * 2;
+  return pet((p) => draw(p, Math.sin(t), Math.cos(t)));
+});
+
+const BUNNY = runner((p, step, lift) => {
+  const [fur, dark, cream] = ['#ffc2d6', '#ff94b4', '#fff6f0'];
+  // 後側的手腳先畫，被身體擋住
+  p.at(6, -9, step * 0.7, 1, () => p.shape(ellipse(3, 5, 17, 11), dark, 5));
+  p.shape(ellipse(-23, -17, 17, 17), cream, 5);
+  // 馬卡龍背包
+  p.shape(rect(-31, -36, 18, 26, 8), '#b79bff', 5);
+  p.line(path('M-30-23H-14'), 4, cream);
+  p.shape(ellipse(-2, -19, 36, 32), fur, 6);
+  p.fill(ellipse(5, -15, 19, 20), cream);
+  p.at(-7, -8, -step * 0.7, 1, () => p.shape(ellipse(4, 5, 19, 12), fur, 5));
+  // 耳朵隨步伐往後甩
+  [[-13, -0.55], [4, -0.2]].forEach(([x, r]) => p.at(x, -62, r - lift * 0.12, 1, () => {
+    p.shape(path('M-7 4C-15-34 13-34 8 4Z'), fur, 6);
+    p.fill(path('M-3 0C-7-24 7-24 4 0Z'), dark);
+  }));
+  p.shape(path('M-27-45C-27-70 29-70 31-45C32-28 18-24 3-24C-14-24-27-28-27-45Z'), fur, 6);
+  p.fill(ellipse(-6, -36, 10, 6), dark);
+  p.fill(ellipse(25, -36, 9, 6), dark);
+  [[1, -44], [20, -44]].forEach(([x, y]) => {
+    p.fill(ellipse(x, y, 8, 11), C.ink);
+    p.fill(ellipse(x + 1.5, y - 3, 3.5, 4), C.white);
+  });
+  p.fill(ellipse(11, -38, 5, 4), '#e2557f');
+  p.line(path('M7-34Q11-30 15-34'), 2.8);
+  // 頭上的小蝴蝶結
+  p.shape(path('M-13-63L-25-71V-55ZM-13-63L-1-71V-55Z'), C.yellow, 4);
+  p.fill(ellipse(-13, -63, 7, 7), C.orange);
+  p.at(12, -20, 0.5 + step * 0.5, 1, () => p.shape(ellipse(3, 2, 14, 9), fur, 5));
+});
+
+/** 有跑步動畫的寵物；沒有列在這裡的只彈跳 */
+export const PET_RUN: Partial<Record<PetId, ArtDef[]>> = { bunny: BUNNY };
+
 export const PET_ART: Record<PetId, ArtDef> = {
-  bunny: pet((p) => {
-    [-1, 1].forEach((s) => {
-      p.shape(ellipse(s * 13, -62, 17, 42, s * 0.18), '#ffb3cb', 6);
-      p.fill(ellipse(s * 13, -62, 7, 26, s * 0.18), '#ff86aa');
-    });
-    blob(p, '#ffb3cb');
-    p.face(0, -22, 0.9);
-  }),
+  bunny: BUNNY[0],
   sheep: pet((p) => {
     const wool = new Path2D();
     for (let i = 0; i < 9; i++) {

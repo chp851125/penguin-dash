@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import type { PenguinId } from '../core/penguins';
+import { OUTFITS } from './outfits';
 import { Pen } from './Pen';
 
 /** 企鵝底圖：所有角色共用這 13 格，換色與配件由程式畫上去 */
@@ -85,6 +86,13 @@ function recolor(image: ImageData, skin: Skin, only?: number): void {
   }
 }
 
+/** 在某一格畫上配件；x、y 是那一格的左上角 */
+function dress(pen: Pen, skin: Skin, cell: number, x: number, y: number): void {
+  const { head, neck } = ANCHORS[cell];
+  if (skin.charm) pen.at(x + neck[0], y + neck[1], head[2], 1, () => skin.charm?.(pen));
+  if (skin.hat) pen.at(x + head[0], y + head[1], head[2], 1, () => skin.hat?.(pen));
+}
+
 /** 產生某個造型的圖集，回傳貼圖 key；重複呼叫會沿用 */
 export function bakeSkin(scene: Phaser.Scene, skin: Skin): string {
   const key = `${SHEET.key}-${skin.key}`;
@@ -100,12 +108,11 @@ export function bakeSkin(scene: Phaser.Scene, skin: Skin): string {
     ctx.putImageData(pixels, 0, 0);
   }
   const pen = new Pen(ctx);
-  ANCHORS.forEach(({ head, neck }, i) => {
+  ANCHORS.forEach((_, i) => {
     const x = (i % SHEET.cols) * SHEET.w;
     const y = Math.floor(i / SHEET.cols) * SHEET.h;
     tex.add(i, 0, x, y, SHEET.w, SHEET.h);
-    if (skin.charm) pen.at(x + neck[0], y + neck[1], head[2], 1, () => skin.charm?.(pen));
-    if (skin.hat) pen.at(x + head[0], y + head[1], head[2], 1, () => skin.hat?.(pen));
+    dress(pen, skin, i, x, y);
   });
   tex.refresh();
   return key;
@@ -127,6 +134,7 @@ export function bakePortrait(scene: Phaser.Scene, skin: Skin): string {
     recolor(pixels, skin, IDLE);
     ctx.putImageData(pixels, 0, 0);
   }
+  dress(new Pen(ctx), skin, IDLE, 0, 0);
   tex.refresh();
   return key;
 }
@@ -141,9 +149,9 @@ export function releaseSkins(scene: Phaser.Scene, keep: readonly Skin[]): void {
   }
 }
 
-const skin = (key: PenguinId, body?: string, scarf?: string): Skin => ({ key, body, scarf });
+const skin = (key: PenguinId, body?: string, scarf?: string): Skin => ({ key, body, scarf, ...OUTFITS[key] });
 
-/** 10 種企鵝的配色；帽子與配件之後再加 */
+/** 10 種企鵝的配色；帽子與配件在 outfits.ts */
 export const SKINS: Record<PenguinId, Skin> = {
   bobo: skin('bobo'),
   peach: skin('peach', '#f28a9e', '#f3ecff'),

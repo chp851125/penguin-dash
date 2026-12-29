@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { ART_SCALE, bake, placeArt, type ArtDef } from '../art/bake';
 import { MAP_ART } from '../art/maps';
 import type { MapArt } from '../art/maps/kit';
-import { ellipse, path, rect } from '../art/Pen';
+import { ellipse, path, rect, star } from '../art/Pen';
 import { PROPS, type PropKey } from '../art/props';
 import { GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
 import type { MapId } from '../core/maps';
@@ -47,10 +47,20 @@ const ITEM_LOOK: Record<ItemKind, { keys: PropKey[]; scale: number; float?: bool
   shield: { keys: ['shield'], scale: 0.85, float: true },
 };
 
+/** 特殊道具背後的光芒，和一般食物區分 */
+const HALO: ArtDef = {
+  w: 128, h: 128, ox: 64, oy: 64,
+  draw: (p) => {
+    p.fill(star(0, 0, 10, 60, 34), '#fff6c2', 0.75);
+    p.fill(ellipse(0, 0, 80, 80), '#ffffff', 0.7);
+  },
+};
+
 /** 把模擬裡的障礙、平台、坑洞畫到畫面上 */
 export class WorldView {
   private readonly sprites = new Map<number, Phaser.GameObjects.Image | Phaser.GameObjects.NineSlice>();
   private readonly warnings = new Map<number, Phaser.GameObjects.Ellipse>();
+  private readonly halos = new Map<number, Phaser.GameObjects.Image>();
 
   private readonly art: MapArt;
   private readonly pitDef: ArtDef;
@@ -61,6 +71,9 @@ export class WorldView {
     this.pitDef = pitArt(this.art.pit);
     this.platformDef = platformArt(this.art.platform);
     (Object.keys(PROPS) as PropKey[]).forEach((key) => bake(scene, key, PROPS[key]));
+    this.art.treats?.forEach((def, i) => bake(scene, mapKey(mapId, `treat${i}`), def));
+    if (this.art.bigTreat) bake(scene, mapKey(mapId, 'bigTreat'), this.art.bigTreat);
+    bake(scene, 'halo', HALO);
     bake(scene, mapKey(mapId, 'platform'), this.platformDef);
     bake(scene, mapKey(mapId, 'pit'), this.pitDef);
     for (const [kind, looks] of Object.entries(this.art.looks)) looks.forEach((look, i) => bake(scene, mapKey(mapId, `${kind}${i}`), look.art));
@@ -102,15 +115,17 @@ export class WorldView {
     for (const it of sim.items) {
       if (!near(it.x, 60)) continue;
       seen.add(it.id);
-      const { keys, scale, float } = ITEM_LOOK[it.kind];
+      const { float } = ITEM_LOOK[it.kind];
       let image = this.sprites.get(it.id);
       if (!image) {
-        const key = keys[it.id % keys.length];
-        image = placeArt(this.scene, key, PROPS[key], 0, 0).setDepth(DEPTH.item);
+        const { key, def, scale } = this.itemLook(it.kind, it.id, it.x);
+        image = placeArt(this.scene, key, def, 0, 0).setDepth(DEPTH.item);
         image.setScale((1 / ART_SCALE) * scale);
         this.sprites.set(it.id, image);
+        if (float) this.halos.set(it.id, placeArt(this.scene, 'halo', HALO, 0, 0).setDepth(DEPTH.item - 0.5));
       }
       image.setPosition(screenX(it.x), GROUND_Y - it.h + (float ? Math.sin(sim.time * 5 + it.id) * 6 : 0));
+      this.halos.get(it.id)?.setPosition(image.x, image.y).setRotation(sim.time * 0.9);
     }
     for (const [id, sprite] of this.sprites) {
       if (seen.has(id)) continue;
@@ -118,7 +133,22 @@ export class WorldView {
       this.sprites.delete(id);
       this.warnings.get(id)?.destroy();
       this.warnings.delete(id);
+      this.halos.get(id)?.destroy();
+      this.halos.delete(id);
     }
+  }
+
+  /** 地圖有專屬食物就用專屬的；同一排盡量同一種，看起來才整齊 */
+  private itemLook(kind: ItemKind, id: number, x: number): { key: string; def: ArtDef; scale: number } {
+    const { treats, bigTreat } = this.art;
+    if (kind === 'jelly' && treats) {
+      const n = Math.floor(x / 480) % treats.length;
+      return { key: mapKey(this.mapId, `treat${n}`), def: treats[n], scale: 0.9 };
+    }
+    if (kind === 'bigJelly' && bigTreat) return { key: mapKey(this.mapId, 'bigTreat'), def: bigTreat, scale: 0.85 };
+    const { keys, scale } = ITEM_LOOK[kind];
+    const key = keys[id % keys.length];
+    return { key, def: PROPS[key], scale };
   }
 
   /** 從天而降的障礙：落點先出現紅色影子 */

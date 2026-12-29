@@ -76,7 +76,7 @@ export class GameScene extends Phaser.Scene {
     this.world = new WorldView(this, this.mapDef.id);
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 8, 88, 13, 0x2c2f63, 0.16).setDepth(DEPTH.shadow);
     this.penguin = this.addPenguin(SKINS[penguin]);
-    this.pet = pet && new PetView(this, pet, PLAYER_X - 78, GROUND_Y, DEPTH.shadow);
+    this.pet = pet && new PetView(this, pet, PLAYER_X - 104, GROUND_Y, DEPTH.shadow);
     this.bubble = this.add.circle(0, 0, 70, 0xc8f3ff, 0.18).setStrokeStyle(4, 0x6fc8f2).setDepth(DEPTH.player).setVisible(false);
     this.hud = new Hud(this, DEPTH.hud);
     this.sparks = this.add.particles(0, 0, 'spark', {

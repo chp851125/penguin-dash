@@ -1,10 +1,12 @@
-import { BASE_SPEED, bodyBox, newBody, overlaps, overPit, PIT_DEPTH, stepBody, type Body, type Input as BodyInput, type Pit, type Platform } from './body';
+import { BASE_SPEED, bodyBox, FLY_RANGE, newBody, overlaps, overPit, PIT_DEPTH, stepBody, type Body, type Input as BodyInput, type Pit, type Platform } from './body';
 import { ITEM, POWERS, type ItemKind } from './items';
 import type { MapDef } from './maps';
+import type { PenguinId } from './penguins';
 import { obstacleBox, type ObstacleKind } from './obstacles';
 import { PATTERNS, REST, trailPoints, type Pattern } from './patterns';
 import { makeRng, pick, pickWeighted, type Rng } from './rng';
-import { BASE_STATS, type Stats, type Timed } from './stats';
+import { Skills } from './skills';
+import { BASE_STATS, type Stats } from './stats';
 
 export const STEP = 1 / 120;
 const SPAWN_AHEAD = 1500;
@@ -18,8 +20,10 @@ const MAGNET_RANGE = 230;
 const BREAK_SCORE = 200;
 const RELAY_HP = 0.6;
 export const GIANT_SIZE = 2;
-/** 獎勵時間可飛行的高度範圍 */
-export const FLY = { min: 20, max: 300 } as const;
+const BONUS_TIME = 8;
+export const STARS_NEEDED = 5;
+const MINI_HEAL = 8;
+const HEART_SCORE = 400;
 
 export interface Input extends BodyInput {
   /** 跳躍鍵是否按住：獎勵時間用來上升 */
@@ -30,13 +34,16 @@ export interface PlacedPlatform extends Platform { id: number }
 export interface PlacedPit extends Pit { id: number }
 export interface Item { id: number; kind: ItemKind; x: number; h: number }
 
-export type AutoKey = 'autoMagnet' | 'autoGiant' | 'autoShield' | 'autoZap' | 'autoJelly' | 'autoSoda' | 'autoPotion';
 export type SimEvent =
   | { type: 'pickup'; kind: ItemKind; x: number; h: number }
   | { type: 'break'; x: number; kind: ObstacleKind; zap: boolean }
   | { type: 'jump'; stage: number }
-  | { type: 'auto'; key: AutoKey }
-  | { type: 'land' | 'slide' | 'hit' | 'fall' | 'block' | 'bonus' | 'bonusEnd' | 'relay' | 'revive' | 'over' };
+  /** 企鵝技能、搭檔能力發動 */
+  | { type: 'skill' | 'pet'; id: PenguinId }
+  /** 障礙變成點心 */
+  | { type: 'morph'; x: number; kind: ObstacleKind }
+  | { type: 'dodge'; points: number }
+  | { type: 'skillEnd' | 'land' | 'slide' | 'hit' | 'fall' | 'block' | 'bonus' | 'bonusEnd' | 'relay' | 'revive' | 'over' };
 
 export interface SimOptions {
   map: MapDef;
@@ -94,8 +101,7 @@ export class Sim {
   private sodaAt = 9;
   private starAt = 6;
   private powerAt = 8;
-  private revived = false;
-  private timers: Partial<Record<AutoKey, number>> = {};
+  readonly skills: Skills;
 
   constructor({ map, seed = Date.now(), stats = BASE_STATS, relay = null }: SimOptions) {
     this.map = map;
@@ -104,6 +110,7 @@ export class Sim {
     this.relay = relay;
     this.hp = stats.hpMax;
     this.dash = stats.startDash;
+    this.skills = new Skills(this);
   }
 
   /** 推進任意長度的時間；input.jump 只在第一步生效 */
@@ -154,8 +161,9 @@ export class Sim {
     this.spawn();
     if (this.bonus > 0) this.fly(input, dt);
     else {
-      this.auto(dt);
-      this.move(input, dt);
+      this.skills.tick(dt);
+      if (this.skills.flying) this.skills.steer(Boolean(input.held || input.jump), dt);
+      else this.move(input, dt);
       this.collide();
       this.drain(dt);
     }
@@ -165,7 +173,7 @@ export class Sim {
   }
 
   private countdown(dt: number): void {
-    const powered = this.dash > 0 || this.giant > 0;
+    const powered = this.dash > 0 || this.giant > 0 || this.skills.smashing;
     this.invincible = Math.max(0, this.invincible - dt);
     this.hurt = Math.max(0, this.hurt - dt);
     this.magnet = Math.max(0, this.magnet - dt);
@@ -175,7 +183,7 @@ export class Sim {
     this.giant = Math.max(0, this.giant - dt);
     if (powered && this.dash <= 0 && this.giant <= 0) this.grace = 0.9;
     // 保護結束時如果正好在坑上，等走過去才恢復
-    if (powered || this.grace > 0) this.ignorePits = true;
+    if (powered || this.grace > 0 || this.skills.safe) this.ignorePits = true;
     else if (!overPit(this.x, this.pits)) this.ignorePits = false;
   }
 
@@ -192,15 +200,14 @@ export class Sim {
     }
     const wasGrounded = b.grounded;
     const wasSliding = b.sliding;
-    const stage = stepBody(b, this.x, input, dt, this, this.stats.maxJumps);
+    const stage = stepBody(b, this.x, input, dt, this, 2);
     if (stage) {
       this.events.push({ type: 'jump', stage });
       if (stage === 2) this.score += this.stats.doubleJumpScore;
-      if (stage === 3) this.score += this.stats.thirdJumpScore;
+      this.skills.onJump(stage);
     }
     if (!wasGrounded && b.grounded) this.events.push({ type: 'land' });
     if (!wasSliding && b.sliding) this.events.push({ type: 'slide' });
-    if (b.sliding) this.score += this.stats.slideScore * dt;
     if (b.h < -PIT_DEPTH) this.fall();
   }
 
@@ -208,8 +215,8 @@ export class Sim {
     const b = this.body;
     b.v = Math.max(-430, Math.min(430, b.v + (input.held || input.jump ? 2100 : -1700) * dt));
     b.h += b.v * dt;
-    if (b.h < FLY.min || b.h > FLY.max) {
-      b.h = Math.max(FLY.min, Math.min(FLY.max, b.h));
+    if (b.h < FLY_RANGE.min || b.h > FLY_RANGE.max) {
+      b.h = Math.max(FLY_RANGE.min, Math.min(FLY_RANGE.max, b.h));
       b.v = 0;
     }
     this.bonus -= dt;
@@ -223,7 +230,8 @@ export class Sim {
 
   private startBonus(): void {
     this.stars = 0;
-    this.bonus = this.stats.bonusTime;
+    this.bonus = BONUS_TIME;
+    this.skills.interrupt();
     this.events.push({ type: 'bonus' });
     Object.assign(this.body, { grounded: false, sliding: false, v: 380, jumps: 0 });
     this.bubble = 0;
@@ -247,11 +255,13 @@ export class Sim {
     this.hp -= this.stats.fallDamage;
     this.bubble = 1.1;
     this.hurt = 0.4;
+    this.skills.onHit();
     this.invincible = Math.max(this.invincible, 2.4);
   }
 
   private collide(): void {
-    const smash = this.dash > 0 || this.giant > 0;
+    if (this.skills.safe) return;
+    const smash = this.dash > 0 || this.giant > 0 || this.skills.smashing;
     if (!smash && (this.invincible > 0 || this.grace > 0)) return;
     const me = bodyBox(this.body, this.x, this.size);
     for (const o of this.obstacles) {
@@ -265,7 +275,7 @@ export class Sim {
     }
   }
 
-  private smash(o: Obstacle, zap: boolean): void {
+  smash(o: Obstacle, zap: boolean): void {
     o.broken = true;
     this.score += BREAK_SCORE * this.stats.breakScore;
     this.events.push({ type: 'break', x: o.x, kind: o.kind, zap });
@@ -275,10 +285,12 @@ export class Sim {
     if (this.shield) {
       this.shield = false;
       this.events.push({ type: 'block' });
+      this.skills.onBlock();
     } else {
       this.events.push({ type: 'hit' });
       this.hp -= this.stats.hitDamage;
       this.hurt = 0.5;
+      this.skills.onHit();
     }
     this.invincible = this.stats.invincible;
   }
@@ -286,18 +298,15 @@ export class Sim {
   private drain(dt: number): void {
     const s = this.stats;
     const low = this.hp < s.hpMax * 0.25 ? s.lowDrain : 1;
-    this.hp -= (1.7 + 0.018 * this.time) * s.drain * low * dt;
+    this.hp -= (1.7 + 0.018 * this.time) * this.skills.drain * low * dt;
     if (this.hp > 0) return;
-    if (s.revive > 0 && !this.revived) {
-      this.revived = true;
-      this.hp = s.hpMax * s.revive;
+    if (this.skills.rescue()) {
       this.invincible = 2;
       this.events.push({ type: 'revive' });
     } else if (this.relay && !this.relayed) {
       this.relayed = true;
-      this.revived = false;
-      this.timers = {};
       this.stats = this.relay;
+      this.skills.reset();
       this.hp = this.relay.hpMax * RELAY_HP;
       this.dash = 2;
       this.events.push({ type: 'relay' });
@@ -308,62 +317,19 @@ export class Sim {
     }
   }
 
-  /** 企鵝與寵物定時發動的能力 */
-  private auto(dt: number): void {
-    const run = (key: AutoKey, fire: (timed: Timed) => boolean): void => {
-      const timed = this.stats[key];
-      if (!timed) return;
-      const left = (this.timers[key] ?? timed.every) - dt;
-      this.timers[key] = left;
-      if (left > 0 || !fire(timed)) return;
-      this.timers[key] = timed.every;
-      this.events.push({ type: 'auto', key });
-    };
-    run('autoMagnet', ({ amount }) => {
-      this.magnet = Math.max(this.magnet, amount);
-      return true;
-    });
-    run('autoGiant', ({ amount }) => {
-      this.giant = Math.max(this.giant, amount);
-      return true;
-    });
-    run('autoShield', () => (this.shield ? false : (this.shield = true)));
-    run('autoZap', () => {
-      const target = this.obstacles.find((o) => !o.broken && o.x > this.x + 60 && o.x < this.x + 640);
-      if (target) this.smash(target, true);
-      return Boolean(target);
-    });
-    run('autoJelly', () => {
-      this.addItem('bigJelly', this.x + 520, 120);
-      return true;
-    });
-    run('autoSoda', () => {
-      this.addItem('miniSoda', this.x + 520, 90);
-      return true;
-    });
-    run('autoPotion', () => this.brewPotions());
-  }
-
-  /** 把前方的小點心平均挑 3 顆變成藥水；點心不夠就等下一批 */
-  private brewPotions(): boolean {
-    const ahead = this.items.filter((it) => it.kind === 'jelly' && it.x > this.x + 250 && it.x < this.x + 1000);
-    if (ahead.length < 3) return false;
-    const picked = new Set([0.2, 0.5, 0.8].map((u) => ahead[Math.floor(u * ahead.length)].id));
-    // 換新編號，畫面才會重畫成藥水
-    this.items = this.items.map((it) => (picked.has(it.id) ? { ...it, id: this.nextId++, kind: 'potion' } : it));
-    return true;
+  /** 給予短暫保護，落在坑上也不會掉下去 */
+  protect(seconds: number): void {
+    this.grace = Math.max(this.grace, seconds);
   }
 
   private pull(dt: number): void {
-    const { jellyMagnet } = this.stats;
-    if (this.magnet <= 0 && !jellyMagnet) return;
+    if (this.magnet <= 0) return;
     const cy = this.body.h + 45 * this.size;
     for (const it of this.items) {
       const dx = this.x - it.x;
       const dy = cy - it.h;
       const d = Math.hypot(dx, dy);
-      const jelly = it.kind === 'jelly' || it.kind === 'bigJelly';
-      if (d < 4 || d > Math.max(this.magnet > 0 ? MAGNET_RANGE : 0, jelly ? jellyMagnet : 0)) continue;
+      if (d < 4 || d > MAGNET_RANGE) continue;
       const move = Math.min(1, (780 * dt) / d);
       it.x += dx * move + this.speed * dt;
       it.h += dy * move;
@@ -380,45 +346,52 @@ export class Sim {
     taken.forEach((it) => this.pickup(it));
   }
 
+  /** 直接吃掉場上的一個道具 */
+  take(it: Item): void {
+    this.items = this.items.filter((other) => other !== it);
+    this.pickup(it);
+  }
+
+  private worth(kind: ItemKind): number {
+    if (kind === 'special') return this.skills.points;
+    if (kind === 'petTreat') return this.skills.petPoints;
+    if (kind === 'heart') return HEART_SCORE * (this.stats.skill?.k ?? 1);
+    return ITEM[kind].score;
+  }
+
   private pickup({ kind, x, h }: Item): void {
     const s = this.stats;
     this.events.push({ type: 'pickup', kind, x, h });
-    const jelly = kind === 'jelly' || kind === 'bigJelly';
-    const base = ITEM[kind].score + (kind === 'jelly' ? s.berryScore : 0);
-    this.score += base * (jelly ? s.jellyScore : 1) * (this.bonus > 0 ? s.bonusScore : 1);
-    this.coins += ITEM[kind].coins * s.coinValue;
-    if (jelly && s.jellyCoinChance && this.rng() < s.jellyCoinChance) this.coins += 1;
+    this.score += this.worth(kind);
+    this.coins += ITEM[kind].coins;
     switch (kind) {
       case 'soda':
         this.heal(SODA_HEAL * s.heal);
         break;
       case 'miniSoda':
-        this.heal(s.autoSoda?.amount ?? 8);
-        break;
-      case 'potion':
-        this.heal(s.autoPotion?.amount ?? 2);
+        this.heal(MINI_HEAL);
         break;
       case 'magnet':
-        this.magnet = Math.max(this.magnet, MAGNET_TIME * s.powerTime);
+        this.magnet = Math.max(this.magnet, MAGNET_TIME);
         break;
       case 'dash':
-        this.dash = Math.max(this.dash, DASH_TIME * s.powerTime);
+        this.dash = Math.max(this.dash, DASH_TIME);
         break;
       case 'giant':
-        this.giant = Math.max(this.giant, GIANT_TIME * s.powerTime);
+        this.giant = Math.max(this.giant, GIANT_TIME);
         break;
       case 'shield':
         this.shield = true;
         break;
       case 'star':
         this.stars += 1;
-        this.score += s.starScore;
-        if (this.stars >= s.starsNeeded && this.bonus <= 0) this.startBonus();
+        if (this.stars >= STARS_NEEDED && this.bonus <= 0) this.startBonus();
         break;
     }
+    this.skills.onPickup(kind, x);
   }
 
-  private heal(amount: number): void {
+  heal(amount: number): void {
     this.hp = Math.min(this.stats.hpMax, this.hp + amount);
   }
 
@@ -444,8 +417,12 @@ export class Sim {
     return chosen;
   }
 
-  private addItem(kind: ItemKind, x: number, h: number): void {
-    this.items.push({ id: this.nextId++, kind, x, h });
+  newId(): number {
+    return this.nextId++;
+  }
+
+  addItem(kind: ItemKind, x: number, h: number): void {
+    this.items.push({ id: this.newId(), kind, x, h });
   }
 
   private place(p: Pattern, at: number, stretch: number): void {
@@ -453,7 +430,7 @@ export class Sim {
     p.trails?.forEach((trail) => trailPoints(trail).forEach(({ x, h }) => {
       // 每 5 顆放 1 枚金幣，每 23 顆放 1 顆大軟糖
       const n = ++this.trailCount;
-      const kind: ItemKind = n % 23 === 0 ? 'bigJelly' : n % 61 === 0 ? 'bigCoin' : n % 5 === 0 ? 'coin' : 'jelly';
+      const kind: ItemKind = n % 23 === 0 ? 'bigJelly' : n % 61 === 0 ? 'bigCoin' : n % 5 === 0 ? 'coin' : this.skills.id === 'strawberry' ? 'special' : 'jelly';
       this.addItem(kind, at + x * stretch, h);
     }));
     if (p.slot) {

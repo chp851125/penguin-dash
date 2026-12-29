@@ -3,10 +3,10 @@ import { sound } from '../audio/sound';
 import { ART_SCALE, bake } from '../art/bake';
 import { PenguinView } from '../art/PenguinView';
 import { C } from '../art/Pen';
-import { PET_ART } from '../art/pets';
+import { PET_RUN } from '../art/pets';
 import { bakePortrait, SKINS } from '../art/skins';
 import { TREASURE_ART } from '../art/treasures';
-import { PAIR_BONUS, PAIRS, partnerOf } from '../core/pairs';
+import { PAIR_BONUS } from '../core/loadout';
 import { PENGUIN_IDS, levelPower, PENGUINS, type PenguinId, type Perk, type Rarity } from '../core/penguins';
 import { PET_IDS, PETS, type PetId } from '../core/pets';
 import { TREASURE_IDS, TREASURES, type TreasureId } from '../core/treasures';
@@ -21,13 +21,13 @@ const DETAIL_X = 780;
 const PAGE = 10;
 
 type Tab = Kind;
-const TABS: [Tab, string][] = [['penguin', '企鵝'], ['pet', '寵物'], ['treasure', '寶物']];
+const TABS: [Tab, string][] = [['penguin', '企鵝'], ['pet', '搭檔'], ['treasure', '寶物']];
 
 interface Entry { id: string; perk: Perk; image: (scene: Phaser.Scene, x: number, y: number, scale: number) => Phaser.GameObjects.Image }
 export const ENTRIES: Record<Tab, Entry[]> = {
   penguin: PENGUIN_IDS.map((id) => ({ id, perk: PENGUINS[id], image: (scene, x, y, scale) => scene.add.image(x, y, bakePortrait(scene, SKINS[id])).setScale(0.31 * scale) })),
   pet: PET_IDS.map((id) => ({ id, perk: PETS[id], image: (scene, x, y, scale) => {
-    bake(scene, petKey(id), PET_ART[id]);
+    bake(scene, petKey(id), PET_RUN[id][0]);
     return scene.add.image(x, y, petKey(id)).setScale((0.95 * scale) / ART_SCALE);
   } })),
   treasure: TREASURE_IDS.map((id) => ({ id, perk: TREASURES[id], image: (scene, x, y, scale) => {
@@ -125,10 +125,10 @@ export class CollectionScene extends Phaser.Scene {
     this.detail.removeAll(true);
     this.detail.add([
       panel(this, DETAIL_X, 292, 312, 456),
-      entry.image(this, DETAIL_X, 136, 1.35),
+      entry.image(this, DETAIL_X, 128, 1.35),
       text(this, DETAIL_X, 226, perk.name, { size: 26 }),
       text(this, DETAIL_X, 253, level ? `${perk.rarity}　等級 ${level}` : perk.rarity, { size: 17, color: `#${RARITY_COLOR[perk.rarity].toString(16).padStart(6, '0')}` }),
-      text(this, DETAIL_X, 292, perk.note(levelPower(level || 1)), { size: 17, wrap: 270 }),
+      text(this, DETAIL_X, 292, perk.note(levelPower(level || 1)), { size: 16, wrap: 276 }),
       ...this.partner(id),
       ...(level ? [this.upgradeButton(id), ...this.roleButtons(id)] : this.missing(id)),
     ]);
@@ -136,7 +136,7 @@ export class CollectionScene extends Phaser.Scene {
 
   /** 專屬搭檔的說明 */
   private partner(id: string): Phaser.GameObjects.GameObject[] {
-    const other = this.tab === 'penguin' ? PAIRS[id as PenguinId] : this.tab === 'pet' ? partnerOf(id as PetId) : undefined;
+    const other = this.tab === 'treasure' ? undefined : (id as PenguinId);
     if (!other) return [];
     const name = this.tab === 'penguin' ? PETS[other as PetId].name : PENGUINS[other as PenguinId].name;
     return [text(this, DETAIL_X, 328, `搭檔「${name}」同行，總分 +${PAIR_BONUS * 100}%`, { size: 14, color: '#e0457a' })];

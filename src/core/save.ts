@@ -7,7 +7,7 @@ import { isTreasure, MAX_EQUIPPED, type TreasureId } from './treasures';
 export const PREFIX = 'penguin-dash:';
 const SAVE_KEY = `${PREFIX}save`;
 const SWITCH_KEY = `${PREFIX}storage`;
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const MAX_LEVEL = 10;
 const START_COINS = 300;
 
@@ -39,7 +39,7 @@ export interface SaveData {
 
 export const newSave = (): SaveData => ({
   version: SAVE_VERSION, coins: START_COINS, crumbs: 0, best: {}, maps: ['cupcake'], map: 'cupcake',
-  penguins: { bobo: 1 }, pets: { bunny: 1 }, penguin: 'bobo', relay: null, pet: 'bunny', treasures: {}, equipped: [], sound: { music: true, sfx: true }, pity: { penguin: 0, pet: 0 },
+  penguins: { bobo: 1 }, pets: { bobo: 1 }, penguin: 'bobo', relay: null, pet: 'bobo', treasures: {}, equipped: [], sound: { music: true, sfx: true }, pity: { penguin: 0, pet: 0 },
 });
 
 type Raw = Record<string, unknown>;
@@ -59,6 +59,17 @@ function fromV1(raw: Raw): Raw {
   return { ...fresh, coins: Number(raw.coins) + START_COINS, best, maps };
 }
 
+/** 第 2 版的寵物是動物，改成對應的專屬搭檔，等級不變 */
+const OLD_PETS: Record<string, PetId> = {
+  turtle: 'bobo', bunny: 'peach', sheep: 'mint', mouse: 'lemon', jellyfish: 'grape',
+  bird: 'sea', dog: 'caramel', dragon: 'matcha', fox: 'sakura', cat: 'star',
+};
+function fromV2(raw: Raw): Raw {
+  need(isRecord(raw.pets), '收藏資料不正確');
+  const pets = Object.fromEntries(Object.entries(raw.pets as Raw).map(([id, level]) => [OLD_PETS[id] ?? id, level]));
+  return { ...raw, version: SAVE_VERSION, pets, pet: OLD_PETS[raw.pet as string] ?? null };
+}
+
 /** 擁有清單：id 要認得、等級要在範圍內 */
 function levels<T extends string>(raw: unknown, known: (id: unknown) => id is T, starter?: T): Partial<Record<T, number>> {
   need(isRecord(raw), '收藏資料不正確');
@@ -76,13 +87,14 @@ export function parseSave(input: unknown): SaveData {
   need(isRecord(input), '存檔格式不正確');
   let raw = input as Raw;
   if (raw.version === 1) raw = fromV1(raw);
+  if (raw.version === 2) raw = fromV2(raw);
   need(raw.version === SAVE_VERSION, '不支援的存檔版本');
   need(isCount(raw.coins) && isCount(raw.crumbs), '金幣或糖屑數量不正確');
   need(isRecord(raw.best) && Object.values(raw.best).every(isCount), '最高分資料不正確');
   need(Array.isArray(raw.maps) && raw.maps.every(isMap), '地圖資料不正確');
   need(isRecord(raw.pity) && isCount(raw.pity.penguin) && isCount(raw.pity.pet), '抽獎資料不正確');
   const penguins = levels(raw.penguins, isPenguin, 'bobo');
-  const pets = levels(raw.pets, isPet, 'bunny');
+  const pets = levels(raw.pets, isPet, 'bobo');
   const maps = [...new Set<MapId>(['cupcake', ...(raw.maps as MapId[])])];
   // 寶物是後來加的，早期的第 2 版存檔沒有這兩欄
   const treasures = levels(raw.treasures ?? {}, isTreasure);

@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser';
 import { Hud, type PowerGauge } from '../art/Hud';
 import { PenguinView, type PenguinPose } from '../art/PenguinView';
-import { bake } from '../art/bake';
+import { ART_SCALE, bake, placeArt } from '../art/bake';
+import { RIDES } from '../art/skillArt';
 import type { SfxId } from '../audio/sfx';
 import { sound } from '../audio/sound';
 import { C, ellipse } from '../art/Pen';
@@ -10,7 +11,9 @@ import { GAME_HEIGHT, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
 import { statsFor } from '../core/loadout';
 import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/maps';
 import type { ItemKind } from '../core/items';
-import { Sim, type SimEvent } from '../core/sim';
+import type { PenguinId } from '../core/penguins';
+import { Sim, STARS_NEEDED, type SimEvent } from '../core/sim';
+import { isSnack } from '../core/skills';
 import { progress } from '../progress';
 import { Controls } from './Controls';
 import { MapView } from './MapView';
@@ -25,11 +28,18 @@ const nextGoal = (id: MapId): string => {
 };
 
 const PICKUP_SFX: Record<ItemKind, SfxId> = {
-  jelly: 'jelly', bigJelly: 'bigItem', coin: 'coin', bigCoin: 'bigItem', soda: 'soda', miniSoda: 'soda', potion: 'soda',
+  jelly: 'jelly', bigJelly: 'bigItem', coin: 'coin', bigCoin: 'bigItem', soda: 'soda', miniSoda: 'soda', petPotion: 'soda',
+  special: 'jelly', petTreat: 'jelly', heart: 'bigItem',
   star: 'star', magnet: 'power', dash: 'power', giant: 'power', shield: 'power',
 };
 
 const POWER_NAME = { magnet: '磁鐵！', dash: '衝刺！', giant: '變大！', shield: '泡泡護盾！' } as const;
+
+/** 技能發動時企鵝頭上的字 */
+const SKILL_NAME: Record<PenguinId, string> = {
+  bobo: '鼓起勇氣！', peach: '桃花林！', mint: '金幣花！', lemon: '檸檬護盾！', strawberry: '', grape: '滑板時間！', sea: '海浪！', caramel: '滑翔！',
+  cotton: '大愛心！', melon: '西瓜球！', matcha: '點心樹！', sakura: '花瓣飛行！', popcorn: '爆米花光束！', cocoa: '棉花糖時間！', star: '月亮搖籃！', rainbow: '彩虹飛行！',
+};
 
 export class GameScene extends Phaser.Scene {
   private sim!: Sim;
@@ -46,6 +56,7 @@ export class GameScene extends Phaser.Scene {
   private ended = false;
   private pet: PetView | null = null;
   private relaySkin: Skin | null = null;
+  private ride: Phaser.GameObjects.Image | null = null;
   private pops = 0;
   private chain = 0;
   private lastPickup = 0;
@@ -91,6 +102,7 @@ export class GameScene extends Phaser.Scene {
     this.shown = 1;
     new Button(this, GAME_WIDTH - 40, 40, 'II', () => this.pause(), { w: 46, h: 42, size: 20, color: 0x6fc8f2 }).setDepth(DEPTH.hud);
     this.pauseBox = null;
+    this.ride = null;
     this.ended = false;
     this.pops = 0;
     this.chain = 0;
@@ -126,7 +138,8 @@ export class GameScene extends Phaser.Scene {
     this.hud.setHp(this.sim.hp / this.sim.stats.hpMax);
     this.hud.setScore(this.sim.total);
     this.hud.setCoins(this.sim.earned);
-    this.hud.setStars(this.sim.stars, this.sim.stats.starsNeeded);
+    this.hud.setStars(this.sim.stars, STARS_NEEDED);
+    this.hud.setSkill(this.sim.skills.progress, this.sim.skills.active > 0);
     this.hud.setPowers(this.powers());
   }
 
@@ -166,8 +179,18 @@ export class GameScene extends Phaser.Scene {
       case 'bonusEnd':
         sound.music(this.mapDef.id);
         break;
-      case 'auto':
-        if (e.key === 'autoPotion' || e.key === 'autoJelly' || e.key === 'autoSoda' || e.key === 'autoZap') this.pet?.cheer();
+      case 'skill':
+        sound.play('power');
+        this.pop(SKILL_NAME[e.id], GROUND_Y - this.sim.body.h - 90, C.yellow);
+        break;
+      case 'pet':
+        this.pet?.cheer();
+        break;
+      case 'morph':
+        this.sparks.explode(14, PLAYER_X + e.x - this.sim.x, GROUND_Y - (e.kind === 'hang' ? 120 : 50));
+        break;
+      case 'dodge':
+        this.pop(`+${e.points}`, GROUND_Y - this.sim.body.h - 70, C.yellow);
         break;
       case 'relay':
         sound.play('relay');
@@ -191,8 +214,8 @@ export class GameScene extends Phaser.Scene {
         // 連續吃軟糖時音高跟著爬升
         this.chain = this.sim.time - this.lastPickup < 0.45 ? Math.min(this.chain + 1, 12) : 0;
         this.lastPickup = this.sim.time;
-        sound.play(PICKUP_SFX[e.kind], e.kind === 'jelly' ? 2 ** (this.chain / 24) : 1);
-        this.sparks.explode(e.kind === 'jelly' ? 3 : 8, PLAYER_X + 10, y);
+        sound.play(PICKUP_SFX[e.kind], isSnack(e.kind) ? 2 ** (this.chain / 24) : 1);
+        this.sparks.explode(isSnack(e.kind) ? 3 : 8, PLAYER_X + 10, y);
         if (e.kind === 'soda') this.pop('體力回復！', y, C.pink);
         else if (e.kind in POWER_NAME) this.pop(POWER_NAME[e.kind as keyof typeof POWER_NAME], y, C.white);
         else if (e.kind === 'bigJelly' || e.kind === 'bigCoin') this.pop(e.kind === 'bigCoin' ? '+10 金幣' : '+100', y, C.yellow);
@@ -306,7 +329,9 @@ export class GameScene extends Phaser.Scene {
   private syncPenguin(dt: number): void {
     const { body, bubble, hurt, invincible, time, dash, bonus, size, shield } = this.sim;
     let pose: PenguinPose = 'run';
+    const { skills } = this.sim;
     if (bonus > 0) pose = 'dash';
+    else if (skills.flying || (skills.active > 0 && skills.id === 'grape' && body.grounded)) pose = body.sliding ? 'slide' : 'idle';
     else if (bubble > 0 || hurt > 0) pose = 'hurt';
     else if (!body.grounded) pose = this.spin > 0 ? 'spin' : 'jump';
     else if (body.sliding) pose = 'slide';
@@ -315,13 +340,34 @@ export class GameScene extends Phaser.Scene {
     this.shown += (size - this.shown) * Math.min(1, dt * 10);
     this.penguin.setPose(pose).setY(y).setScale(this.shown).setAlpha(invincible > 0 && Math.floor(time * 14) % 2 ? 0.45 : 1);
     this.pet?.follow(y, this.shown, dt);
+    this.syncRide(y);
     this.bubble.setVisible(bubble > 0 || shield).setPosition(PLAYER_X, y - 48 * this.shown).setScale(this.shown);
     this.shadow.setVisible(body.h > -5).setScale(Math.max(0.3, 1 - body.h / 420));
   }
 
+  /** 技能期間踩在腳下的滑板、月亮、雲朵等 */
+  private syncRide(y: number): void {
+    const { skills, time } = this.sim;
+    const id = skills.active > 0 ? skills.id : null;
+    const def = id && RIDES[id];
+    if (!id || !def) {
+      this.ride?.setVisible(false);
+      return;
+    }
+    const key = `ride-${id}`;
+    bake(this, key, def);
+    this.ride ??= placeArt(this, key, def, PLAYER_X, y).setDepth(DEPTH.shadow + 0.5);
+    // 西瓜球踩在腳下會埋進地面，改成滾在身後
+    const ball = id === 'melon';
+    this.ride.setTexture(key).setOrigin(def.ox / def.w, ball ? 0.55 : def.oy / def.h).setScale(1 / ART_SCALE).setVisible(true);
+    if (ball) this.ride.setPosition(PLAYER_X + 74, GROUND_Y - 34 - Math.abs(Math.sin(time * 5)) * 34).setRotation(time * 9);
+    else this.ride.setPosition(PLAYER_X, y - 2).setRotation(skills.flying ? Math.sin(time * 4) * 0.05 : 0);
+  }
+
   /** 衝刺速度線、磁鐵光圈、獎勵時間的天空 */
   private syncEffects(dt: number): void {
-    const { dash, magnet, bonus, x, body, time } = this.sim;
+    const { dash, magnet, bonus, x, body, time, skills } = this.sim;
+    const night = (skills.id === 'star' && skills.active > 0) || (skills.petId === 'star' && skills.petActive > 0);
     const g = this.lines.clear();
     if (dash > 0 || bonus > 0) {
       g.lineStyle(4, 0xffffff, 0.7);
@@ -335,6 +381,6 @@ export class GameScene extends Phaser.Scene {
       const wave = (time * 1.6) % 1;
       g.lineStyle(4, 0xff5f8a, 0.55 * wave).strokeCircle(PLAYER_X, GROUND_Y - body.h - 45, 60 + 150 * (1 - wave));
     }
-    this.bonusSky.fillAlpha += ((bonus > 0 ? 0.55 : 0) - this.bonusSky.fillAlpha) * Math.min(1, dt * 5);
+    this.bonusSky.fillAlpha += ((bonus > 0 ? 0.55 : night ? 0.32 : 0) - this.bonusSky.fillAlpha) * Math.min(1, dt * 5);
   }
 }

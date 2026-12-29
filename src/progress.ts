@@ -1,4 +1,3 @@
-import { PAIRS } from './core/pairs';
 import { isPenguin } from './core/penguins';
 import { SaveStore } from './core/save';
 
@@ -17,11 +16,10 @@ const trial = import.meta.env.DEV ? new URLSearchParams(location.search).get('tr
 export const progress = new SaveStore(trial ? null : browserStorage());
 
 if (isPenguin(trial)) {
-  const pet = PAIRS[trial] ?? null;
   progress.update((d) => {
     d.penguins[trial] = 1;
     d.penguin = trial;
-    if (pet) d.pets[pet] = 1;
-    d.pet = pet;
+    d.pets[trial] = 1;
+    d.pet = trial;
   });
 }

@@ -25,7 +25,7 @@ export function bake(scene: Phaser.Scene, key: string, def: ArtDef): void {
   tex.refresh();
 }
 
-export function placeArt(scene: Phaser.Scene, key: string, def: ArtDef, x: number, y: number): Phaser.GameObjects.Image {
+export function placeArt(scene: Phaser.Scene, key: string, def: Pick<ArtDef, 'w' | 'h' | 'ox' | 'oy'>, x: number, y: number): Phaser.GameObjects.Image {
   return scene.add
     .image(x, y, key)
     .setOrigin(def.ox / def.w, def.oy / def.h)

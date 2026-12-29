@@ -1,5 +1,6 @@
 import { C, ellipse, path, rect, star } from './Pen';
 import type { ArtDef } from './bake';
+import { BIG_HEART } from './skillArt';
 
 // 障礙物：地面類原點在底部中央；懸掛類原點在本體中心
 const pudding: ArtDef = {
@@ -209,19 +210,6 @@ const bonusStar: ArtDef = {
   },
 };
 
-/** 草莓波的草莓點心：比一般點心大一點，帶閃光 */
-const berryTreat: ArtDef = {
-  w: 64, h: 68, ox: 32, oy: 34,
-  draw: (p) => {
-    p.fill(ellipse(0, 2, 56, 58), '#fff0b8', 0.75);
-    p.shape(path('M0 24C-30 8-24-15 0-11C24-15 30 8 0 24Z'), '#ff3f62', 6);
-    [[-12, -1], [0, 5], [12, -1], [-7, 11], [7, 11]].forEach(([x, y]) => p.fill(ellipse(x, y, 3, 5), '#ffe08a'));
-    p.shape(path('M0-8L-16-15L-6-18L0-26L6-18L16-15Z'), '#4cc46f', 5);
-    p.shine(-10, -5, 8, 4);
-    p.fill(star(20, -16, 4, 9, 3), C.white);
-  },
-};
-
 const potion: ArtDef = {
   w: 56, h: 68, ox: 28, oy: 36,
   draw: (p) => {
@@ -236,7 +224,7 @@ const potion: ArtDef = {
 export const OBSTACLES = { pudding, thornCandy, gummyStack, chocoTower, lollipop, donut, icicle, biscuit };
 export const ITEMS = {
   jellyPink: jelly(C.pink), jellyMint: jelly(C.mint), jellyPurple: jelly(C.purple), bigJelly,
-  coin, bigCoin, berryTreat, potion, heartSoda, magnet, bolt, shield, giantPuff, bonusStar,
+  coin, bigCoin, potion, bigHeart: BIG_HEART, heartSoda, magnet, bolt, shield, giantPuff, bonusStar,
 };
 export const PROPS: Record<keyof typeof OBSTACLES | keyof typeof ITEMS, ArtDef> = { ...OBSTACLES, ...ITEMS };
 export type PropKey = keyof typeof PROPS;

@@ -63,7 +63,7 @@ describe('抽角色', () => {
     }
     expect(save.crumbs).toBe(crumbs);
     expect(Object.keys(save.penguins)).toHaveLength(PENGUIN_IDS.length);
-    expect(Object.keys(save.pets)).toEqual(['bunny']);
+    expect(Object.keys(save.pets)).toEqual(['bobo']);
   });
 });
 

@@ -4,10 +4,12 @@ import { MAP_ART } from '../art/maps';
 import type { MapArt } from '../art/maps/kit';
 import { ellipse, path, rect, star } from '../art/Pen';
 import { PROPS, type PropKey } from '../art/props';
+import { SKILL_TREATS } from '../art/skillArt';
 import { GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
 import type { MapId } from '../core/maps';
 import { obstacleLift } from '../core/obstacles';
 import type { ItemKind } from '../core/items';
+import type { PenguinId } from '../core/penguins';
 import type { Sim } from '../core/sim';
 import { mapKey } from './MapView';
 
@@ -40,7 +42,10 @@ const ITEM_LOOK: Record<ItemKind, { keys: PropKey[]; scale: number; float?: bool
   bigCoin: { keys: ['bigCoin'], scale: 0.85 },
   soda: { keys: ['heartSoda'], scale: 0.95, float: true },
   miniSoda: { keys: ['heartSoda'], scale: 0.62, float: true },
-  potion: { keys: ['potion'], scale: 0.95 },
+  special: { keys: ['jellyPink'], scale: 0.9 },
+  petTreat: { keys: ['jellyMint'], scale: 0.9 },
+  petPotion: { keys: ['potion'], scale: 0.95 },
+  heart: { keys: ['bigHeart'], scale: 0.95, float: true },
   star: { keys: ['bonusStar'], scale: 0.85, float: true },
   magnet: { keys: ['magnet'], scale: 0.9, float: true },
   dash: { keys: ['bolt'], scale: 0.9, float: true },
@@ -57,12 +62,25 @@ const HALO: ArtDef = {
   },
 };
 
+/** 懸掛物的圖離地高度。碰撞底部是 82，圖再高一點，滑行時最高的帽子（89）才不會疊到 */
+const HANG_CLEARANCE = 95;
+
+/** 圖的最低點在原點下方多少 */
+function lowest(scene: Phaser.Scene, key: string, def: ArtDef): number {
+  const { width, height } = scene.textures.get(key).getSourceImage();
+  const { data } = (scene.textures.get(key) as Phaser.Textures.CanvasTexture).getContext().getImageData(0, 0, width, height);
+  for (let i = data.length - 1; i > 0; i -= 4) if (data[i] > 120) return Math.floor(i / 4 / width) / ART_SCALE - def.oy;
+  return 0;
+}
+
 /** 把模擬裡的障礙、平台、坑洞畫到畫面上 */
 export class WorldView {
   private readonly sprites = new Map<number, Phaser.GameObjects.Image | Phaser.GameObjects.NineSlice>();
   private readonly warnings = new Map<number, Phaser.GameObjects.Ellipse>();
   private readonly halos = new Map<number, Phaser.GameObjects.Image>();
 
+  /** 每種懸掛物原點離地多高，讓圖的最低點剛好在 HANG_CLEARANCE */
+  private readonly hangBase: number[];
   private readonly art: MapArt;
   private readonly pitDef: ArtDef;
   private readonly platformDef: ArtDef;
@@ -78,6 +96,7 @@ export class WorldView {
     bake(scene, mapKey(mapId, 'platform'), this.platformDef);
     bake(scene, mapKey(mapId, 'pit'), this.pitDef);
     for (const [kind, looks] of Object.entries(this.art.looks)) looks.forEach((look, i) => bake(scene, mapKey(mapId, `${kind}${i}`), look.art));
+    this.hangBase = this.art.looks.hang.map((look, i) => HANG_CLEARANCE + lowest(scene, mapKey(mapId, `hang${i}`), look.art) * (look.scale ?? 1));
   }
 
   sync(sim: Sim): void {
@@ -107,9 +126,8 @@ export class WorldView {
         this.sprites.set(o.id, image);
       }
       const lift = obstacleLift(o.kind, o.x - sim.x, o.stretch);
-      // 懸掛物的碰撞底部離地 78，圖稍微低一點看起來才公平
-      const base = o.kind === 'hang' ? 74 + (look.lift ?? 0) : 0;
-      image.setPosition(screenX(o.x), GROUND_Y - base - lift + (look.dy ?? 0));
+      const base = o.kind === 'hang' ? this.hangBase[n] : 0;
+      image.setPosition(screenX(o.x), GROUND_Y - base - lift + (o.kind === 'hang' ? 0 : look.dy ?? 0));
       if (o.kind === 'hang') image.setAngle(Math.sin(sim.time * 3 + o.id) * 2);
       if (o.kind === 'drop') this.warn(o.id, screenX(o.x), lift);
     }
@@ -119,7 +137,7 @@ export class WorldView {
       const { float } = ITEM_LOOK[it.kind];
       let image = this.sprites.get(it.id);
       if (!image) {
-        const { key, def, scale } = this.itemLook(it.kind, it.id, it.x, sim.stats.berryScore > 0);
+        const { key, def, scale } = this.itemLook(it.kind, it.id, it.x, it.kind === 'special' ? sim.skills.id : it.kind === 'petTreat' ? sim.skills.petId : null);
         image = placeArt(this.scene, key, def, 0, 0).setDepth(DEPTH.item);
         image.setScale((1 / ART_SCALE) * scale);
         this.sprites.set(it.id, image);
@@ -140,8 +158,13 @@ export class WorldView {
   }
 
   /** 地圖有專屬食物就用專屬的；同一排盡量同一種，看起來才整齊 */
-  private itemLook(kind: ItemKind, id: number, x: number, berry: boolean): { key: string; def: ArtDef; scale: number } {
-    if (kind === 'jelly' && berry) return { key: 'berryTreat', def: PROPS.berryTreat, scale: 0.9 };
+  private itemLook(kind: ItemKind, id: number, x: number, owner: PenguinId | null): { key: string; def: ArtDef; scale: number } {
+    const own = owner && SKILL_TREATS[owner];
+    if (own) {
+      const key = `skill-treat-${owner}`;
+      bake(this.scene, key, own);
+      return { key, def: own, scale: 0.9 };
+    }
     const { treats, bigTreat } = this.art;
     if (kind === 'jelly' && treats) {
       const n = Math.floor(x / 480) % treats.length;

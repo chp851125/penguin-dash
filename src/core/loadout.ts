@@ -1,9 +1,11 @@
-import { isPair, PAIR_BONUS } from './pairs';
 import { levelPower, PENGUINS, type PenguinId } from './penguins';
 import { PETS, type PetId } from './pets';
 import type { SaveData } from './save';
 import { BASE_STATS, type Stats } from './stats';
 import { TREASURES, type TreasureId } from './treasures';
+
+/** 企鵝帶著自己的專屬搭檔時，最終分數的加成 */
+export const PAIR_BONUS = 0.05;
 
 export interface Loadout {
   penguin: PenguinId;
@@ -18,7 +20,7 @@ export function buildStats({ penguin, level = 1, pet, petLevel = 1, treasures = 
   const stats: Stats = { ...BASE_STATS };
   PENGUINS[penguin].apply(stats, levelPower(level));
   if (pet) PETS[pet].apply(stats, levelPower(petLevel));
-  if (isPair(penguin, pet)) stats.finalScore *= 1 + PAIR_BONUS;
+  if (pet === penguin) stats.finalScore *= 1 + PAIR_BONUS;
   for (const [id, lv] of treasures) TREASURES[id].apply(stats, levelPower(lv));
   return stats;
 }

@@ -5,6 +5,8 @@ export const JUMP_V = [900, 820, 820] as const;
 export const JUMP_BUFFER = 0.12;
 export const COYOTE = 0.08;
 export const PIT_DEPTH = 110;
+/** 飛行時可到達的高度範圍 */
+export const FLY_RANGE = { min: 20, max: 300 } as const;
 
 export const STAND_BOX = { half: 20, height: 88 };
 export const SLIDE_BOX = { half: 24, height: 52 };

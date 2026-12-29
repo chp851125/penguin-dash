@@ -34,6 +34,7 @@ const heart: ArtDef = {
 export class Hud {
   private readonly root: Phaser.GameObjects.Container;
   private readonly powerBars: Phaser.GameObjects.Graphics;
+  private readonly skillBar: Phaser.GameObjects.Graphics;
   private readonly starIcons: Phaser.GameObjects.Image[] = [];
   private readonly powerIcons = new Map<PropKey, Phaser.GameObjects.Image>();
   private readonly gauge: Phaser.GameObjects.Image;
@@ -61,7 +62,8 @@ export class Hud {
     this.coins = text(86, 28);
     this.coinImage = placeArt(scene, 'coin', ITEMS.coin, 0, 86).setScale(0.9 / ART_SCALE);
     this.powerBars = scene.add.graphics();
-    this.root.add([frameImage, this.gauge, heartImage, this.score, this.coins, this.coinImage, this.powerBars]);
+    this.skillBar = scene.add.graphics();
+    this.root.add([frameImage, this.gauge, heartImage, this.score, this.coins, this.coinImage, this.powerBars, this.skillBar]);
     this.setCoins(0);
   }
 
@@ -95,6 +97,15 @@ export class Hud {
       g.fillStyle(0x2c2f63).fillRoundedRect(x + 18, 110, 48, 12, 6);
       g.fillStyle(0xffcf3a).fillRoundedRect(x + 20, 112, Math.max(8, 44 * Math.min(1, left)), 8, 4);
     });
+  }
+
+  /** 企鵝技能的集氣條；發動中變色並倒數 */
+  setSkill(progress: number, active: boolean): void {
+    const g = this.skillBar.clear();
+    const [x, y, w] = [BAR.x + 178, 73, 122];
+    g.fillStyle(0x2c2f63).fillRoundedRect(x - 3, y - 3, w + 6, 20, 10);
+    g.fillStyle(0xffffff, 0.9).fillRoundedRect(x, y, w, 14, 7);
+    g.fillStyle(active ? 0xff5f8a : progress >= 1 ? 0x35cdb0 : 0x6fc8f2).fillRoundedRect(x, y, Math.max(14, w * Phaser.Math.Clamp(progress, 0, 1)), 14, 7);
   }
 
   setHp(ratio: number): void {

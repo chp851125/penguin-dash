@@ -6,7 +6,11 @@ export const ITEM = {
   bigCoin: { score: 100, coins: 10 },
   soda: { score: 50, coins: 0 },
   miniSoda: { score: 20, coins: 0 },
-  potion: { score: 20, coins: 0 },
+  /** 企鵝技能的點心、搭檔的點心：分數由 skills.ts 依等級決定 */
+  special: { score: 0, coins: 0 },
+  petTreat: { score: 0, coins: 0 },
+  petPotion: { score: 20, coins: 0 },
+  heart: { score: 0, coins: 0 },
   star: { score: 50, coins: 0 },
   magnet: { score: 50, coins: 0 },
   dash: { score: 50, coins: 0 },

@@ -1,113 +1,164 @@
 import { describe, expect, it } from 'vitest';
 import { buildStats } from '../src/core/loadout';
 import { PENGUIN_IDS, PENGUINS, type PenguinId } from '../src/core/penguins';
-import { BASE_STATS } from '../src/core/stats';
-import { block, emptySim, has, run } from './arena';
+import type { Sim, SimEvent } from '../src/core/sim';
+import { FLOWER_GAP, SKILL } from '../src/core/skills';
+import { block, emptySim, give, has, run } from './arena';
 
-const arena = (id: PenguinId): ReturnType<typeof emptySim> => emptySim(buildStats({ penguin: id }));
-const base = (): ReturnType<typeof emptySim> => emptySim();
-const jelly = (sim: ReturnType<typeof emptySim>, kind: 'jelly' | 'bigCoin'): void => {
-  sim.items = [{ id: 1, kind, x: sim.x + 40, h: 40 }];
+const arena = (id: PenguinId, level = 1): Sim => {
+  const sim = emptySim(buildStats({ penguin: id, level }));
+  sim.hp = 1000;
+  return sim;
+};
+const wait = (sim: Sim, id: PenguinId, extra = 0.2): SimEvent[] => run(sim, (SKILL[id].every ?? 0) + extra);
+const specials = (sim: Sim): number => sim.items.filter((i) => i.kind === 'special').length;
+const snacks = (sim: Sim, count = 12): void => {
+  sim.items = Array.from({ length: count }, (_, i) => ({ id: 5000 + i, kind: 'jelly' as const, x: sim.x + 200 + i * 40, h: 40 }));
 };
 
-/** 每種能力實際跑一次，和沒有能力的情況比較 */
+/** 飛行類：期間不怕障礙與坑洞，結束後安全落地 */
+const flies = (id: PenguinId): void => {
+  const sim = arena(id);
+  wait(sim, id);
+  expect(sim.skills.flying).toBe(true);
+  sim.obstacles = [300, 700, 1100].map((d, i) => ({ id: 9000 + i, kind: 'hang' as const, x: sim.x + d, stretch: 1, broken: false }));
+  sim.pits = [{ id: 9100, x: sim.x + 200, w: 1500 }];
+  const before = sim.score;
+  const events = run(sim, (SKILL[id].time ?? 0) + 2, { held: false });
+  expect(has(events, 'hit') || has(events, 'fall')).toBe(false);
+  expect(has(events, 'land')).toBe(true);
+  if (id === 'star') expect(sim.score - before).toBeGreaterThan(SKILL.star.score * 20);
+  if (id === 'rainbow') expect(events.filter((e) => e.type === 'break')).toHaveLength(3);
+};
+
 const EFFECT: Record<PenguinId, () => void> = {
-  bobo: () => expect(arena('bobo').hp).toBeCloseTo(115),
+  bobo: () => {
+    expect(emptySim(buildStats({ penguin: 'bobo' })).hp).toBeCloseTo(115);
+    const sim = arena('bobo');
+    wait(sim, 'bobo');
+    block(sim, 'low');
+    expect(has(run(sim, 1), 'break')).toBe(true);
+  },
   peach: () => {
-    const [a, b] = [arena('peach'), base()].map((sim) => {
-      jelly(sim, 'jelly');
-      run(sim, 0.3);
-      return sim.score;
-    });
-    expect(a).toBeCloseTo(b * 1.2);
+    const sim = arena('peach');
+    run(sim, 25.9);
+    block(sim, 'tall', 500);
+    const events = run(sim, 3);
+    expect(has(events, 'morph')).toBe(true);
+    expect(has(events, 'hit')).toBe(false);
+    expect(sim.score).toBeGreaterThan(100);
   },
   mint: () => {
     const sim = arena('mint');
-    run(sim, 1, { slide: true });
-    expect(sim.score).toBeGreaterThan(110);
+    const near = (): number => sim.items.filter((i) => i.kind === 'coin' && i.x > sim.x + 780 && i.x < sim.x + 1000 && Math.abs(i.h - 130) < 63).length;
+    while (sim.x < FLOWER_GAP - 10) run(sim, 0.02);
+    sim.items = [];
+    while (!sim.items.some((i) => i.kind === 'bigCoin')) run(sim, 0.02);
+    expect(near()).toBe(6);
+    expect(sim.items.filter((i) => i.kind === 'bigCoin')).toHaveLength(1);
   },
   lemon: () => {
-    const [a, b] = [arena('lemon'), base()].map((sim) => {
-      block(sim, 'low');
-      run(sim, 1);
-      return sim.hp;
-    });
-    expect(a - b).toBeCloseTo(14 * 0.35, 1);
+    const sim = arena('lemon');
+    wait(sim, 'lemon');
+    expect(sim.shield).toBe(true);
+    sim.obstacles = [200, 500, 700].map((d, i) => ({ id: 9000 + i, kind: 'low' as const, x: sim.x + d, stretch: 1, broken: false }));
+    const events = run(sim, 1);
+    expect(has(events, 'block')).toBe(true);
+    expect(sim.obstacles.every((o) => o.broken)).toBe(true);
   },
   strawberry: () => {
-    const [a, b] = [arena('strawberry'), base()].map((sim) => {
-      jelly(sim, 'jelly');
-      run(sim, 0.3);
-      return sim.score;
-    });
-    expect(a - b).toBeCloseTo(3);
+    const sim = arena('strawberry');
+    give(sim, 'special');
+    expect(sim.score).toBeCloseTo(13);
   },
   grape: () => {
     const sim = arena('grape');
-    run(sim, 15);
-    expect(sim.magnet).toBe(0);
-    run(sim, 1.5);
-    expect(sim.magnet).toBeGreaterThan(3);
+    wait(sim, 'grape');
+    sim.items = [];
+    const before = sim.score;
+    block(sim, 'tall');
+    const events = run(sim, 1);
+    expect(has(events, 'hit')).toBe(false);
+    expect(events.filter((e) => e.type === 'dodge')).toEqual([{ type: 'dodge', points: 90 }]);
+    expect(sim.score - before).toBeGreaterThanOrEqual(90);
   },
   sea: () => {
-    const count = (sim: ReturnType<typeof emptySim>): number => {
-      let n = 0;
-      for (let i = 0; i < 4; i++) {
-        sim.advance(1 / 60, { jump: true, slide: false });
-        n += sim.events.filter((e) => e.type === 'jump').length;
-        run(sim, 0.12);
-      }
-      return n;
-    };
     const sim = arena('sea');
-    expect([count(sim), count(base())]).toEqual([3, 2]);
-    expect(sim.score).toBe(150);
-  },
-  caramel: () => {
-    const sim = arena('caramel');
-    jelly(sim, 'bigCoin');
+    run(sim, 24.9);
+    block(sim, 'tall', 600);
     run(sim, 0.3);
-    expect(sim.earned).toBe(15);
+    expect(sim.obstacles[0].broken).toBe(true);
+    expect(specials(sim)).toBe(3);
+  },
+  caramel: () => flies('caramel'),
+  cotton: () => {
+    const sim = arena('cotton');
+    run(sim, 6.5 * 4 + 0.5);
+    expect(sim.items.some((i) => i.kind === 'heart')).toBe(false);
+    run(sim, 6.5);
+    expect(sim.items.some((i) => i.kind === 'heart')).toBe(true);
+    const before = sim.score;
+    give(sim, 'heart');
+    expect(sim.score - before).toBe(400);
+  },
+  melon: () => {
+    const sim = arena('melon');
+    wait(sim, 'melon');
+    sim.items = [];
+    sim.advance(1 / 60, { jump: true, slide: false });
+    expect(specials(sim)).toBe(2);
   },
   matcha: () => {
     const sim = arena('matcha');
-    run(sim, 21);
-    expect(sim.size).toBe(1);
-    run(sim, 1.5);
-    expect(sim.size).toBe(2);
+    wait(sim, 'matcha');
+    sim.advance(1 / 60, { jump: true, slide: false });
+    run(sim, 0.1);
+    expect(specials(sim)).toBe(0);
+    sim.advance(1 / 60, { jump: true, slide: false });
+    expect(specials(sim)).toBe(7);
   },
-  sakura: () => {
-    const sim = arena('sakura');
-    run(sim, 19);
-    expect(sim.shield).toBe(false);
-    run(sim, 1.5);
-    expect(sim.shield).toBe(true);
+  sakura: () => flies('sakura'),
+  popcorn: () => {
+    const sim = arena('popcorn');
+    run(sim, 9.9);
+    snacks(sim);
+    block(sim, 'low', 400);
+    run(sim, 0.2);
+    expect(sim.obstacles[0].broken).toBe(true);
+    expect(specials(sim)).toBeGreaterThan(10);
   },
-  star: () => {
-    const sim = arena('star');
-    sim.hp = 0.01;
-    expect(has(run(sim, 0.1), 'revive')).toBe(true);
-    expect(sim.hp).toBeGreaterThan(39);
-    sim.hp = 0.01;
-    expect(has(run(sim, 0.1), 'over')).toBe(true);
+  cocoa: () => {
+    const sim = arena('cocoa');
+    give(sim, 'soda');
+    snacks(sim);
+    run(sim, 0.05);
+    expect(specials(sim)).toBeGreaterThan(8);
   },
+  star: () => flies('star'),
+  rainbow: () => flies('rainbow'),
 };
 
 describe('企鵝', () => {
-  it('共 11 種，名稱、說明與能力都不重複', () => {
-    expect(PENGUIN_IDS).toHaveLength(11);
-    for (const pick of [
-      (id: PenguinId) => PENGUINS[id].name,
-      (id: PenguinId) => PENGUINS[id].note(1),
-      // 每隻改動的欄位組合都不同
-      (id: PenguinId) => Object.entries(buildStats({ penguin: id })).filter(([k, v]) => v !== BASE_STATS[k as keyof typeof BASE_STATS]).map(([k]) => k).join(),
-    ]) expect(new Set(PENGUIN_IDS.map(pick)).size).toBe(11);
+  it('共 16 種，名稱、說明與技能都不重複', () => {
+    expect(PENGUIN_IDS).toHaveLength(16);
+    expect(new Set(PENGUIN_IDS.map((id) => PENGUINS[id].name)).size).toBe(16);
+    expect(new Set(PENGUIN_IDS.map((id) => PENGUINS[id].note(1))).size).toBe(16);
+    for (const id of PENGUIN_IDS) expect(buildStats({ penguin: id }).skill?.id).toBe(id);
   });
 
-  it.each(PENGUIN_IDS)('%s 的能力確實生效', (id) => EFFECT[id]());
+  it.each(PENGUIN_IDS)('%s 的技能確實生效', (id) => EFFECT[id]());
 
-  it('升級後能力更強', () => {
-    for (const id of PENGUIN_IDS) expect(buildStats({ penguin: id, level: 10 }), id).not.toEqual(buildStats({ penguin: id, level: 1 }));
-    expect(buildStats({ penguin: 'lemon', level: 10 }).hitDamage).toBeGreaterThan(0);
+  it('升級後技能點心更值錢', () => {
+    for (const id of PENGUIN_IDS.filter((p) => SKILL[p].score)) expect(arena(id, 10).skills.points, id).toBeGreaterThan(arena(id).skills.points);
+  });
+
+  it('飛行中集滿星星，會改成獎勵時間', () => {
+    const sim = arena('rainbow');
+    wait(sim, 'rainbow');
+    sim.stars = 4;
+    sim.items = [{ id: 1, kind: 'star', x: sim.x + 10, h: sim.body.h + 40 }];
+    run(sim, 0.1);
+    expect(sim.bonus).toBeGreaterThan(0);
+    expect(sim.skills.flying).toBe(false);
   });
 });

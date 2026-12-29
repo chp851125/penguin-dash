@@ -38,7 +38,7 @@ const machineArt = (body: string): ArtDef => ({
 });
 const MACHINES: Record<Machine, { name: string; art: ArtDef }> = {
   penguin: { name: '企鵝扭蛋', art: machineArt('#ff8fae') },
-  pet: { name: '寵物扭蛋', art: machineArt('#7fd8c8') },
+  pet: { name: '搭檔扭蛋', art: machineArt('#7fd8c8') },
 };
 const capsule = (color: string): ArtDef => ({
   w: 92, h: 92, ox: 46, oy: 46,

@@ -6,7 +6,7 @@ export type ObstacleKind = 'low' | 'tall' | 'hang' | 'bob' | 'drop';
 export const OBSTACLE_BOX: Record<ObstacleKind, { half: number; bottom: number; top: number }> = {
   low: { half: 23, bottom: 0, top: 52 },
   tall: { half: 20, bottom: 0, top: 126 },
-  hang: { half: 34, bottom: 78, top: 600 },
+  hang: { half: 34, bottom: 82, top: 600 },
   bob: { half: 22, bottom: 0, top: 46 },
   drop: { half: 23, bottom: 0, top: 52 },
 };

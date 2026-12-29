@@ -1,73 +1,34 @@
-import type { Perk } from './penguins';
+import { PENGUIN_IDS, PENGUINS, isPenguin, type PenguinId, type Perk } from './penguins';
 
-export type PetId = 'bunny' | 'sheep' | 'mouse' | 'turtle' | 'berry' | 'dog' | 'bird' | 'jellyfish' | 'dragon' | 'fox' | 'cat';
+/** 每隻企鵝有一隻專屬搭檔，共用同一個代號與稀有度 */
+export type PetId = PenguinId;
 
-const pct = (v: number): string => `${Math.round(v * 100)}%`;
-const sec = (v: number): string => `${Math.round(v * 10) / 10} 秒`;
+const n = (v: number): string => String(Math.round(v * 10) / 10);
 
-export const PETS: Record<PetId, Perk> = {
-  bunny: {
-    name: '軟糖兔', rarity: 'N',
-    note: (k) => `每 ${sec(9 / k)}丟出一顆大軟糖`,
-    apply: (s, k) => { s.autoJelly = { every: 9 / k, amount: 1 }; },
-  },
-  sheep: {
-    name: '棉花羊', rarity: 'N',
-    note: (k) => `體力遞減速度降低 ${pct(0.1 * k)}`,
-    apply: (s, k) => { s.drain *= 1 - 0.1 * k; },
-  },
-  mouse: {
-    name: '餅乾鼠', rarity: 'N',
-    note: (k) => `吃軟糖有 ${pct(0.06 * k)} 機率多得 1 枚金幣`,
-    apply: (s, k) => { s.jellyCoinChance += 0.06 * k; },
-  },
-  turtle: {
-    name: '馬卡龜', rarity: 'N',
-    note: (k) => `掉進坑洞時，扣的體力減少 ${pct(Math.min(1, 0.65 * k))}`,
-    apply: (s, k) => { s.fallDamage *= Math.max(0, 1 - 0.65 * k); },
-  },
-  berry: {
-    name: '小草莓', rarity: 'N',
-    note: (k) => `每 20 秒把前方 3 顆點心變成小藥水，每瓶回復 ${Math.round(2 * k * 10) / 10} 點體力`,
-    apply: (s, k) => { s.autoPotion = { every: 20, amount: 2 * k }; },
-  },
-  dog: {
-    name: '布丁狗', rarity: 'R',
-    note: (k) => `每 24 秒叼來小汽水，回復 ${Math.round(8 * k)} 點體力`,
-    apply: (s, k) => { s.autoSoda = { every: 24, amount: 8 * k }; },
-  },
-  bird: {
-    name: '甜圈鳥', rarity: 'R',
-    note: (k) => `磁鐵、衝刺、變大的時間增加 ${pct(0.3 * k)}`,
-    apply: (s, k) => { s.powerTime += 0.3 * k; },
-  },
-  jellyfish: {
-    name: '果凍水母', rarity: 'R',
-    note: (k) => `隨時吸附附近 ${Math.round(95 * k)} 距離內的軟糖`,
-    apply: (s, k) => { s.jellyMagnet = 95 * k; },
-  },
-  dragon: {
-    name: '薄荷龍', rarity: 'SR',
-    note: (k) => `每 ${sec(20 / k)}噴氣，清掉前方最近的障礙`,
-    apply: (s, k) => { s.autoZap = { every: 20 / k, amount: 1 }; },
-  },
-  fox: {
-    name: '星星狐', rarity: 'SR',
-    note: (k) => `獎勵時間只要 4 顆星星，每顆星多得 ${Math.round(100 * k)} 分`,
-    apply: (s, k) => {
-      s.starsNeeded = 4;
-      s.starScore += 100 * k;
-    },
-  },
-  cat: {
-    name: '月亮貓', rarity: 'SSR',
-    note: (k) => `獎勵時間延長 ${sec(3 * k)}，期間分數增加 ${pct(0.5 * k)}`,
-    apply: (s, k) => {
-      s.bonusTime += 3 * k;
-      s.bonusScore += 0.5 * k;
-    },
-  },
+/** 能力細節在 skills.ts */
+const INFO: Record<PetId, [name: string, note: (k: number) => string]> = {
+  bobo: ['小雪球', (k) => `每 8 秒把 3 顆點心變成雪花點心，每顆 ${n(45 * k)} 分`],
+  peach: ['小桃子', (k) => `體力歸零時，用 20 金幣換大桃子，回復 ${n(20 * k)} 體力（每場一次）`],
+  mint: ['薄荷糖', (k) => `每 22 秒送來星星藥水，回復 ${n(4 * k)} 體力並把 12 顆點心變薄荷糖`],
+  lemon: ['小檸檬', (k) => `每 24 秒放電，衝刺 ${n(2 * k)} 秒`],
+  strawberry: ['小草莓', (k) => `每 20 秒把前方 3 顆點心變成小藥水，每瓶回復 ${n(2 * k)} 體力`],
+  grape: ['葡萄串', (k) => `每 28 秒請喝葡萄汁，5 秒內吸附點心、體力少扣 ${Math.round(44 * k)}%`],
+  sea: ['小水母', (k) => `每 20 秒噴出水柱，震碎附近障礙並回復 ${n(4 * k)} 體力`],
+  caramel: ['焦糖布丁', (k) => `每 18 秒丟出飛盤，把 2 個障礙變成焦糖，每顆 ${n(25 * k)} 分`],
+  cotton: ['棉花糖雲', (k) => `每 21 秒送信，輪流加速或變大，期間體力少扣 ${Math.round(30 * k)}%`],
+  melon: ['小西瓜', (k) => `每 15 秒吐籽，打碎前方 ${k > 1.29 ? 2 : 1} 個障礙，6 級起變 2 個`],
+  matcha: ['小茶壺', (k) => `不斷滴出茶滴，集滿 10 滴泡一杯茶，回復 ${n(6 * k)} 體力`],
+  sakura: ['櫻花麻糬', (k) => `每 26 秒送來櫻花藥水，回復 ${n(4 * k)} 體力並灑出花瓣`],
+  popcorn: ['爆米花桶', (k) => `每 2 秒加分，沒撞到就越加越多，最多一次 ${n(120 * k)} 分`],
+  cocoa: ['巧克力金幣', (k) => `每 25 秒吃掉前方點心並留下藥水，回復 ${n(6 * k)} 體力`],
+  star: ['小月亮', (k) => `每 24 秒帶來 6 秒星空，每秒 ${n(90 * k)} 分，體力少扣 ${Math.round(30 * k)}%`],
+  rainbow: ['彩虹小雲', (k) => `每 21 秒發射彩虹彈，把 3 個障礙變成點心，每顆 ${n(35 * k)} 分`],
 };
 
-export const PET_IDS = Object.keys(PETS) as PetId[];
-export const isPet = (id: unknown): id is PetId => typeof id === 'string' && Object.hasOwn(PETS, id);
+export const PETS = Object.fromEntries(PENGUIN_IDS.map((id) => {
+  const [name, note] = INFO[id];
+  return [id, { name, note, rarity: PENGUINS[id].rarity, apply: (s, k) => { s.petSkill = { id, k }; } } satisfies Perk];
+})) as unknown as Record<PetId, Perk>;
+
+export const PET_IDS: readonly PetId[] = PENGUIN_IDS;
+export const isPet = isPenguin;

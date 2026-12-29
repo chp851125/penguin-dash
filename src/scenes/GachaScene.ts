@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { sound } from '../audio/sound';
 import { bake, placeArt, type ArtDef } from '../art/bake';
 import { C, ellipse, path, rect } from '../art/Pen';
 import { PenguinView } from '../art/PenguinView';
@@ -69,6 +70,7 @@ export class GachaScene extends Phaser.Scene {
   }
 
   create(data: { machine?: Machine }): void {
+    sound.music('title');
     this.machine = data.machine ?? 'penguin';
     this.busy = false;
     this.cameras.main.setBackgroundColor(this.machine === 'penguin' ? '#ffe3ec' : '#d8f7ef');
@@ -107,11 +109,13 @@ export class GachaScene extends Phaser.Scene {
     let prizes: Prize[] | null = null;
     progress.update((d) => { prizes = draw(d, this.machine, count, Math.random); });
     if (!prizes) {
+      sound.play('error');
       toast(this, '金幣不夠，再去跑幾場吧！');
       return;
     }
     const result: Prize[] = prizes;
     this.busy = true;
+    sound.play('crank');
     this.refresh();
     this.tweens.add({ targets: this.image, angle: { from: -3, to: 3 }, duration: 70, yoyo: true, repeat: 5, onComplete: () => {
       this.image.setAngle(0);
@@ -144,6 +148,7 @@ export class GachaScene extends Phaser.Scene {
     const ball = placeArt(this, `capsule-${prize.rarity}`, capsule(''), x, y - 260);
     box.add(ball);
     this.tweens.add({ targets: ball, y, duration: 320, ease: 'Bounce.easeOut', onComplete: () => {
+      sound.play(prize.rarity === 'SR' || prize.rarity === 'SSR' ? 'rare' : 'capsule');
       const glow = this.add.star(x, y, 12, 40 * scale, 74 * scale, RARITY_COLOR[prize.rarity], prize.rarity === 'N' ? 0.25 : 0.65);
       const image = entry.image(this, x, y - 4, scale);
       const label = text(this, x, y + 62 * scale, entry.perk.name, { size: single(scale) ? 28 : 18, color: C.white });

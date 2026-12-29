@@ -31,13 +31,15 @@ export interface SaveData {
   /** 寶物等級與目前攜帶的寶物 */
   treasures: Partial<Record<TreasureId, number>>;
   equipped: TreasureId[];
+  /** 音樂、音效開關 */
+  sound: { music: boolean; sfx: boolean };
   /** 兩台扭蛋機距離上次 SR 以上的抽數 */
   pity: { penguin: number; pet: number };
 }
 
 export const newSave = (): SaveData => ({
   version: SAVE_VERSION, coins: START_COINS, crumbs: 0, best: {}, maps: ['cupcake'], map: 'cupcake',
-  penguins: { bobo: 1 }, pets: { bunny: 1 }, penguin: 'bobo', relay: null, pet: 'bunny', treasures: {}, equipped: [], pity: { penguin: 0, pet: 0 },
+  penguins: { bobo: 1 }, pets: { bunny: 1 }, penguin: 'bobo', relay: null, pet: 'bunny', treasures: {}, equipped: [], sound: { music: true, sfx: true }, pity: { penguin: 0, pet: 0 },
 });
 
 type Raw = Record<string, unknown>;
@@ -86,6 +88,7 @@ export function parseSave(input: unknown): SaveData {
   const treasures = levels(raw.treasures ?? {}, isTreasure);
   need(Array.isArray(raw.equipped ?? []), '寶物資料不正確');
   const equipped = [...new Set((raw.equipped ?? []) as unknown[])].filter(isTreasure).filter((id) => treasures[id]).slice(0, MAX_EQUIPPED);
+  const sound = isRecord(raw.sound) ? raw.sound : {};
   const pity = raw.pity as SaveData['pity'];
   const penguin = isPenguin(raw.penguin) && penguins[raw.penguin] ? raw.penguin : 'bobo';
   return {
@@ -102,6 +105,7 @@ export function parseSave(input: unknown): SaveData {
     pet: isPet(raw.pet) && pets[raw.pet] ? raw.pet : null,
     treasures,
     equipped,
+    sound: { music: sound.music !== false, sfx: sound.sfx !== false },
     pity: { penguin: pity.penguin, pet: pity.pet },
   };
 }
@@ -158,13 +162,14 @@ export class SaveStore {
     } catch {
       throw new Error('這不是企鵝衝衝衝的存檔');
     }
-    this.data = parseSave(raw);
+    // 音量是這台裝置的設定，不跟著存檔換
+    this.data = { ...parseSave(raw), sound: this.data.sound };
     this.persist();
   }
 
-  /** 清除遊戲資料並重置進度，開關狀態不變 */
+  /** 清除遊戲資料並重置進度，開關與聲音設定不變 */
   reset(): void {
-    this.data = newSave();
+    this.data = { ...newSave(), sound: this.data.sound };
     this.wipe();
     if (!this.on) this.write(SWITCH_KEY, 'off');
   }

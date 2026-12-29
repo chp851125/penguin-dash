@@ -5,7 +5,7 @@ import { bakeSkin, CLASSIC, SHEET, type Skin } from './skins';
 const ORIGIN = { x: 200 / SHEET.w, y: 388 / SHEET.h };
 const BASE_SCALE = 0.42;
 
-const FRAME = { idle: 8, jump: 9, slide: 10, dash: 11 } as const;
+const FRAME = { idle: 8, jump: 9, slide: 10, dash: 11, hurt: 12 } as const;
 
 export type PenguinPose = 'idle' | 'run' | 'jump' | 'spin' | 'slide' | 'dash' | 'hurt';
 
@@ -43,15 +43,14 @@ export class PenguinView extends Phaser.GameObjects.Container {
     if (pose === this.pose) return this;
     this.pose = pose;
     this.clock = 0;
-    this.sprite.setOrigin(ORIGIN.x, ORIGIN.y).setPosition(0, 0).setRotation(0).setScale(BASE_SCALE).clearTint();
+    this.sprite.setOrigin(ORIGIN.x, ORIGIN.y).setPosition(0, 0).setRotation(0).setScale(BASE_SCALE);
     if (pose === 'run') {
       this.sprite.play(this.runKey);
       return this;
     }
     this.sprite.stop();
-    this.sprite.setFrame(pose === 'spin' || pose === 'hurt' ? FRAME.jump : FRAME[pose]);
+    this.sprite.setFrame(pose === 'spin' ? FRAME.jump : FRAME[pose]);
     if (pose === 'spin') this.sprite.setOrigin(ORIGIN.x, 262 / SHEET.h).setPosition(0, -53);
-    if (pose === 'hurt') this.sprite.setTint(0xffb3c0);
     return this;
   }
 
@@ -80,7 +79,7 @@ export class PenguinView extends Phaser.GameObjects.Container {
         s.setRotation(0.08 + Math.sin(t * 20) * 0.015);
         break;
       case 'hurt':
-        s.setRotation(-0.22 + Math.sin(t * 34) * 0.05);
+        s.setRotation(-0.28 + Math.sin(t * 34) * 0.05);
         break;
       case 'run':
         break;

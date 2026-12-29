@@ -1,11 +1,11 @@
 import * as Phaser from 'phaser';
 import { C, ellipse, path, Pen } from './Pen';
 
-/** 企鵝底圖：所有角色共用這 12 格，換色與配件由程式畫上去 */
+/** 企鵝底圖：所有角色共用這 13 格，換色與配件由程式畫上去 */
 export const SHEET = { key: 'penguin', url: 'assets/penguin.webp', w: 360, h: 400, cols: 5 } as const;
 
 interface Anchor {
-  /** 頭頂（帽子底邊中央）與傾斜 */
+  /** 頭部圓心與傾斜；頭約是半徑 HEAD_R 的圓 */
   head: [x: number, y: number, tilt: number];
   /** 圍巾正面中央（領結、別針） */
   neck: [x: number, y: number];
@@ -13,26 +13,30 @@ interface Anchor {
   mouth: [x: number, y: number];
 }
 
+/** 頭的半徑（含外框）。畫帽子時外緣要略大於它，才會包住頭 */
+export const HEAD_R = 94;
+
 const run = (headY: number, neckY: number): Anchor => ({
   head: [208, headY, 0.06],
   neck: [234, neckY],
-  mouth: [256, headY + 95],
+  mouth: [256, headY + 11],
 });
 
-/** 每一格的定位點，順序同圖集：0–7 奔跑、8 站立、9 跳躍、10 滑行、11 衝刺 */
+/** 每一格的定位點，順序同圖集：0–7 奔跑、8 站立、9 跳躍、10 滑行、11 衝刺、12 受傷 */
 const ANCHORS: Anchor[] = [
-  run(123, 262), run(132, 271), run(130, 271), run(129, 270), run(124, 263), run(133, 273), run(133, 274), run(129, 270),
-  { head: [211, 154, 0], neck: [211, 303], mouth: [209, 251] },
-  { head: [210, 144, 0.04], neck: [233, 244], mouth: [249, 213] },
-  { head: [218, 173, 0.2], neck: [222, 334], mouth: [263, 293] },
-  run(133, 274),
+  run(209, 262), run(216, 271), run(214, 271), run(213, 270), run(210, 263), run(217, 273), run(217, 274), run(213, 270),
+  { head: [211, 248, 0], neck: [211, 303], mouth: [209, 251] },
+  run(218, 275),
+  { head: [211, 267, 0.2], neck: [222, 334], mouth: [263, 293] },
+  run(217, 274),
+  run(213, 270),
 ];
 
 export interface Skin {
   key: string;
   body?: string;
   scarf?: string;
-  /** 以頭頂為原點畫帽子；頭寬約 190 */
+  /** 以頭部圓心為原點畫帽子 */
   hat?: (pen: Pen) => void;
   /** 以圍巾正面為原點畫配件 */
   charm?: (pen: Pen) => void;
@@ -112,15 +116,22 @@ export const STRAWBERRY: Skin = {
   body: '#f2809c',
   scarf: '#35bfa0',
   hat: (p) => {
-    const cap = path('M-84 24C-86-22-48-78 0-80C48-78 86-22 84 24C56 4-56 4-84 24Z');
-    p.shape(cap, '#ff4f6d', 9);
-    p.clip(cap, () => ([[-52, -12], [-22, -34], [16, -26], [48, -14], [-8, -58], [28, -54], [-66, 10], [68, 10]] as const).forEach(
-      ([x, y]) => p.fill(ellipse(x, y, 7, 11, x / 160), '#ffe08a'),
-    ));
-    p.shine(-38, -48, 24, 11, -0.8);
-    p.shape(path('M0-74C-14-92-38-90-46-78C-32-74-26-62-30-52C-16-54-6-60 0-70C6-60 16-54 30-52C26-62 32-74 46-78C38-90 14-92 0-74Z'), '#57c26a', 7);
-    p.line(path('M0-78Q2-92 10-98'), 13);
-    p.line(path('M0-78Q2-92 10-98'), 6, '#57c26a');
+    const brim = 'C82-48 50-63 4-63C-46-63-82-48-96-18';
+    p.clip(ellipse(0, 0, HEAD_R * 2 - 6, HEAD_R * 2 - 6), () => p.line(path(`M96-18${brim}`), 20, C.ink, 0.16));
+    const hood = path(`M-96-18C-102-78-62-130 0-132C62-130 102-78 96-18${brim}Z`);
+    p.shape(hood, '#ff4f6d', 9);
+    p.clip(hood, () => {
+      ([[-76, -52], [-52, -80], [-18, -76], [20, -80], [54, -78], [78, -50], [-34, -106], [2, -104], [38, -106]] as const).forEach(
+        ([x, y]) => p.fill(ellipse(x, y, 7, 11, x / 110), '#ffe08a'),
+      );
+      p.line(path(`M96-18${brim}`), 15, '#ff8ba0');
+    });
+    p.shine(-58, -98, 22, 10, -0.8);
+    p.at(0, -52, 0, 1, () => {
+      p.shape(path('M0-74C-14-92-38-90-46-78C-32-74-26-62-30-52C-16-54-6-60 0-70C6-60 16-54 30-52C26-62 32-74 46-78C38-90 14-92 0-74Z'), '#57c26a', 7);
+      p.line(path('M0-78Q2-92 10-98'), 13);
+      p.line(path('M0-78Q2-92 10-98'), 6, '#57c26a');
+    });
   },
   charm: (p) => {
     for (let i = 0; i < 5; i++) p.at(0, 0, (i / 5) * Math.PI * 2, 1, () => p.shape(ellipse(0, -11, 15, 17), C.white, 5));

@@ -19,7 +19,7 @@ const NEXT: Record<Page, [Page, string]> = {
   gallery: ['skins', '看換裝'],
   skins: ['game', '看遊戲畫面'],
 };
-const POSES = [['idle', '站立'], ['run', '奔跑'], ['jump', '跳躍'], ['slide', '滑行'], ['dash', '衝刺'], ['hurt', '受傷（暫用）']] as const;
+const POSES = [['idle', '站立'], ['run', '奔跑'], ['jump', '跳躍'], ['slide', '滑行'], ['dash', '衝刺'], ['hurt', '受傷']] as const;
 
 type Action = 'jump' | 'double' | 'slide' | 'dash';
 interface Obstacle { key: PropKey; x: number; y: number; act: Action }
@@ -163,7 +163,7 @@ export class ArtPreviewScene extends Phaser.Scene {
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 40, GAME_HEIGHT - 32, 0xffffff, 0.86);
     [CLASSIC, STRAWBERRY].forEach((skin, row) => {
       POSES.forEach(([pose, name], i) => {
-        const x = 104 + i * 150;
+        const x = 84 + i * 158;
         const y = 214 + row * 242;
         new PenguinView(this, x, y, skin).setScale(1.3).setPose(pose);
         if (row) this.label(x, y + 24, name, 16);

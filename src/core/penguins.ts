@@ -10,67 +10,44 @@ export interface Perk {
   apply: (stats: Stats, k: number) => void;
 }
 
-export type PenguinId = 'bobo' | 'peach' | 'mint' | 'lemon' | 'grape' | 'sea' | 'caramel' | 'matcha' | 'sakura' | 'star';
+export type PenguinId =
+  | 'bobo' | 'peach' | 'mint' | 'lemon' | 'strawberry'
+  | 'grape' | 'sea' | 'caramel' | 'cotton' | 'melon'
+  | 'matcha' | 'sakura' | 'popcorn' | 'cocoa'
+  | 'star' | 'rainbow';
 
 export const levelPower = (level: number): number => 1 + 0.06 * (level - 1);
 
-const pct = (v: number): string => `${Math.round(v * 100)}%`;
-const sec = (v: number): string => `${Math.round(v * 10) / 10} 秒`;
+const n = (v: number): string => String(Math.round(v * 10) / 10);
+/** 能力細節在 skills.ts，這裡只登記名稱、稀有度與說明 */
+const penguin = (id: PenguinId, name: string, rarity: Rarity, note: (k: number) => string): Perk => ({
+  name, rarity, note, apply: (s, k) => { s.skill = { id, k }; },
+});
 
 export const PENGUINS: Record<PenguinId, Perk> = {
   bobo: {
     name: '小波', rarity: 'N',
-    note: (k) => `體力上限增加 ${pct(0.15 * k)}`,
-    apply: (s, k) => { s.hpMax *= 1 + 0.15 * k; },
-  },
-  peach: {
-    name: '蜜桃波', rarity: 'N',
-    note: (k) => `軟糖分數增加 ${pct(0.2 * k)}`,
-    apply: (s, k) => { s.jellyScore += 0.2 * k; },
-  },
-  mint: {
-    name: '薄荷波', rarity: 'N',
-    note: (k) => `滑行時每秒多得 ${Math.round(120 * k)} 分`,
-    apply: (s, k) => { s.slideScore += 120 * k; },
-  },
-  lemon: {
-    name: '檸檬波', rarity: 'N',
-    note: (k) => `撞到障礙時，扣的體力減少 ${pct(0.35 * k)}`,
-    apply: (s, k) => { s.hitDamage *= 1 - 0.35 * k; },
-  },
-  grape: {
-    name: '葡萄波', rarity: 'R',
-    note: (k) => `每 ${sec(16 / k)}啟動磁鐵 4 秒`,
-    apply: (s, k) => { s.autoMagnet = { every: 16 / k, amount: 4 }; },
-  },
-  sea: {
-    name: '海鹽波', rarity: 'R',
-    note: (k) => `可以三段跳，第三段跳得 ${Math.round(150 * k)} 分`,
+    note: (k) => `體力上限 +${Math.round(15 * k)}%，每 22 秒鼓起勇氣，撞碎障礙 3 秒`,
     apply: (s, k) => {
-      s.maxJumps = 3;
-      s.thirdJumpScore += 150 * k;
+      s.hpMax *= 1 + 0.15 * k;
+      s.skill = { id: 'bobo', k };
     },
   },
-  caramel: {
-    name: '焦糖波', rarity: 'R',
-    note: (k) => `撿到的金幣價值增加 ${pct(0.5 * k)}`,
-    apply: (s, k) => { s.coinValue += 0.5 * k; },
-  },
-  matcha: {
-    name: '抹茶波', rarity: 'SR',
-    note: (k) => `每 ${sec(22 / k)}變大 3 秒`,
-    apply: (s, k) => { s.autoGiant = { every: 22 / k, amount: 3 }; },
-  },
-  sakura: {
-    name: '櫻花波', rarity: 'SR',
-    note: (k) => `每 ${sec(20 / k)}獲得泡泡護盾`,
-    apply: (s, k) => { s.autoShield = { every: 20 / k, amount: 1 }; },
-  },
-  star: {
-    name: '星空波', rarity: 'SSR',
-    note: (k) => `每場一次，體力歸零時以 ${pct(0.4 * k)}體力復活`,
-    apply: (s, k) => { s.revive = 0.4 * k; },
-  },
+  peach: penguin('peach', '蜜桃波', 'N', (k) => `每 26 秒走進桃花林，障礙變成桃子，每顆 ${n(14 * k)} 分`),
+  mint: penguin('mint', '薄荷波', 'N', (k) => `每跑 360 公尺，前方長出 ${Math.round(6 * k)} 片花瓣的金幣花`),
+  lemon: penguin('lemon', '檸檬波', 'N', () => '每 20 秒長出護盾，擋下撞擊時震碎眼前所有障礙'),
+  strawberry: penguin('strawberry', '草莓波', 'N', (k) => `小點心變草莓點心，每顆 +${n(3 * k)} 分`),
+  grape: penguin('grape', '葡萄波', 'R', (k) => `每 28 秒溜滑板 5 秒，不怕障礙，每閃過一個 ${n(90 * k)} 分`),
+  sea: penguin('sea', '海鹽波', 'R', (k) => `每 25 秒放出海浪，把障礙變成水晶，每顆 ${n(25 * k)} 分`),
+  caramel: penguin('caramel', '焦糖波', 'R', (k) => `每 28 秒滑翔 4 秒，按住跳上升，焦糖每顆 ${n(22 * k)} 分`),
+  cotton: penguin('cotton', '棉花糖波', 'R', (k) => `每 6.5 秒寄一封信，每 5 封得到 ${n(400 * k)} 分的大愛心`),
+  melon: penguin('melon', '西瓜波', 'R', (k) => `每 27 秒玩西瓜球 5 秒，每跳一下打出禮物，每個 ${n(70 * k)} 分`),
+  matcha: penguin('matcha', '抹茶波', 'SR', (k) => `每 7 秒得到種子，二段跳丟出長成點心樹，每顆 ${n(25 * k)} 分`),
+  sakura: penguin('sakura', '櫻花波', 'SR', (k) => `每 29 秒乘花瓣飛 5 秒，灑滿櫻花，每朵 ${n(18 * k)} 分`),
+  popcorn: penguin('popcorn', '爆米花波', 'SR', (k) => `每 10 秒射出光束，障礙和點心變爆米花，每顆 ${n(25 * k)} 分`),
+  cocoa: penguin('cocoa', '可可波', 'SR', (k) => `喝到補給後 7 秒，點心變棉花糖，每顆 ${n(28 * k)} 分；每 30 秒送一杯可可`),
+  star: penguin('star', '星空波', 'SSR', (k) => `每 23 秒在月亮上睡 5 秒，不會受傷，自動收集星粉，每顆 ${n(28 * k)} 分`),
+  rainbow: penguin('rainbow', '彩虹波', 'SSR', (k) => `每 25 秒無敵飛行 5 秒，震碎經過的障礙，彩虹糖每顆 ${n(28 * k)} 分`),
 };
 
 export const PENGUIN_IDS = Object.keys(PENGUINS) as PenguinId[];

@@ -3,7 +3,7 @@ import { bakeSkin, SKINS, SHEET, type Skin } from './skins';
 
 /** 圖集內腳底與頭中心的位置 */
 const ORIGIN = { x: 200 / SHEET.w, y: 388 / SHEET.h };
-const BASE_SCALE = 0.42;
+const BASE_SCALE = 0.38;
 
 const FRAME = { idle: 8, jump: 9, slide: 10, dash: 11, hurt: 12 } as const;
 
@@ -50,7 +50,7 @@ export class PenguinView extends Phaser.GameObjects.Container {
     }
     this.sprite.stop();
     this.sprite.setFrame(pose === 'spin' ? FRAME.jump : FRAME[pose]);
-    if (pose === 'spin') this.sprite.setOrigin(ORIGIN.x, 262 / SHEET.h).setPosition(0, -53);
+    if (pose === 'spin') this.sprite.setOrigin(ORIGIN.x, 262 / SHEET.h).setPosition(0, -48);
     return this;
   }
 
@@ -73,7 +73,7 @@ export class PenguinView extends Phaser.GameObjects.Container {
         s.setRotation(Math.min(t / 0.45, 1) * Math.PI * 2);
         break;
       case 'slide':
-        squash(-0.12 * Math.exp(-t * 9) + Math.sin(t * 24) * 0.008);
+        squash(-0.09 - 0.08 * Math.exp(-t * 9) + Math.sin(t * 24) * 0.008);
         break;
       case 'dash':
         s.setRotation(0.08 + Math.sin(t * 20) * 0.015);

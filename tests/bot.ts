@@ -42,7 +42,7 @@ export class Bot {
           let ok = true;
           for (let i = 0; i < HOLD && ok; i++) {
             px += sim.speed * DT;
-            stepBody(body, px, { jump: action === 'jump' && i === 0, slide: action === 'slide' }, DT, terrain, sim.stats.maxJumps);
+            stepBody(body, px, { jump: action === 'jump' && i === 0, slide: action === 'slide' }, DT, terrain);
             const box = bodyBox(body, px);
             ok = body.h > -PIT_DEPTH && !obstacles.some((o) => Math.abs(o.x - px) < 100 && overlaps(box, grow(obstacleBox(o.kind, o.x, px, o.stretch), margin)));
           }

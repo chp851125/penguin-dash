@@ -64,7 +64,7 @@ describe('存檔', () => {
   });
 
   it('拒絕不合理的內容', () => {
-    for (const bad of [null, [], {}, { ...newSave(), coins: -1 }, { ...newSave(), coins: '9' }, { ...newSave(), best: { a: NaN } }, { ...newSave(), version: 99 }, { ...newSave(), penguins: { dragon: 1 } }, { ...newSave(), pets: { bunny: 11 } }, { ...newSave(), maps: ['mars'] }, { ...newSave(), crumbs: 1.5 }]) {
+    for (const bad of [null, [], {}, { ...newSave(), coins: -1 }, { ...newSave(), coins: '9' }, { ...newSave(), best: { a: NaN } }, { ...newSave(), version: 99 }, { ...newSave(), penguins: { dragon: 1 } }, { ...newSave(), pets: { bobo: 11 } }, { ...newSave(), maps: ['mars'] }, { ...newSave(), crumbs: 1.5 }]) {
       expect(() => parseSave(bad)).toThrow();
     }
   });
@@ -72,11 +72,21 @@ describe('存檔', () => {
   it('第 1 版存檔自動轉換：保留金幣與紀錄，依最高分補開地圖', () => {
     const old = { version: 1, coins: 120, best: { cupcake: 4200, snow: 10 }, map: 'snow', penguin: 'star', relay: null, pet: 'cat' };
     const data = parseSave(old);
-    expect(data.version).toBe(2);
+    expect(data.version).toBe(3);
     expect(data.coins).toBe(420);
     expect(data.best).toEqual(old.best);
     expect(data.maps).toEqual(['cupcake', 'matcha', 'snow']);
     expect(data.penguin).toBe('bobo');
+  });
+
+  it('第 2 版存檔的動物寵物換成專屬搭檔，等級與其他進度不變', () => {
+    const old = { ...newSave(), version: 2, coins: 7299, crumbs: 505, penguins: { bobo: 1, peach: 4 }, pets: { bunny: 5, cat: 2, turtle: 3 }, pet: 'bunny', penguin: 'peach' };
+    const data = parseSave(JSON.parse(JSON.stringify(old)));
+    expect(data.version).toBe(3);
+    expect([data.coins, data.crumbs, data.penguin, data.penguins.peach]).toEqual([7299, 505, 'peach', 4]);
+    expect(data.pets).toEqual({ peach: 5, star: 2, bobo: 3 });
+    expect(data.pet).toBe('peach');
+    expect(parseSave({ ...old, pets: { bunny: 1 }, pet: null }).pets).toEqual({ peach: 1, bobo: 1 });
   });
 
   it('匯出再匯入可以還原', () => {
@@ -100,7 +110,7 @@ describe('存檔', () => {
   });
 
   it('不能使用沒有的角色與地圖', () => {
-    const data = parseSave({ ...newSave(), penguin: 'star', relay: 'sea', pet: 'cat', map: 'galaxy' });
+    const data = parseSave({ ...newSave(), penguin: 'star', relay: 'sea', pet: 'star', map: 'galaxy' });
     expect([data.penguin, data.relay, data.pet, data.map]).toEqual(['bobo', null, null, 'cupcake']);
   });
 });

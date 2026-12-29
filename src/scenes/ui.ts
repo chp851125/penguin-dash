@@ -8,15 +8,25 @@ import { progress } from '../progress';
 
 export interface TextOptions { size?: number; color?: string; stroke?: number; strokeColor?: string; wrap?: number; align?: 'left' | 'center' | 'right' }
 
+/** 中文換行：標點不會落在行首，數字和單位不會拆開 */
+const wrapLines = (width: number) => (value: string, { context }: Phaser.GameObjects.Text): string[] => value.split('\n').flatMap((line) => {
+  const lines = [''];
+  for (const part of line.match(/(?:[\d.,+%A-Za-z]+ ?.?|.)[，。、；：！？）」]*/gu) ?? []) {
+    const joined = lines[lines.length - 1] + part;
+    if (joined === part || context.measureText(joined.trimEnd()).width <= width) lines[lines.length - 1] = joined;
+    else lines.push(part.trimStart());
+  }
+  return lines.map((l) => l.trim());
+});
+
 export function text(scene: Phaser.Scene, x: number, y: number, value: string, o: TextOptions = {}): Phaser.GameObjects.Text {
   const align = o.align ?? 'center';
   const pad = Math.ceil((o.stroke ?? 0) / 2) + 2;
   return scene.add
-    // 換行時把空白當一般字元，避免在數字和單位之間斷開
-    .text(x, y, o.wrap ? value.replaceAll(' ', '\u00a0') : value, {
+    .text(x, y, value, {
       fontFamily: FONT_FAMILY, fontSize: `${o.size ?? 20}px`, fontStyle: 'bold', color: o.color ?? C.ink,
       stroke: o.strokeColor ?? C.ink, strokeThickness: o.stroke ?? 0, align, padding: { x: pad, y: pad }, resolution: ART_SCALE,
-      wordWrap: o.wrap ? { width: o.wrap, useAdvancedWrap: true } : undefined,
+      wordWrap: o.wrap ? { callback: wrapLines(o.wrap) } : undefined,
     })
     .setOrigin({ left: 0, center: 0.5, right: 1 }[align], 0.5);
 }

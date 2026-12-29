@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import type { PenguinId } from '../core/penguins';
+import { OUTFITS } from './outfits';
 import { Pen } from './Pen';
 
 /** 企鵝底圖：所有角色共用這 13 格，換色與配件由程式畫上去 */
@@ -16,6 +17,8 @@ interface Anchor {
 
 /** 頭的半徑（含外框）。畫帽子時外緣要略大於它，才會包住頭 */
 export const HEAD_R = 94;
+const HAT_HEIGHT = 0.82;
+const HAT_BRIM = -46;
 
 const run = (headY: number, neckY: number): Anchor => ({
   head: [208, headY, 0.06],
@@ -79,10 +82,21 @@ function recolor(image: ImageData, skin: Skin, only?: number): void {
       const y = (n - x) / image.width;
       const cell = only ?? Math.floor(y / SHEET.h) * SHEET.cols + Math.floor(x / SHEET.w);
       const mouth = ANCHORS[cell]?.mouth;
-      if (mouth && Math.hypot((x % SHEET.w) - mouth[0], (y % SHEET.h) - mouth[1]) < 29) continue;
+      if (mouth && Math.hypot((x % SHEET.w) - mouth[0] + (only === undefined ? 0 : IDLE_SHIFT), (y % SHEET.h) - mouth[1]) < 29) continue;
       tint(d, i, scarf, SCARF_LUMA, 1);
     }
   }
+}
+
+/** 在某一格畫上配件；x、y 是那一格的左上角 */
+function dress(pen: Pen, skin: Skin, cell: number, x: number, y: number): void {
+  const { head, neck } = ANCHORS[cell];
+  if (skin.charm) pen.at(x + neck[0], y + neck[1], head[2], 1, () => skin.charm?.(pen));
+  if (skin.hat) pen.at(x + head[0], y + head[1], head[2], 1, () => {
+    // 以帽沿為準壓低，避免滑行時帽子頂到懸掛的障礙
+    pen.ctx.transform(1, 0, 0, HAT_HEIGHT, 0, HAT_BRIM * (1 - HAT_HEIGHT));
+    skin.hat?.(pen);
+  });
 }
 
 /** 產生某個造型的圖集，回傳貼圖 key；重複呼叫會沿用 */
@@ -100,18 +114,19 @@ export function bakeSkin(scene: Phaser.Scene, skin: Skin): string {
     ctx.putImageData(pixels, 0, 0);
   }
   const pen = new Pen(ctx);
-  ANCHORS.forEach(({ head, neck }, i) => {
+  ANCHORS.forEach((_, i) => {
     const x = (i % SHEET.cols) * SHEET.w;
     const y = Math.floor(i / SHEET.cols) * SHEET.h;
     tex.add(i, 0, x, y, SHEET.w, SHEET.h);
-    if (skin.charm) pen.at(x + neck[0], y + neck[1], head[2], 1, () => skin.charm?.(pen));
-    if (skin.hat) pen.at(x + head[0], y + head[1], head[2], 1, () => skin.hat?.(pen));
+    dress(pen, skin, i, x, y);
   });
   tex.refresh();
   return key;
 }
 
 const IDLE = 8;
+/** 站立圖的身體中心比格子中心偏右，頭像要移回來 */
+const IDLE_SHIFT = ANCHORS[IDLE].head[0] - SHEET.w / 2;
 
 /** 只畫站立那一格，給選角畫面用，比整張圖集省記憶體 */
 export function bakePortrait(scene: Phaser.Scene, skin: Skin): string {
@@ -121,12 +136,13 @@ export function bakePortrait(scene: Phaser.Scene, skin: Skin): string {
   if (!tex) throw new Error(`無法建立頭像 ${skin.key}`);
   const ctx = tex.getContext();
   const source = scene.textures.get(SHEET.key).getSourceImage() as HTMLImageElement;
-  ctx.drawImage(source, -(IDLE % SHEET.cols) * SHEET.w, -Math.floor(IDLE / SHEET.cols) * SHEET.h);
+  ctx.drawImage(source, -(IDLE % SHEET.cols) * SHEET.w - IDLE_SHIFT, -Math.floor(IDLE / SHEET.cols) * SHEET.h);
   if (skin.body || skin.scarf) {
     const pixels = ctx.getImageData(0, 0, SHEET.w, SHEET.h);
     recolor(pixels, skin, IDLE);
     ctx.putImageData(pixels, 0, 0);
   }
+  dress(new Pen(ctx), skin, IDLE, -IDLE_SHIFT, 0);
   tex.refresh();
   return key;
 }
@@ -141,18 +157,24 @@ export function releaseSkins(scene: Phaser.Scene, keep: readonly Skin[]): void {
   }
 }
 
-const skin = (key: PenguinId, body?: string, scarf?: string): Skin => ({ key, body, scarf });
+const skin = (key: PenguinId, body?: string, scarf?: string): Skin => ({ key, body, scarf, ...OUTFITS[key] });
 
-/** 10 種企鵝的配色；帽子與配件之後再加 */
+/** 企鵝的配色；帽子與配件在 outfits.ts */
 export const SKINS: Record<PenguinId, Skin> = {
   bobo: skin('bobo'),
   peach: skin('peach', '#f28a9e', '#f3ecff'),
   mint: skin('mint', '#33b597', '#3f7fe0'),
   lemon: skin('lemon', '#e6ad1e', '#46b06a'),
+  strawberry: skin('strawberry', '#de5467', '#5cc277'),
   grape: skin('grape', '#8a5fd0', '#ffc93a'),
   sea: skin('sea', '#45a6e6', '#f2f6ff'),
   caramel: skin('caramel', '#a7683c', '#ff9636'),
+  cotton: skin('cotton', '#8db4ee', '#ff9ccb'),
+  melon: skin('melon', '#3f9f58', '#ff5468'),
   matcha: skin('matcha', '#7bab49', '#ff9cba'),
   sakura: skin('sakura', '#df7cc0', '#e2485a'),
+  popcorn: skin('popcorn', '#ec6238', '#ffd24a'),
+  cocoa: skin('cocoa', '#7d4d38', '#fff0dc'),
   star: skin('star', '#392e88', '#ffc93a'),
+  rainbow: skin('rainbow', '#7f74ee', '#ff86c4'),
 };

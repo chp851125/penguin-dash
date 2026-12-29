@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { ART_SCALE, bake, type ArtDef } from '../art/bake';
+import { ART_SCALE, bake, placeArt, type ArtDef } from '../art/bake';
 import { MAP_ART } from '../art/maps';
 import { Pen } from '../art/Pen';
 import { GAME_WIDTH, GROUND_Y } from '../config';
@@ -12,6 +12,7 @@ export const mapKey = (id: MapId, part: string): string => `map-${id}-${part}`;
 
 /** 背景、遠景與地面。同時只保留一張地圖的貼圖，避免占用太多記憶體 */
 export class MapView {
+  private readonly motes: Phaser.GameObjects.Image[];
   private readonly tiles: { sprite: Phaser.GameObjects.TileSprite; speed: number }[];
 
   constructor(scene: Phaser.Scene, id: MapId) {
@@ -32,12 +33,22 @@ export class MapView {
       ...art.layers.map((l, i) => strip(`layer${i}`, l.art, l.top ?? GROUND_Y - l.art.oy, l.speed, l.alpha)),
       strip('ground', art.ground, GROUND_Y - art.ground.oy, 1),
     ];
+    const kinds = art.ambient ?? [];
+    kinds.forEach((def, i) => bake(scene, mapKey(id, `mote${i}`), def));
+    this.motes = kinds.length ? Array.from({ length: 16 }, (_, i) => placeArt(scene, mapKey(id, `mote${i % kinds.length}`), kinds[i % kinds.length], 0, 0).setScale((0.5 + (i % 4) * 0.16) / ART_SCALE).setAlpha(0.85)) : [];
   }
 
   /** distance：鏡頭已前進的距離（遊戲座標） */
   scrollTo(distance: number): void {
     this.tiles.forEach(({ sprite, speed }) => {
       sprite.tilePositionX = distance * speed * ART_SCALE;
+    });
+    // 飄落位置只由距離決定，暫停時會跟著停
+    this.motes.forEach((mote, i) => {
+      const span = GAME_WIDTH + 60;
+      const x = i * 173 - distance * (0.4 + (i % 5) * 0.09);
+      mote.setPosition((((x % span) + span) % span) - 30, ((i * 97 + distance * (0.07 + (i % 3) * 0.03)) % (GROUND_Y + 20)) - 20 + Math.sin(distance * 0.006 + i) * 14);
+      mote.setRotation(distance * 0.004 * (i % 2 ? 1 : -1) + i);
     });
   }
 }

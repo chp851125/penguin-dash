@@ -2,12 +2,14 @@ import * as Phaser from 'phaser';
 import { ART_SCALE, bake, placeArt, type ArtDef } from '../art/bake';
 import { MAP_ART } from '../art/maps';
 import type { MapArt } from '../art/maps/kit';
-import { ellipse, path, rect } from '../art/Pen';
+import { ellipse, path, rect, star } from '../art/Pen';
 import { PROPS, type PropKey } from '../art/props';
+import { SKILL_TREATS } from '../art/skillArt';
 import { GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
 import type { MapId } from '../core/maps';
 import { obstacleLift } from '../core/obstacles';
 import type { ItemKind } from '../core/items';
+import type { PenguinId } from '../core/penguins';
 import type { Sim } from '../core/sim';
 import { mapKey } from './MapView';
 
@@ -40,6 +42,10 @@ const ITEM_LOOK: Record<ItemKind, { keys: PropKey[]; scale: number; float?: bool
   bigCoin: { keys: ['bigCoin'], scale: 0.85 },
   soda: { keys: ['heartSoda'], scale: 0.95, float: true },
   miniSoda: { keys: ['heartSoda'], scale: 0.62, float: true },
+  special: { keys: ['jellyPink'], scale: 0.9 },
+  petTreat: { keys: ['jellyMint'], scale: 0.9 },
+  petPotion: { keys: ['potion'], scale: 0.95 },
+  heart: { keys: ['bigHeart'], scale: 0.95, float: true },
   star: { keys: ['bonusStar'], scale: 0.85, float: true },
   magnet: { keys: ['magnet'], scale: 0.9, float: true },
   dash: { keys: ['bolt'], scale: 0.9, float: true },
@@ -47,11 +53,34 @@ const ITEM_LOOK: Record<ItemKind, { keys: PropKey[]; scale: number; float?: bool
   shield: { keys: ['shield'], scale: 0.85, float: true },
 };
 
+/** 特殊道具背後的光芒，和一般食物區分 */
+const HALO: ArtDef = {
+  w: 128, h: 128, ox: 64, oy: 64,
+  draw: (p) => {
+    p.fill(star(0, 0, 10, 60, 34), '#fff6c2', 0.75);
+    p.fill(ellipse(0, 0, 80, 80), '#ffffff', 0.7);
+  },
+};
+
+/** 懸掛物的圖離地高度。碰撞底部是 82，圖再高一點，滑行時最高的帽子（89）才不會疊到 */
+const HANG_CLEARANCE = 95;
+
+/** 圖的最低點在原點下方多少 */
+function lowest(scene: Phaser.Scene, key: string, def: ArtDef): number {
+  const { width, height } = scene.textures.get(key).getSourceImage();
+  const { data } = (scene.textures.get(key) as Phaser.Textures.CanvasTexture).getContext().getImageData(0, 0, width, height);
+  for (let i = data.length - 1; i > 0; i -= 4) if (data[i] > 120) return Math.floor(i / 4 / width) / ART_SCALE - def.oy;
+  return 0;
+}
+
 /** 把模擬裡的障礙、平台、坑洞畫到畫面上 */
 export class WorldView {
   private readonly sprites = new Map<number, Phaser.GameObjects.Image | Phaser.GameObjects.NineSlice>();
   private readonly warnings = new Map<number, Phaser.GameObjects.Ellipse>();
+  private readonly halos = new Map<number, Phaser.GameObjects.Image>();
 
+  /** 每種懸掛物原點離地多高，讓圖的最低點剛好在 HANG_CLEARANCE */
+  private readonly hangBase: number[];
   private readonly art: MapArt;
   private readonly pitDef: ArtDef;
   private readonly platformDef: ArtDef;
@@ -61,9 +90,13 @@ export class WorldView {
     this.pitDef = pitArt(this.art.pit);
     this.platformDef = platformArt(this.art.platform);
     (Object.keys(PROPS) as PropKey[]).forEach((key) => bake(scene, key, PROPS[key]));
+    this.art.treats?.forEach((def, i) => bake(scene, mapKey(mapId, `treat${i}`), def));
+    if (this.art.bigTreat) bake(scene, mapKey(mapId, 'bigTreat'), this.art.bigTreat);
+    bake(scene, 'halo', HALO);
     bake(scene, mapKey(mapId, 'platform'), this.platformDef);
     bake(scene, mapKey(mapId, 'pit'), this.pitDef);
     for (const [kind, looks] of Object.entries(this.art.looks)) looks.forEach((look, i) => bake(scene, mapKey(mapId, `${kind}${i}`), look.art));
+    this.hangBase = this.art.looks.hang.map((look, i) => HANG_CLEARANCE + lowest(scene, mapKey(mapId, `hang${i}`), look.art) * (look.scale ?? 1));
   }
 
   sync(sim: Sim): void {
@@ -93,24 +126,25 @@ export class WorldView {
         this.sprites.set(o.id, image);
       }
       const lift = obstacleLift(o.kind, o.x - sim.x, o.stretch);
-      // 懸掛物的碰撞底部離地 78，圖稍微低一點看起來才公平
-      const base = o.kind === 'hang' ? 74 + (look.lift ?? 0) : 0;
-      image.setPosition(screenX(o.x), GROUND_Y - base - lift + (look.dy ?? 0));
+      const base = o.kind === 'hang' ? this.hangBase[n] : 0;
+      image.setPosition(screenX(o.x), GROUND_Y - base - lift + (o.kind === 'hang' ? 0 : look.dy ?? 0));
       if (o.kind === 'hang') image.setAngle(Math.sin(sim.time * 3 + o.id) * 2);
       if (o.kind === 'drop') this.warn(o.id, screenX(o.x), lift);
     }
     for (const it of sim.items) {
       if (!near(it.x, 60)) continue;
       seen.add(it.id);
-      const { keys, scale, float } = ITEM_LOOK[it.kind];
+      const { float } = ITEM_LOOK[it.kind];
       let image = this.sprites.get(it.id);
       if (!image) {
-        const key = keys[it.id % keys.length];
-        image = placeArt(this.scene, key, PROPS[key], 0, 0).setDepth(DEPTH.item);
+        const { key, def, scale } = this.itemLook(it.kind, it.id, it.x, it.kind === 'special' ? sim.skills.id : it.kind === 'petTreat' ? sim.skills.petId : null);
+        image = placeArt(this.scene, key, def, 0, 0).setDepth(DEPTH.item);
         image.setScale((1 / ART_SCALE) * scale);
         this.sprites.set(it.id, image);
+        if (float) this.halos.set(it.id, placeArt(this.scene, 'halo', HALO, 0, 0).setDepth(DEPTH.item - 0.5));
       }
       image.setPosition(screenX(it.x), GROUND_Y - it.h + (float ? Math.sin(sim.time * 5 + it.id) * 6 : 0));
+      this.halos.get(it.id)?.setPosition(image.x, image.y).setRotation(sim.time * 0.9);
     }
     for (const [id, sprite] of this.sprites) {
       if (seen.has(id)) continue;
@@ -118,7 +152,28 @@ export class WorldView {
       this.sprites.delete(id);
       this.warnings.get(id)?.destroy();
       this.warnings.delete(id);
+      this.halos.get(id)?.destroy();
+      this.halos.delete(id);
     }
+  }
+
+  /** 地圖有專屬食物就用專屬的；同一排盡量同一種，看起來才整齊 */
+  private itemLook(kind: ItemKind, id: number, x: number, owner: PenguinId | null): { key: string; def: ArtDef; scale: number } {
+    const own = owner && SKILL_TREATS[owner];
+    if (own) {
+      const key = `skill-treat-${owner}`;
+      bake(this.scene, key, own);
+      return { key, def: own, scale: 0.9 };
+    }
+    const { treats, bigTreat } = this.art;
+    if (kind === 'jelly' && treats) {
+      const n = Math.floor(x / 480) % treats.length;
+      return { key: mapKey(this.mapId, `treat${n}`), def: treats[n], scale: 0.9 };
+    }
+    if (kind === 'bigJelly' && bigTreat) return { key: mapKey(this.mapId, 'bigTreat'), def: bigTreat, scale: 0.85 };
+    const { keys, scale } = ITEM_LOOK[kind];
+    const key = keys[id % keys.length];
+    return { key, def: PROPS[key], scale };
   }
 
   /** 從天而降的障礙：落點先出現紅色影子 */

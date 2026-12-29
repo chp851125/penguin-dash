@@ -4,18 +4,21 @@ import { PenguinView } from '../art/PenguinView';
 import { C } from '../art/Pen';
 import { PET_ART } from '../art/pets';
 import { bakePortrait, SKINS } from '../art/skins';
-import { PENGUIN_IDS, PENGUINS, type PenguinId, type Perk, type Rarity } from '../core/penguins';
+import { TREASURE_ART } from '../art/treasures';
+import { PENGUIN_IDS, levelPower, PENGUINS, type PenguinId, type Perk, type Rarity } from '../core/penguins';
 import { PET_IDS, PETS, type PetId } from '../core/pets';
+import { TREASURE_IDS, TREASURES, type TreasureId } from '../core/treasures';
+import { buyTreasure, levelOf, toggleTreasure, upgrade, upgradeCost, type Kind } from '../core/upgrade';
 import { progress } from '../progress';
 import { petKey } from './PetView';
-import { Button, panel, text } from './ui';
+import { Button, coinBadge, panel, text, toast } from './ui';
 
 export const RARITY_COLOR: Record<Rarity, number> = { N: 0x9fb0cf, R: 0x4fb3f0, SR: 0xa96cf0, SSR: 0xffb020 };
 const CELL = { w: 108, h: 172 };
 const DETAIL_X = 780;
 
-export type Tab = 'penguin' | 'pet';
-const TABS: [Tab, string][] = [['penguin', '企鵝'], ['pet', '寵物']];
+type Tab = Kind;
+const TABS: [Tab, string][] = [['penguin', '企鵝'], ['pet', '寵物'], ['treasure', '寶物']];
 
 interface Entry { id: string; perk: Perk; image: (scene: Phaser.Scene, x: number, y: number, scale: number) => Phaser.GameObjects.Image }
 export const ENTRIES: Record<Tab, Entry[]> = {
@@ -24,12 +27,18 @@ export const ENTRIES: Record<Tab, Entry[]> = {
     bake(scene, petKey(id), PET_ART[id]);
     return scene.add.image(x, y, petKey(id)).setScale((0.95 * scale) / ART_SCALE);
   } })),
+  treasure: TREASURE_IDS.map((id) => ({ id, perk: TREASURES[id], image: (scene, x, y, scale) => {
+    bake(scene, `treasure-${id}`, TREASURE_ART[id]);
+    return scene.add.image(x, y, `treasure-${id}`).setScale((0.9 * scale) / ART_SCALE);
+  } })),
 };
 
 /** 收藏：左邊清單、右邊詳細資料與出場設定 */
 export class CollectionScene extends Phaser.Scene {
   private tab: Tab = 'penguin';
   private selected = '';
+  private refreshCoins!: () => void;
+  private crumbs!: Phaser.GameObjects.Text;
   private detail!: Phaser.GameObjects.Container;
   private cards = new Map<string, { box: Phaser.GameObjects.Graphics; tag: Phaser.GameObjects.Text; perk: Perk }>();
 
@@ -45,11 +54,14 @@ export class CollectionScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#bfe9fb');
     this.tab = data.tab ?? 'penguin';
     const entries = ENTRIES[this.tab];
-    this.selected = progress.data[this.tab] ?? entries[0].id;
+    const { penguin, pet, equipped } = progress.data;
+    this.selected = { penguin, pet, treasure: equipped[0] }[this.tab] ?? entries[0].id;
     this.cards.clear();
     new Button(this, 74, 42, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
     TABS.forEach(([tab, name], i) => new Button(this, 220 + i * 130, 42, name, () => this.scene.restart({ tab }), { w: 116, h: 44, size: 20, color: tab === this.tab ? 0xff5f8a : 0x8f95c4 }));
     entries.forEach((entry, i) => this.card(entry, 82 + (i % 5) * (CELL.w + 10), 178 + Math.floor(i / 5) * (CELL.h + 22)));
+    this.refreshCoins = coinBadge(this, 34);
+    this.crumbs = text(this, 624, 34, '', { size: 20, align: 'left' });
     this.detail = this.add.container(0, 0);
     this.refresh();
   }
@@ -57,8 +69,8 @@ export class CollectionScene extends Phaser.Scene {
   private card({ id, perk, image }: Entry, x: number, y: number): void {
     const box = this.add.graphics({ x, y });
     const picture = image(this, x, y - 26, 1);
-    if (!this.level(id)) picture.setTint(0x59608f).setTintMode(Phaser.TintModes.FILL).setAlpha(0.35);
-    text(this, x, y + 46, perk.name, { size: 18, color: this.level(id) ? C.ink : '#8f95c4' });
+    if (!levelOf(progress.data, this.tab, id)) picture.setTint(0x59608f).setTintMode(Phaser.TintModes.FILL).setAlpha(0.35);
+    text(this, x, y + 46, perk.name, { size: 18, color: levelOf(progress.data, this.tab, id) ? C.ink : '#8f95c4' });
     const tag = text(this, x, y + 70, '', { size: 14, color: C.white });
     this.cards.set(id, { box, tag, perk });
     this.add.zone(x, y, CELL.w, CELL.h).setInteractive({ useHandCursor: true }).on('pointerup', () => {
@@ -67,14 +79,9 @@ export class CollectionScene extends Phaser.Scene {
     });
   }
 
-  /** 擁有的等級；沒有則為 0 */
-  private level(id: string): number {
-    const owned: Record<string, number | undefined> = this.tab === 'pet' ? progress.data.pets : progress.data.penguins;
-    return owned[id] ?? 0;
-  }
-
   private role(id: string): string {
-    const { penguin, relay, pet } = progress.data;
+    const { penguin, relay, pet, equipped } = progress.data;
+    if (this.tab === 'treasure') return equipped.some((t) => t === id) ? '攜帶' : '';
     if (this.tab === 'pet') return id === pet ? '同行' : '';
     return id === penguin ? '出場' : id === relay ? '接力' : '';
   }
@@ -88,50 +95,79 @@ export class CollectionScene extends Phaser.Scene {
       box.fillStyle(role ? 0xff5f8a : RARITY_COLOR[perk.rarity]).fillRoundedRect(-30, h / 2 - 27, 60, 20, 10);
       tag.setText(role || perk.rarity);
     }
+    this.refreshCoins();
+    this.crumbs.setText(`糖屑 ${progress.data.crumbs.toLocaleString('en-US')}`);
     this.showDetail();
   }
 
   private showDetail(): void {
     const entry = ENTRIES[this.tab].find((e) => e.id === this.selected);
     if (!entry) return;
-    const { perk } = entry;
+    const { perk, id } = entry;
+    const level = levelOf(progress.data, this.tab, id);
     this.detail.removeAll(true);
     this.detail.add([
-      panel(this, DETAIL_X, 278, 312, 478),
-      entry.image(this, DETAIL_X, 150, 1.8),
-      text(this, DETAIL_X, 268, perk.name, { size: 28 }),
-      text(this, DETAIL_X, 300, perk.rarity, { size: 18, color: `#${RARITY_COLOR[perk.rarity].toString(16).padStart(6, '0')}` }),
-      text(this, DETAIL_X, 346, perk.note(1), { size: 18, wrap: 260 }),
-      ...(!this.level(this.selected) ? this.missing() : this.tab === 'penguin' ? this.penguinButtons(this.selected as PenguinId) : this.petButtons(this.selected as PetId)),
+      panel(this, DETAIL_X, 292, 312, 456),
+      entry.image(this, DETAIL_X, 136, 1.35),
+      text(this, DETAIL_X, 232, perk.name, { size: 26 }),
+      text(this, DETAIL_X, 262, level ? `${perk.rarity}　等級 ${level}` : perk.rarity, { size: 17, color: `#${RARITY_COLOR[perk.rarity].toString(16).padStart(6, '0')}` }),
+      text(this, DETAIL_X, 304, perk.note(levelPower(level || 1)), { size: 17, wrap: 270 }),
+      ...(level ? [this.upgradeButton(id), ...this.roleButtons(id)] : this.missing(id)),
     ]);
   }
 
-  private missing(): Phaser.GameObjects.GameObject[] {
+  /** 還沒擁有：寶物可以直接買，其他要去扭蛋機 */
+  private missing(id: string): Phaser.GameObjects.GameObject[] {
+    if (this.tab === 'treasure') {
+      const treasure = id as TreasureId;
+      const { price, name } = TREASURES[treasure];
+      return [this.button(420, `購買　${price.toLocaleString('en-US')} 金幣`, 0xffa032, () => {
+        let ok = false;
+        progress.update((d) => { ok = buyTreasure(d, treasure); });
+        toast(this, ok ? `獲得${name}！` : '金幣不夠，再去跑幾場吧！');
+      })];
+    }
     return [
-      text(this, DETAIL_X, 408, '還沒有獲得', { size: 18, color: '#8f95c4' }),
-      new Button(this, DETAIL_X, 460, '去扭蛋機', () => this.scene.start('Gacha', { machine: this.tab }), { w: 240, h: 48, color: 0xffa032 }),
+      text(this, DETAIL_X, 370, '還沒有獲得', { size: 18, color: '#8f95c4' }),
+      new Button(this, DETAIL_X, 420, '去扭蛋機', () => this.scene.start('Gacha', { machine: this.tab }), { w: 256, h: 46, size: 20, color: 0xffa032 }),
     ];
   }
 
-  private action(y: number, label: string, color: number, change: Parameters<typeof progress.update>[0]): Button {
+  private upgradeButton(id: string): Button {
+    const cost = upgradeCost(progress.data, this.tab, id);
+    if (!cost) return this.button(368, '已滿級', 0x8f95c4, () => {}).setEnabled(false);
+    const label = `升級　${cost.coins} 金幣${cost.crumbs ? `＋${cost.crumbs} 糖屑` : ''}`;
+    return this.button(368, label, 0xffa032, () => {
+      let ok = false;
+      progress.update((d) => { ok = upgrade(d, this.tab, id); });
+      toast(this, ok ? '升級成功！' : progress.data.coins < cost.coins ? '金幣不夠，再去跑幾場吧！' : '糖屑不夠，抽到重複的夥伴就會有');
+    });
+  }
+
+  private button(y: number, label: string, color: number, act: () => void): Button {
     return new Button(this, DETAIL_X, y, label, () => {
-      progress.update(change);
+      act();
       this.refresh();
-    }, { w: 240, h: 48, color });
+    }, { w: 256, h: 46, size: 19, color });
   }
 
-  private penguinButtons(id: PenguinId): Button[] {
-    const { penguin, relay } = progress.data;
+  private roleButtons(id: string): Button[] {
+    const { penguin, relay, pet, equipped } = progress.data;
+    if (this.tab === 'treasure') {
+      const treasure = id as TreasureId;
+      return [this.button(426, equipped.includes(treasure) ? '放下' : '帶上', 0xff5f8a, () => progress.update((d) => toggleTreasure(d, treasure)))];
+    }
+    if (this.tab === 'pet') {
+      const mine = id as PetId;
+      return [this.button(426, mine === pet ? '讓牠休息' : '帶牠出門', 0xff5f8a, () => progress.update((d) => { d.pet = d.pet === mine ? null : mine; }))];
+    }
+    const mine = id as PenguinId;
     return [
-      this.action(418, id === penguin ? '出場中' : '選為出場', 0xff5f8a, (d) => {
-        if (d.relay === id) d.relay = null;
-        d.penguin = id;
-      }).setEnabled(id !== penguin),
-      this.action(480, id === relay ? '取消接力' : '選為接力', 0x35cdb0, (d) => { d.relay = d.relay === id ? null : id; }).setEnabled(id !== penguin),
+      this.button(426, mine === penguin ? '出場中' : '選為出場', 0xff5f8a, () => progress.update((d) => {
+        if (d.relay === mine) d.relay = null;
+        d.penguin = mine;
+      })).setEnabled(mine !== penguin),
+      this.button(484, mine === relay ? '取消接力' : '選為接力', 0x35cdb0, () => progress.update((d) => { d.relay = d.relay === mine ? null : mine; })).setEnabled(mine !== penguin),
     ];
-  }
-
-  private petButtons(id: PetId): Button[] {
-    return [this.action(450, id === progress.data.pet ? '讓牠休息' : '帶牠出門', 0xff5f8a, (d) => { d.pet = d.pet === id ? null : id; })];
   }
 }

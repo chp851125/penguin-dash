@@ -5,11 +5,9 @@ import { bake } from '../art/bake';
 import { C, ellipse } from '../art/Pen';
 import { releaseSkins, SKINS, type Skin } from '../art/skins';
 import { GAME_HEIGHT, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
-import { buildStats } from '../core/loadout';
+import { statsFor } from '../core/loadout';
 import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/maps';
-import type { PenguinId } from '../core/penguins';
 import { Sim, type SimEvent } from '../core/sim';
-import type { Stats } from '../core/stats';
 import { progress } from '../progress';
 import { Controls } from './Controls';
 import { MapView } from './MapView';
@@ -58,9 +56,8 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.mapDef = mapById(progress.data.map);
-    const { penguin, relay, pet, penguins, pets } = progress.data;
-    const stats = (id: PenguinId): Stats => buildStats({ penguin: id, level: penguins[id], pet, petLevel: pet ? pets[pet] : 1 });
-    this.sim = new Sim({ map: this.mapDef, stats: stats(penguin), relay: relay && stats(relay) });
+    const { penguin, relay, pet } = progress.data;
+    this.sim = new Sim({ map: this.mapDef, stats: statsFor(progress.data, penguin), relay: relay && statsFor(progress.data, relay) });
     this.relaySkin = relay && SKINS[relay];
     releaseSkins(this, [SKINS[penguin], ...(this.relaySkin ? [this.relaySkin] : [])]);
     bake(this, 'spark', { w: 16, h: 16, ox: 8, oy: 8, draw: (p) => p.fill(ellipse(0, 0, 14, 14), C.white) });

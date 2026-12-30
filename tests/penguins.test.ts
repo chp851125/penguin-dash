@@ -1,23 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { buildStats } from '../src/core/loadout';
-import { PENGUIN_IDS, PENGUINS, type PenguinId } from '../src/core/penguins';
+import { PENGUIN_IDS, PENGUINS, type ClassicId } from '../src/core/penguins';
 import type { Sim, SimEvent } from '../src/core/sim';
 import { FLOWER_GAP, SKILL } from '../src/core/skills';
 import { block, emptySim, give, has, run } from './arena';
 
-const arena = (id: PenguinId, level = 1): Sim => {
+const arena = (id: ClassicId, level = 1): Sim => {
   const sim = emptySim(buildStats({ penguin: id, level }));
   sim.hp = 1000;
   return sim;
 };
-const wait = (sim: Sim, id: PenguinId, extra = 0.2): SimEvent[] => run(sim, (SKILL[id].every ?? 0) + extra);
+const wait = (sim: Sim, id: ClassicId, extra = 0.2): SimEvent[] => run(sim, (SKILL[id].every ?? 0) + extra);
 const specials = (sim: Sim): number => sim.items.filter((i) => i.kind === 'special').length;
 const snacks = (sim: Sim, count = 12): void => {
   sim.items = Array.from({ length: count }, (_, i) => ({ id: 5000 + i, kind: 'jelly' as const, x: sim.x + 200 + i * 40, h: 40 }));
 };
 
 /** 飛行類：期間不怕障礙與坑洞，結束後安全落地 */
-const flies = (id: PenguinId): void => {
+const flies = (id: ClassicId): void => {
   const sim = arena(id);
   wait(sim, id);
   expect(sim.skills.flying).toBe(true);
@@ -31,7 +31,7 @@ const flies = (id: PenguinId): void => {
   if (id === 'rainbow') expect(events.filter((e) => e.type === 'break')).toHaveLength(3);
 };
 
-const EFFECT: Record<PenguinId, () => void> = {
+const EFFECT: Record<ClassicId, () => void> = {
   bobo: () => {
     expect(emptySim(buildStats({ penguin: 'bobo' })).hp).toBeCloseTo(115);
     const sim = arena('bobo');
@@ -139,17 +139,18 @@ const EFFECT: Record<PenguinId, () => void> = {
 };
 
 describe('企鵝', () => {
-  it('共 16 種，名稱、說明與技能都不重複', () => {
-    expect(PENGUIN_IDS).toHaveLength(16);
-    expect(new Set(PENGUIN_IDS.map((id) => PENGUINS[id].name)).size).toBe(16);
-    expect(new Set(PENGUIN_IDS.map((id) => PENGUINS[id].note(1))).size).toBe(16);
+  it('共 60 種，名稱、說明與技能都不重複', () => {
+    expect(PENGUIN_IDS).toHaveLength(60);
+    expect(new Set(PENGUIN_IDS.map((id) => PENGUINS[id].name)).size).toBe(60);
+    expect(new Set(PENGUIN_IDS.map((id) => PENGUINS[id].note(1))).size).toBe(60);
     for (const id of PENGUIN_IDS) expect(buildStats({ penguin: id }).skill?.id).toBe(id);
   });
 
-  it.each(PENGUIN_IDS)('%s 的技能確實生效', (id) => EFFECT[id]());
+  const CLASSICS = Object.keys(EFFECT) as ClassicId[];
+  it.each(CLASSICS)('%s 的技能確實生效', (id) => EFFECT[id]());
 
   it('升級後技能點心更值錢', () => {
-    for (const id of PENGUIN_IDS.filter((p) => SKILL[p].score)) expect(arena(id, 10).skills.points, id).toBeGreaterThan(arena(id).skills.points);
+    for (const id of CLASSICS.filter((p) => SKILL[p].score)) expect(arena(id, 10).skills.points, id).toBeGreaterThan(arena(id).skills.points);
   });
 
   it('飛行中集滿星星，會改成獎勵時間', () => {

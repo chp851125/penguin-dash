@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bodyBox, newBody, overlaps, SLIDE_BOX, STAND_BOX } from '../src/core/body';
+import { bodyBox, newBody, overlaps, paceAt, SLIDE_BOX, STAND_BOX } from '../src/core/body';
 import { mapSeed, MAPS } from '../src/core/maps';
 import { obstacleBox } from '../src/core/obstacles';
 import { Sim } from '../src/core/sim';
@@ -48,6 +48,15 @@ describe('固定關卡', () => {
       const found = layout(new Sim({ map }), 1500);
       expect(found.some((o) => o.startsWith('pit')), map.name).toBe(true);
       expect(found.some((o) => /^(walk|fly)/.test(o)), map.name).toBe(true);
+    }
+  });
+
+  it('每張地圖都是越後面障礙越密', () => {
+    for (const map of MAPS) {
+      const at = layout(new Sim({ map }), 3600, (sim) => { sim.stars = 0; }).map((o) => Number(o.split('@')[1]));
+      // 每秒遇到的數量：同樣距離，跑得越快花的時間越短
+      const rate = (from: number, to: number): number => at.filter((x) => x >= from && x < to).length * paceAt((from + to) / 2);
+      expect(rate(24000, 36000), map.name).toBeGreaterThan(rate(0, 12000) * 1.25);
     }
   });
 

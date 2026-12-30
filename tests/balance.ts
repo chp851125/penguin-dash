@@ -5,7 +5,8 @@ import { PENGUIN_IDS } from '../src/core/penguins';
 import { Sim } from '../src/core/sim';
 import { Bot } from './bot';
 
-it.each(PENGUIN_IDS)('%s 和搭檔跑完一場，分數在合理範圍', (id) => {
+/** 每隻企鵝帶搭檔跑完一場。分成數個測試檔平行執行 */
+export const checkBalance = (part: number, parts: number): void => it.each(PENGUIN_IDS.filter((_, i) => i % parts === part))('%s 和搭檔跑完一場，分數在合理範圍', (id) => {
   const sim = new Sim({ map: MAPS[2], seed: 11, stats: buildStats({ penguin: id, pet: id }) });
   const bot = new Bot();
   while (!sim.over && sim.time < 180) {

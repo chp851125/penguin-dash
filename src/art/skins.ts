@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
-import type { PenguinId } from '../core/penguins';
+import type { ClassicId, PenguinId } from '../core/penguins';
+import { CAST_ART } from './cast';
 import { OUTFITS } from './outfits';
 import { Pen } from './Pen';
 
@@ -190,9 +191,9 @@ export function releaseSkins(scene: Phaser.Scene, keep: readonly Skin[]): void {
   }
 }
 
-const skin = (key: PenguinId, body?: string, scarf?: string): Skin => ({ key, body, scarf, ...OUTFITS[key] });
+const skin = (key: ClassicId, body?: string, scarf?: string): Skin => ({ key, body, scarf, ...OUTFITS[key] });
 
-/** 企鵝的配色；帽子與配件在 outfits.ts */
+/** 企鵝的配色；帽子與配件在 outfits.ts 與 cast/ */
 export const SKINS: Record<PenguinId, Skin> = {
   bobo: skin('bobo'),
   peach: skin('peach', '#f28a9e', '#f3ecff'),
@@ -210,4 +211,5 @@ export const SKINS: Record<PenguinId, Skin> = {
   cocoa: skin('cocoa', '#7d4d38', '#fff0dc'),
   star: skin('star', '#392e88', '#ffc93a'),
   rainbow: skin('rainbow', '#7f74ee', '#ff86c4'),
-};
+  ...Object.fromEntries(Object.entries(CAST_ART).map(([key, { body, scarf, hat, emblem }]) => [key, { key, body, scarf, hat, charm: emblem }])),
+} as Record<PenguinId, Skin>;

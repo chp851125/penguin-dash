@@ -7,30 +7,42 @@ import { PET_RUN } from '../art/pets';
 import { bakePortrait, SKINS } from '../art/skins';
 import { TREASURE_ART } from '../art/treasures';
 import { PAIR_BONUS } from '../core/loadout';
+import { COVER } from '../config';
 import { PENGUIN_IDS, levelPower, PENGUINS, type PenguinId, type Perk, type Rarity } from '../core/penguins';
-import { PET_IDS, PETS, type PetId } from '../core/pets';
+import { PETS, type PetId } from '../core/pets';
 import { TREASURE_IDS, TREASURES, type TreasureId } from '../core/treasures';
 import { buyTreasure, levelOf, toggleTreasure, upgrade, upgradeCost, type Kind } from '../core/upgrade';
 import { progress } from '../progress';
 import { petKey } from './PetView';
+import { ScrollList } from './ScrollList';
 import { Button, coinBadge, panel, text, toast } from './ui';
 
 export const RARITY_COLOR: Record<Rarity, number> = { N: 0x9fb0cf, R: 0x4fb3f0, SR: 0xa96cf0, SSR: 0xffb020 };
 const CELL = { w: 108, h: 172 };
 const DETAIL_X = 780;
-const PAGE = 10;
+const COLUMNS = 5;
+const GAP = { x: 10, y: 22 };
+/** 清單的可視範圍：上緣在分頁按鈕下方，往下一路到畫面底 */
+const LIST = { left: 18, right: 612, top: 80 };
+const FIRST_ROW = LIST.top + 14 + CELL.h / 2;
+
+const BACKGROUND = 0xbfe9fb;
 
 type Tab = Kind;
 const TABS: [Tab, string][] = [['penguin', '企鵝'], ['pet', '搭檔'], ['treasure', '寶物']];
 
 interface Entry { id: string; perk: Perk; image: (scene: Phaser.Scene, x: number, y: number, scale: number) => Phaser.GameObjects.Image }
+/** 依稀有度排列，同稀有度維持登場順序 */
+const ranked = <T extends string>(ids: readonly T[], perks: Record<T, Perk>): T[] =>
+  (Object.keys(RARITY_COLOR) as Rarity[]).flatMap((r) => ids.filter((id) => perks[id].rarity === r));
+const RANKED = ranked(PENGUIN_IDS, PENGUINS);
 export const ENTRIES: Record<Tab, Entry[]> = {
-  penguin: PENGUIN_IDS.map((id) => ({ id, perk: PENGUINS[id], image: (scene, x, y, scale) => scene.add.image(x, y, bakePortrait(scene, SKINS[id])).setScale(0.31 * scale) })),
-  pet: PET_IDS.map((id) => ({ id, perk: PETS[id], image: (scene, x, y, scale) => {
+  penguin: RANKED.map((id) => ({ id, perk: PENGUINS[id], image: (scene, x, y, scale) => scene.add.image(x, y, bakePortrait(scene, SKINS[id])).setScale(0.31 * scale) })),
+  pet: RANKED.map((id) => ({ id, perk: PETS[id], image: (scene, x, y, scale) => {
     bake(scene, petKey(id), PET_RUN[id][0]);
     return scene.add.image(x, y, petKey(id)).setScale((0.95 * scale) / ART_SCALE);
   } })),
-  treasure: TREASURE_IDS.map((id) => ({ id, perk: TREASURES[id], image: (scene, x, y, scale) => {
+  treasure: ranked(TREASURE_IDS, TREASURES).map((id) => ({ id, perk: TREASURES[id], image: (scene, x, y, scale) => {
     bake(scene, `treasure-${id}`, TREASURE_ART[id]);
     return scene.add.image(x, y, `treasure-${id}`).setScale((0.9 * scale) / ART_SCALE);
   } })),
@@ -43,6 +55,7 @@ export class CollectionScene extends Phaser.Scene {
   private refreshCoins!: () => void;
   private crumbs!: Phaser.GameObjects.Text;
   private detail!: Phaser.GameObjects.Container;
+  private list!: ScrollList;
   private cards = new Map<string, { box: Phaser.GameObjects.Graphics; tag: Phaser.GameObjects.Text; perk: Perk }>();
 
   constructor() {
@@ -53,29 +66,22 @@ export class CollectionScene extends Phaser.Scene {
     PenguinView.preload(this);
   }
 
-  create(data: { tab?: Tab; page?: number }): void {
+  create(data: { tab?: Tab }): void {
     sound.music('title');
-    this.cameras.main.setBackgroundColor('#bfe9fb');
+    this.cameras.main.setBackgroundColor(BACKGROUND);
     this.tab = data.tab ?? 'penguin';
     const entries = ENTRIES[this.tab];
     const { penguin, pet, equipped } = progress.data;
     this.selected = { penguin, pet, treasure: equipped[0] }[this.tab] ?? entries[0].id;
     this.cards.clear();
-    const page = data.page ?? Math.max(0, Math.floor(entries.findIndex((e) => e.id === this.selected) / PAGE));
-    const pages = Math.ceil(entries.length / PAGE);
-    const shown = entries.slice(page * PAGE, (page + 1) * PAGE);
-    if (data.page !== undefined && !shown.some((e) => e.id === this.selected)) this.selected = shown[0].id;
+    const rowOf = (i: number): number => Math.floor(i / COLUMNS) * (CELL.h + GAP.y);
+    this.list = new ScrollList(this, { ...LIST, content: rowOf(entries.length - 1) + CELL.h + 40 });
+    entries.forEach((entry, i) => this.card(entry, 82 + (i % COLUMNS) * (CELL.w + GAP.x), FIRST_ROW + rowOf(i)));
+    // 蓋住捲到分頁按鈕後面的卡片，也擋住點擊
+    this.add.rectangle(COVER.x, -COVER.h, COVER.w, COVER.h + LIST.top, BACKGROUND).setOrigin(0).setInteractive();
+    this.list.show(rowOf(entries.findIndex((e) => e.id === this.selected)));
     new Button(this, 74, 42, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
     TABS.forEach(([tab, name], i) => new Button(this, 220 + i * 130, 42, name, () => this.scene.restart({ tab }), { w: 116, h: 44, size: 20, color: tab === this.tab ? 0xff5f8a : 0x8f95c4 }));
-    if (pages > 1) {
-      const turn = (x: number, label: string, to: number): void => {
-        new Button(this, x, 506, label, () => this.scene.restart({ tab: this.tab, page: to }), { w: 104, h: 42, size: 18, color: 0x6fc8f2 }).setEnabled(to >= 0 && to < pages);
-      };
-      turn(208, '上一頁', page - 1);
-      turn(428, '下一頁', page + 1);
-      text(this, 318, 506, `${page + 1}／${pages}`, { size: 20 });
-    }
-    shown.forEach((entry, i) => this.card(entry, 82 + (i % 5) * (CELL.w + 10), 178 + Math.floor(i / 5) * (CELL.h + 22)));
     this.refreshCoins = coinBadge(this, 34);
     this.crumbs = text(this, 624, 34, '', { size: 20, align: 'left' });
     this.detail = this.add.container(0, 0);
@@ -83,16 +89,25 @@ export class CollectionScene extends Phaser.Scene {
   }
 
   private card({ id, perk, image }: Entry, x: number, y: number): void {
-    const box = this.add.graphics({ x, y });
-    const picture = image(this, x, y - 26, 1);
-    if (!levelOf(progress.data, this.tab, id)) picture.setTint(0x59608f).setTintMode(Phaser.TintModes.FILL).setAlpha(0.35);
-    text(this, x, y + 46, perk.name, { size: 18, color: levelOf(progress.data, this.tab, id) ? C.ink : '#8f95c4' });
-    const tag = text(this, x, y + 70, '', { size: 14, color: C.white });
+    const owned = levelOf(progress.data, this.tab, id) > 0;
+    const box = this.add.graphics();
+    const tag = text(this, 0, 70, '', { size: 14, color: C.white });
+    const card = this.add.container(x, y, [box, text(this, 0, 46, perk.name, { size: 18, color: owned ? C.ink : '#8f95c4' }), tag]);
     this.cards.set(id, { box, tag, perk });
-    this.add.zone(x, y, CELL.w, CELL.h).setInteractive({ useHandCursor: true }).on('pointerup', () => {
-      sound.play('click');
-      this.selected = id;
-      this.refresh();
+    this.list.add(card, CELL.h, {
+      // 圖等快捲到時才畫，角色再多也不會卡在開啟畫面
+      reveal: () => {
+        const picture = image(this, 0, -26, 1);
+        if (!owned) picture.setTint(0x59608f).setTintMode(Phaser.TintModes.FILL).setAlpha(0.35);
+        card.addAt(picture, 1);
+      },
+      tap: (px, py) => {
+        if (Math.abs(px - x) > CELL.w / 2 || Math.abs(py) > CELL.h / 2) return false;
+        sound.play('click');
+        this.selected = id;
+        this.refresh();
+        return true;
+      },
     });
   }
 
@@ -123,12 +138,14 @@ export class CollectionScene extends Phaser.Scene {
     const { perk, id } = entry;
     const level = levelOf(progress.data, this.tab, id);
     this.detail.removeAll(true);
+    const note = text(this, DETAIL_X, 292, perk.note(levelPower(level || 1)), { size: 16, wrap: 276 });
+    if (note.height > 50) note.setFontSize(14); // 說明太長會壓到上下的字
     this.detail.add([
       panel(this, DETAIL_X, 292, 312, 456),
       entry.image(this, DETAIL_X, 128, 1.35),
       text(this, DETAIL_X, 226, perk.name, { size: 26 }),
       text(this, DETAIL_X, 253, level ? `${perk.rarity}　等級 ${level}` : perk.rarity, { size: 17, color: `#${RARITY_COLOR[perk.rarity].toString(16).padStart(6, '0')}` }),
-      text(this, DETAIL_X, 292, perk.note(levelPower(level || 1)), { size: 16, wrap: 276 }),
+      note,
       ...this.partner(id),
       ...(level ? [this.upgradeButton(id), ...this.roleButtons(id)] : this.missing(id)),
     ]);

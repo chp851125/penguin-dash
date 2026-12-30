@@ -1,4 +1,6 @@
-import { PENGUIN_IDS, PENGUINS, isPenguin, type PenguinId, type Perk } from './penguins';
+import { PENGUIN_IDS, PENGUINS, isPenguin, type ClassicId, type PenguinId, type Perk } from './penguins';
+import { fillNote } from './recipes';
+import { castOf } from './roster';
 
 /** 每隻企鵝有一隻專屬搭檔，共用同一個代號與稀有度 */
 export type PetId = PenguinId;
@@ -6,7 +8,7 @@ export type PetId = PenguinId;
 const n = (v: number): string => String(Math.round(v * 10) / 10);
 
 /** 能力細節在 skills.ts */
-const INFO: Record<PetId, [name: string, note: (k: number) => string]> = {
+const INFO: Record<ClassicId, [name: string, note: (k: number) => string]> = {
   bobo: ['小雪球', (k) => `每 8 秒把 3 顆點心變成雪花點心，每顆 ${n(45 * k)} 分`],
   peach: ['小桃子', (k) => `體力歸零時，用 20 金幣換大桃子，回復 ${n(20 * k)} 體力（每場一次）`],
   mint: ['薄荷糖', (k) => `每 22 秒送來星星藥水，回復 ${n(4 * k)} 體力並把 12 顆點心變薄荷糖`],
@@ -26,7 +28,8 @@ const INFO: Record<PetId, [name: string, note: (k: number) => string]> = {
 };
 
 export const PETS = Object.fromEntries(PENGUIN_IDS.map((id) => {
-  const [name, note] = INFO[id];
+  const pet = castOf(id)?.pet;
+  const [name, note] = pet ? [pet.name, (k: number) => fillNote(pet.note, pet.skill, k)] : INFO[id as ClassicId];
   return [id, { name, note, rarity: PENGUINS[id].rarity, apply: (s, k) => { s.petSkill = { id, k }; } } satisfies Perk];
 })) as unknown as Record<PetId, Perk>;
 

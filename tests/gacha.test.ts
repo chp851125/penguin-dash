@@ -56,7 +56,7 @@ describe('抽角色', () => {
     const save = rich();
     const rng = makeRng(8);
     let crumbs = 0;
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 3000; i++) {
       const [p] = draw(save, 'penguin', 1, rng)!;
       expect(p.crumbs).toBe(p.isNew ? 0 : CRUMBS[p.rarity]);
       crumbs += p.crumbs;

@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { progress } from '../progress';
-import { Button, confirm, panel, soundButton, text, toast } from './ui';
+import { Button, confirm, panel, soundButton, text, toast, toggleStorage } from './ui';
 
 export class SettingsScene extends Phaser.Scene {
   constructor() {
@@ -34,18 +34,7 @@ export class SettingsScene extends Phaser.Scene {
     const paint = (): void => {
       button.setLabel(progress.enabled ? '開啟' : '關閉').setColor(progress.enabled ? 0x35cdb0 : 0x8f95c4);
     };
-    const button = new Button(this, 758, y, '', () => {
-      if (!progress.enabled) {
-        progress.setEnabled(true);
-        paint();
-        toast(this, '已把目前進度存起來');
-        return;
-      }
-      confirm(this, '關閉儲存紀錄？', '這台裝置上的遊戲存檔會被刪除。\n目前進度可以繼續玩，但關掉網頁後就會消失。', '關閉並刪除', () => {
-        progress.setEnabled(false);
-        paint();
-      });
-    }, { w: 130, h: 46 });
+    const button = new Button(this, 758, y, '', () => toggleStorage(this, paint), { w: 130, h: 46 });
     paint();
   }
 

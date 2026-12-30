@@ -123,6 +123,55 @@ export function toast(scene: Phaser.Scene, message: string): void {
   scene.tweens.add({ targets: t, alpha: 0, y: t.y - 24, delay: 1500, duration: 400, onComplete: () => t.destroy() });
 }
 
+/** 是否有彈出視窗開著 */
+export const dialogOpen = (scene: Phaser.Scene): boolean => scene.children.list.some((o) => 'depth' in o && o.depth === DIALOG_DEPTH);
+
+/** 切換「儲存紀錄」；關閉前先確認，完成後呼叫 onChange */
+export function toggleStorage(scene: Phaser.Scene, onChange: () => void): void {
+  if (!progress.enabled) {
+    progress.setEnabled(true);
+    onChange();
+    toast(scene, '已把目前進度存起來');
+    return;
+  }
+  confirm(scene, '關閉儲存紀錄？', '這台裝置上的遊戲存檔會被刪除。\n目前進度可以繼續玩，但關掉網頁後就會消失。', '關閉並刪除', () => {
+    progress.setEnabled(false);
+    onChange();
+  });
+}
+
+/** 「儲存紀錄」的快捷開關：膠囊外框、有眼睛的滑鈕，右邊標示開或關 */
+export function recordSwitch(scene: Phaser.Scene, x: number, y: number): Phaser.GameObjects.Container {
+  const [w, h] = [172, 44];
+  const face = scene.add.graphics();
+  const state = text(scene, 60, 0, '', { size: 17 });
+  const paint = (): void => {
+    const on = progress.enabled;
+    const tint = on ? 0x8fe3cf : 0xd3d6ea;
+    const knob = on ? -39 : -63;
+    face.clear();
+    face.fillStyle(0x2c2f63).fillRoundedRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 11, h / 2 + 4);
+    face.fillStyle(0xffffff).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    face.fillStyle(0x2c2f63).fillRoundedRect(-78, -15, 54, 30, 15);
+    face.fillStyle(tint).fillRoundedRect(-75, -12, 48, 24, 12);
+    face.fillStyle(0x2c2f63).fillCircle(knob, 0, 15);
+    face.fillStyle(0xffffff).fillCircle(knob, 0, 12);
+    face.fillStyle(0x2c2f63).fillCircle(knob - 4, 0, 2.4).fillCircle(knob + 4, 0, 2.4);
+    face.fillStyle(tint).fillRoundedRect(44, -13, 32, 26, 9);
+    state.setText(on ? '開' : '關');
+  };
+  const box = scene.add.container(x, y, [face, text(scene, 10, 0, '紀錄', { size: 20 }), state]).setSize(w, h).setInteractive({ useHandCursor: true });
+  box.on('pointerdown', () => box.setScale(0.94));
+  box.on('pointerout', () => box.setScale(1));
+  box.on('pointerup', () => {
+    box.setScale(1);
+    sound.play('click');
+    toggleStorage(scene, paint);
+  });
+  paint();
+  return box;
+}
+
 /** 音樂或音效的開關按鈕 */
 export function soundButton(scene: Phaser.Scene, x: number, y: number, kind: 'music' | 'sfx', w = 130): Button {
   const paint = (on: boolean): void => {

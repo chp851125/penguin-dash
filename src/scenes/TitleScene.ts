@@ -9,7 +9,7 @@ import { mapById } from '../core/maps';
 import { progress } from '../progress';
 import { goLandscape } from '../screen';
 import { MapView } from './MapView';
-import { Button } from './ui';
+import { Button, dialogOpen, recordSwitch } from './ui';
 
 export class TitleScene extends Phaser.Scene {
   private map!: MapView;
@@ -47,7 +47,10 @@ export class TitleScene extends Phaser.Scene {
     new Button(this, GAME_WIDTH / 2 - 230, 484, '收藏與升級', () => this.scene.start('Collection'), { w: 170, h: 52, color: 0x35cdb0 });
     new Button(this, GAME_WIDTH / 2 + 230, 484, '扭蛋機', () => this.scene.start('Gacha'), { w: 170, h: 52, color: 0xffa032 });
     new Button(this, GAME_WIDTH - 70, 40, '設定', () => this.scene.start('Settings'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
-    this.input.keyboard?.once('keydown-SPACE', start);
+    recordSwitch(this, 104, 40);
+    this.input.keyboard?.on('keydown-SPACE', () => {
+      if (!dialogOpen(this)) start();
+    });
   }
 
   update(time: number): void {

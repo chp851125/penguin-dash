@@ -16,6 +16,8 @@ export interface SaveData {
   coins: number;
   /** 糖屑：重複角色換來的升級材料 */
   crumbs: number;
+  /** 票券：每抽一次扭蛋得一張，可以換指定的企鵝或搭檔 */
+  tickets: number;
   /** 各地圖最高分 */
   best: Record<string, number>;
   /** 已解鎖的地圖與上次選的地圖 */
@@ -38,7 +40,7 @@ export interface SaveData {
 }
 
 export const newSave = (): SaveData => ({
-  version: SAVE_VERSION, coins: START_COINS, crumbs: 0, best: {}, maps: ['cupcake'], map: 'cupcake',
+  version: SAVE_VERSION, coins: START_COINS, crumbs: 0, tickets: 0, best: {}, maps: ['cupcake'], map: 'cupcake',
   penguins: { bobo: 1 }, pets: { bobo: 1 }, penguin: 'bobo', relay: null, pet: 'bobo', treasures: {}, equipped: [], sound: { music: true, sfx: true }, pity: { penguin: 0, pet: 0 },
 });
 
@@ -93,6 +95,8 @@ export function parseSave(input: unknown): SaveData {
   need(isRecord(raw.best) && Object.values(raw.best).every(isCount), '最高分資料不正確');
   need(Array.isArray(raw.maps) && raw.maps.every(isMap), '地圖資料不正確');
   need(isRecord(raw.pity) && isCount(raw.pity.penguin) && isCount(raw.pity.pet), '抽獎資料不正確');
+  // 票券是後來加的，舊存檔沒有這一欄
+  need(isCount(raw.tickets ?? 0), '票券數量不正確');
   const penguins = levels(raw.penguins, isPenguin, 'bobo');
   const pets = levels(raw.pets, isPet, 'bobo');
   const maps = [...new Set<MapId>(['cupcake', ...(raw.maps as MapId[])])];
@@ -107,6 +111,7 @@ export function parseSave(input: unknown): SaveData {
     version: SAVE_VERSION,
     coins: raw.coins as number,
     crumbs: raw.crumbs as number,
+    tickets: (raw.tickets ?? 0) as number,
     best: { ...(raw.best as Record<string, number>) },
     maps,
     map: isMap(raw.map) && maps.includes(raw.map) ? raw.map : 'cupcake',

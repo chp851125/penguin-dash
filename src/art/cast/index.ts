@@ -5,6 +5,10 @@ import { N_ART } from './n';
 import { R_ART } from './r';
 import { SR_ART } from './sr';
 import { SSR_ART } from './ssr';
+import { N2_ART } from './n2';
+import { R2_ART } from './r2';
+import { SR2_ART } from './sr2';
+import { SSR2_ART } from './ssr2';
 
 /** 一隻新企鵝需要的全部美術 */
 export interface CastArt {
@@ -16,8 +20,8 @@ export interface CastArt {
   emblem: (p: Pen) => void;
   /** 搭檔的跑步動畫 */
   pet: ArtDef[];
-  /** 飛行或乘坐時踩的東西，原點在企鵝腳底，寬 190、往下 80 */
+  /** 飛行或乘坐時踩的東西，原點在企鵝腳底，寬 240 以內、往下 80 */
   ride?: (p: Pen) => void;
 }
 
-export const CAST_ART: Record<CastId, CastArt> = { ...N_ART, ...R_ART, ...SR_ART, ...SSR_ART };
+export const CAST_ART: Record<CastId, CastArt> = { ...N_ART, ...R_ART, ...SR_ART, ...SSR_ART, ...N2_ART, ...R2_ART, ...SR2_ART, ...SSR2_ART };

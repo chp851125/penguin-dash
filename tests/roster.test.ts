@@ -22,6 +22,7 @@ function trigger(sim: Sim, side: Side, r: Recipe): SimEvent[] {
     sim.items = Array.from({ length: 20 }, (_, n) => ({ id: 5000 + n, kind: 'jelly' as const, x: sim.x + 200 + n * 40, h: 250 }));
     if (r.on === 'snack') sim.items.push({ id: 1, kind: 'jelly', x: sim.x, h: 30 });
     if (r.on === 'coin') sim.items.push({ id: 1, kind: 'coin', x: sim.x, h: 30 });
+    if (r.on === 'hurt') sim.skills.onHit();
     if (r.on === 'break') sim.smash(sim.obstacles[4], true);
     const jump = (r.on === 'jump' || r.on === 'double') && (sim.body.grounded || (sim.body.jumps === 1 && sim.body.v < 200));
     sim.advance(1 / 60, { jump, slide: r.on === 'slide' });
@@ -45,6 +46,8 @@ const check = (id: CastId, side: Side): void => {
   if (r.giant) expect(sim.giant).toBeGreaterThan(r.giant - 0.1);
   if (r.magnet) expect(sim.magnet).toBeGreaterThan(r.magnet - 0.1);
   if (r.shield) expect(sim.shield).toBe(true);
+  if (r.wipe) expect(sim.obstacles.every((o) => o.broken)).toBe(true);
+  if (r.coins) expect(sim.items.filter((i) => i.kind === 'coin').length).toBeGreaterThanOrEqual(r.coins[1]);
   if (r.gifts) expect(sim.items.some((i) => i.kind === r.gifts![0])).toBe(true);
   if (!r.time) return;
 
@@ -68,6 +71,27 @@ const check = (id: CastId, side: Side): void => {
   if (r.change) expect(sim.items[0].kind).toBe(treat);
   during(Math.min(2.2, r.time - 0.4));
   expect(events.some((e) => e.type === 'hit')).toBe(false);
+  if (r.boost) {
+    const was = sim.score;
+    sim.score += 1000;
+    during(0.01);
+    expect(sim.score - was).toBeGreaterThan(999 * (1 + r.boost));
+  }
+  if (r.chain) {
+    const gain = (): number => {
+      const was = sim.score;
+      sim.items = [{ id: 1, kind: 'jelly', x: sim.x, h: sim.body.h + 30 }];
+      during(0.01);
+      return sim.score - was;
+    };
+    const first = gain();
+    expect(gain() - first).toBeGreaterThan(r.chain * 0.9);
+  }
+  if (r.slash) {
+    sim.obstacles = [300, 500, 650].map((d, n) => ({ id: 9200 + n, kind: 'low' as const, x: sim.x + d, stretch: 1, broken: false }));
+    sim.skills.onJump(1);
+    expect(sim.obstacles.filter((o) => o.broken).length).toBe(r.slash);
+  }
   if (r.tick) expect(sim.score - before).toBeGreaterThan(r.tick * 1.5);
   if (r.mode === 'smash' || r.zap) expect(events.filter((e) => e.type === 'break').length).toBe(2);
   if (r.dodge) expect(events.filter((e) => e.type === 'dodge').length).toBe(2);
@@ -102,6 +126,14 @@ describe('新角色', () => {
       expect(sim.items.filter((i) => i.kind === 'special').length, id).toBeGreaterThan(10);
       expect(sim.dash > 0 || sim.obstacles.filter((o) => o.broken).length >= 2, id).toBe(true);
     }
+  });
+
+  it('連續沒受傷的進度，一受傷就歸零', () => {
+    const sim = arena('dino', 'skill');
+    for (let i = 0; i < 300; i++) sim.advance(1 / 60, { jump: false, slide: false });
+    expect(sim.skills.progress).toBeGreaterThan(0.2);
+    sim.skills.onHit();
+    expect(sim.skills.progress).toBe(0);
   });
 
   it('復活能力每場只有一次', () => {

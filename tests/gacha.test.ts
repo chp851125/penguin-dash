@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CRUMBS, draw, ODDS, PITY, PRICE } from '../src/core/gacha';
+import { CRUMBS, draw, exchange, ODDS, PITY, PRICE, TICKETS } from '../src/core/gacha';
 import { MAPS, unlockByScore } from '../src/core/maps';
 import { PENGUIN_IDS } from '../src/core/penguins';
 import { makeRng } from '../src/core/rng';
@@ -52,11 +52,26 @@ describe('抽角色', () => {
     expect(save.pity.pet).toBe(0);
   });
 
+  it('每抽一次得一張票券，可以換指定的夥伴', () => {
+    const save = rich();
+    draw(save, 'penguin', 10, makeRng(2));
+    draw(save, 'pet', 1, makeRng(2));
+    expect(save.tickets).toBe(11);
+    save.penguins = { bobo: 1 };
+    expect(exchange(save, 'penguin', 'dragon')).toBe(false);
+    save.tickets = TICKETS.SSR + 3;
+    expect(exchange(save, 'penguin', 'bobo')).toBe(false);
+    expect(exchange(save, 'penguin', 'unknown')).toBe(false);
+    expect(save.tickets).toBe(TICKETS.SSR + 3);
+    expect(exchange(save, 'penguin', 'dragon')).toBe(true);
+    expect([save.tickets, save.penguins.dragon]).toEqual([3, 1]);
+  });
+
   it('新的加入收藏，重複的換成糖屑', () => {
     const save = rich();
     const rng = makeRng(8);
     let crumbs = 0;
-    for (let i = 0; i < 3000; i++) {
+    for (let i = 0; i < 9000; i++) {
       const [p] = draw(save, 'penguin', 1, rng)!;
       expect(p.crumbs).toBe(p.isNew ? 0 : CRUMBS[p.rarity]);
       crumbs += p.crumbs;

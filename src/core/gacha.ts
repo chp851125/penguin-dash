@@ -8,6 +8,8 @@ export const PRICE = { one: 300, ten: 2700 } as const;
 export const ODDS: Record<Rarity, number> = { N: 0.6, R: 0.27, SR: 0.1, SSR: 0.03 };
 /** 重複時換成的糖屑 */
 export const CRUMBS: Record<Rarity, number> = { N: 5, R: 15, SR: 40, SSR: 100 };
+/** 用票券換一個指定的夥伴要幾張 */
+export const TICKETS: Record<Rarity, number> = { N: 8, R: 20, SR: 50, SSR: 100 };
 /** 連續這麼多抽沒有 SR 以上，最後一抽必為 SR 以上 */
 export const PITY = 30;
 
@@ -35,6 +37,7 @@ export function draw(save: SaveData, machine: Machine, count: 1 | 10, rng: Rng):
   const cost = count === 10 ? PRICE.ten : PRICE.one;
   if (save.coins < cost) return null;
   save.coins -= cost;
+  save.tickets += count;
   const owned: Record<string, number | undefined> = machine === 'penguin' ? save.penguins : save.pets;
   const prizes: Prize[] = [];
   for (let i = 0; i < count; i++) {
@@ -51,4 +54,14 @@ export function draw(save: SaveData, machine: Machine, count: 1 | 10, rng: Rng):
     prizes.push({ id, rarity, isNew, crumbs });
   }
   return prizes;
+}
+
+/** 用票券換還沒有的夥伴；票券不足或已經有了就回傳 false 且不更動 */
+export function exchange(save: SaveData, machine: Machine, id: string): boolean {
+  const perk = POOL[machine].find(([key]) => key === id)?.[1];
+  const owned: Record<string, number | undefined> = machine === 'penguin' ? save.penguins : save.pets;
+  if (!perk || owned[id] || save.tickets < TICKETS[perk.rarity]) return false;
+  save.tickets -= TICKETS[perk.rarity];
+  owned[id] = 1;
+  return true;
 }

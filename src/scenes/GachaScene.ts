@@ -77,6 +77,7 @@ export class GachaScene extends Phaser.Scene {
     (Object.keys(RARITY_COLOR) as Rarity[]).forEach((r) => bake(this, `capsule-${r}`, capsule(hex(RARITY_COLOR[r]))));
     new Button(this, 74, 42, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
     (Object.keys(MACHINES) as Machine[]).forEach((m, i) => new Button(this, 226 + i * 150, 42, MACHINES[m].name, () => this.scene.restart({ machine: m }), { w: 136, h: 44, size: 19, color: m === this.machine ? 0xff5f8a : 0x8f95c4 }));
+    new Button(this, 526, 42, '票券兌換', () => this.scene.start('Collection', { tab: this.machine }), { w: 136, h: 44, size: 19, color: 0x35cdb0 });
     this.refreshCoins = coinBadge(this);
 
     const { art } = MACHINES[this.machine];
@@ -92,7 +93,7 @@ export class GachaScene extends Phaser.Scene {
       text(this, x, 196, `${Math.round(ODDS[r] * 100)}%`, { size: 20 });
     });
     text(this, 690, 246, '十連至少一個 R 以上。重複的會換成糖屑，用來升級。', { size: 16, wrap: 340, color: '#6a6fa8' });
-    this.pityText = text(this, 690, 298, '', { size: 16, color: '#ff5f8a' });
+    this.pityText = text(this, 690, 296, '', { size: 16, color: '#ff5f8a' });
     const n = (v: number): string => v.toLocaleString('en-US');
     new Button(this, 690, 386, `抽 1 次　${n(PRICE.one)} 金幣`, () => this.pull(1), { w: 320, h: 58, size: 23 });
     new Button(this, 690, 464, `抽 10 次　${n(PRICE.ten)} 金幣`, () => this.pull(10), { w: 320, h: 58, size: 23, color: 0xffa032 });
@@ -101,7 +102,7 @@ export class GachaScene extends Phaser.Scene {
 
   private refresh(): void {
     this.refreshCoins();
-    this.pityText.setText(`再抽 ${PITY - progress.data.pity[this.machine]} 次內必得 SR 以上`);
+    this.pityText.setText(`再抽 ${PITY - progress.data.pity[this.machine]} 次內必得 SR 以上\n票券 ${progress.data.tickets.toLocaleString('en-US')} 張（每抽 1 次得 1 張）`);
   }
 
   private pull(count: 1 | 10): void {

@@ -21,12 +21,16 @@ export interface Burst {
   giant?: number;
   magnet?: number;
   shield?: boolean;
+  /** 震碎眼前所有障礙 */
+  wipe?: boolean;
+  /** 排成形狀的金幣，數量隨等級增加 */
+  coins?: readonly [Shape, number];
 }
 
 /** 用資料描述的技能：新角色只要填表，不必另外寫程式 */
 export interface Recipe extends Burst {
-  /** 累積什麼來發動：秒數、跳躍、二段跳、滑行秒數、點心、金幣、公尺、打碎障礙；never 只有常駐或復活效果 */
-  on: 'time' | 'jump' | 'double' | 'slide' | 'snack' | 'coin' | 'run' | 'break' | 'never';
+  /** 累積什麼來發動：秒數、跳躍、二段跳、滑行秒數、點心、金幣、公尺、打碎障礙、連續沒受傷的秒數、受傷次數；never 只有常駐或復活效果 */
+  on: 'time' | 'jump' | 'double' | 'slide' | 'snack' | 'coin' | 'run' | 'break' | 'safe' | 'hurt' | 'never';
   need: number;
   /** 專屬點心每顆的分數 */
   score?: number;
@@ -45,6 +49,12 @@ export interface Recipe extends Burst {
   dodge?: number;
   /** 期間每跳一下打出幾顆點心 */
   bounce?: number;
+  /** 期間每跳一下震碎幾個障礙 */
+  slash?: number;
+  /** 期間得到的分數再加成多少比例 */
+  boost?: number;
+  /** 期間每吃一顆點心，加分就多疊一層 */
+  chain?: number;
   /** 期間體力少扣的比例 */
   calm?: number;
   /** 結束時再做一次 */
@@ -61,11 +71,14 @@ const n = (v: number): string => String(Math.round(v * 10) / 10);
 export const fillNote = (note: string, r: Recipe, k: number): string => note.replace(/\{(\w+)\}/g, (_, key: string) => {
   if (key === 'need' || key === 'time') return n(r[key] ?? 0);
   if (key === 'calm') return String(Math.round(Math.min(0.8, (r.calm ?? 0) * k) * 100));
+  if (key === 'boost') return String(Math.round((r.boost ?? 0) * k * 100));
+  if (key === 'coins') return String(Math.round((r.coins ?? r.end?.coins ?? ['', 0])[1] * k));
   if (key === 'heal') return n((r.heal ?? r.end?.heal ?? 0) * k);
-  return n((r[key as 'score' | 'tick' | 'dodge' | 'rescue'] ?? 0) * k);
+  return n((r[key as 'score' | 'tick' | 'dodge' | 'rescue' | 'chain'] ?? 0) * k);
 });
 
 const BOUNCES = 8;
+const CHAIN_MAX = 15;
 
 export function shapePoints(shape: Shape, count: number): { x: number; h: number }[] {
   return Array.from({ length: count }, (_, i) => {
@@ -89,6 +102,8 @@ export class Performer {
   gauge = 0;
   private turn = 0;
   private bounced = 0;
+  private chained = 0;
+  private lastScore = 0;
   private rescued = false;
   private readonly sim: Sim;
 
@@ -127,6 +142,7 @@ export class Performer {
     const { sim, recipe } = this;
     if (recipe.shield && sim.shield) return;
     this.count('time', dt * rate);
+    this.count('safe', dt);
     this.count('run', (sim.speed * dt) / 10);
     if (sim.body.sliding) this.count('slide', dt);
     if (this.gauge < recipe.need || sim.bubble > 0 || !this.useful()) return;
@@ -139,10 +155,25 @@ export class Performer {
   jumped(stage: number): void {
     this.count('jump');
     if (stage === 2) this.count('double');
-    const { bounce = 0 } = this.recipe;
+    const { bounce = 0, slash = 0 } = this.recipe;
+    if (this.active > 0 && slash) this.host.ahead(700, 30).slice(0, slash).forEach((o) => this.sim.smash(o, true));
     if (this.active <= 0 || !bounce || this.bounced >= BOUNCES) return;
     this.bounced += 1;
     for (let i = 0; i < bounce; i++) this.sim.addItem(this.treat, this.sim.x + 330 + i * 50, 60 + i * 50);
+  }
+
+  /** 受傷或掉進斷層 */
+  hurt(): void {
+    if (this.recipe.on === 'safe') this.gauge = 0;
+    this.count('hurt');
+  }
+
+  /** 吃到點心：連鎖中越吃越多分 */
+  ate(): void {
+    this.count('snack');
+    if (this.active <= 0 || !this.recipe.chain) return;
+    this.chained = Math.min(CHAIN_MAX, this.chained + 1);
+    this.sim.score += this.recipe.chain * this.k * this.chained;
   }
 
   blocked(): void {
@@ -161,17 +192,19 @@ export class Performer {
 
   /** 只針對障礙或點心的技能，前方沒有目標時先等著 */
   private useful(): boolean {
-    const { morph, smash, swap, rain, gifts, heal, dash, giant, magnet, shield, time } = this.recipe;
-    if (rain || gifts || heal || dash || giant || magnet || shield || time) return true;
-    return Boolean(((morph || smash) && this.host.ahead(800, 60).length) || (swap && this.host.snacksAhead(1000)));
+    const { morph, smash, swap, rain, gifts, heal, dash, giant, magnet, shield, time, wipe, coins } = this.recipe;
+    if (rain || coins || gifts || heal || dash || giant || magnet || shield || time) return true;
+    return Boolean(((morph || smash || wipe) && this.host.ahead(800, 60).length) || (swap && this.host.snacksAhead(1000)));
   }
 
   private burst(b: Burst): void {
     const { sim, host, treat } = this;
     if (b.morph) host.ahead(900, 60).slice(0, b.morph).forEach((o) => host.convert(o, treat, 3));
     if (b.smash) host.ahead(800, 60).slice(0, b.smash).forEach((o) => sim.smash(o, true));
+    if (b.wipe) host.ahead(900, 30).forEach((o) => sim.smash(o, true));
     if (b.swap) host.swap(treat, 1000, b.swap);
     if (b.rain) shapePoints(...b.rain).forEach(({ x, h }) => sim.addItem(treat, sim.x + 400 + x, h));
+    if (b.coins) shapePoints(b.coins[0], Math.round(b.coins[1] * this.k)).forEach(({ x, h }) => sim.addItem('coin', sim.x + 420 + x, h));
     if (b.gifts) sim.addItem(b.gifts[this.turn++ % b.gifts.length], sim.x + 540, 90);
     if (b.heal) sim.heal(b.heal * this.k);
     if (b.dash) sim.dash = Math.max(sim.dash, b.dash);
@@ -184,6 +217,8 @@ export class Performer {
     const { sim, recipe } = this;
     this.active = time;
     this.bounced = 0;
+    this.chained = 0;
+    this.lastScore = sim.score;
     if (this.flying) Object.assign(sim.body, { grounded: false, sliding: false, v: 380, jumps: 0 });
     if (!recipe.stream) return;
     const end = sim.speed * time;
@@ -197,6 +232,10 @@ export class Performer {
     const { sim, host, recipe } = this;
     this.active = Math.max(0, this.active - dt);
     if (recipe.tick) sim.score += recipe.tick * this.k * dt;
+    if (recipe.boost) {
+      sim.score += Math.max(0, sim.score - this.lastScore) * recipe.boost * this.k;
+      this.lastScore = sim.score;
+    }
     if (recipe.change) host.swap(this.treat, 700);
     if (recipe.zap) host.passed(dt).forEach((o) => sim.smash(o, true));
     else if (recipe.dodge) host.passed(dt).forEach((o) => this.dodge(o));

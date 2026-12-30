@@ -1,6 +1,6 @@
 import { levelOf } from './upgrade';
-import { MAX_LEVEL, type SaveData } from './save';
-import { PENGUIN_IDS, PENGUINS, type PenguinId } from './penguins';
+import type { SaveData } from './save';
+import { MAX_LEVEL, PENGUIN_IDS, PENGUINS, type PenguinId, type Rarity } from './penguins';
 import { PETS, type PetId } from './pets';
 import { MAPS } from './maps';
 import { MEDALS, medalCount } from './medals';
@@ -34,6 +34,15 @@ const count = (list: object): number => Object.keys(list).length;
 const ssr = (save: SaveData): number =>
   Object.keys(save.penguins).filter((id) => PENGUINS[id as PenguinId].rarity === 'SSR').length
   + Object.keys(save.pets).filter((id) => PETS[id as PetId].rarity === 'SSR').length;
+/** 這個稀有度有幾隻升到指定等級 */
+const raised = (kind: 'penguin' | 'pet', rarity: Rarity, level: number): Achievement['now'] => (save) =>
+  PENGUIN_IDS.filter((id) => PENGUINS[id].rarity === rarity && levelOf(save, kind, id) >= level).length;
+/** 企鵝和專屬搭檔都到指定等級的組數 */
+const pairs = (level: number): Achievement['now'] => (save) =>
+  PENGUIN_IDS.filter((id) => levelOf(save, 'penguin', id) >= level && levelOf(save, 'pet', id) >= level).length;
+const levels = (save: SaveData): number =>
+  [save.penguins, save.pets].reduce((sum, shelf) => sum + Object.values(shelf).reduce((a, b) => a + b, 0), 0);
+const all = (rarity: Rarity): number => PENGUIN_IDS.filter((id) => PENGUINS[id].rarity === rarity).length;
 const maxed = (save: SaveData): number =>
   (['penguin', 'pet', 'treasure'] as const).reduce((sum, kind) => {
     const ids = Object.keys({ penguin: save.penguins, pet: save.pets, treasure: save.treasures }[kind]);
@@ -54,11 +63,9 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   ...family('run', 'flawless', (g) => `從起點連續跑 ${g} 公尺沒受傷`, record('flawless'), [
     [400, '身手俐落', { coins: 200 }], [1000, '毫髮無傷', { coins: 800 }], [2000, '零失誤', { coins: 2500 }]]),
   ...family('run', 'score', (g) => `單場拿到 ${g} 分`, (save) => Math.max(0, ...Object.values(save.best)), [
-    [3000, '小有成績', { coins: 200 }], [8000, '分數高手', { coins: 800 }], [15000, '分數大師', { coins: 2000 }], [30000, '傳說跑者', { coins: 5000 }]]),
+    [3000, '小有成績', { coins: 200 }], [8000, '分數高手', { coins: 800 }], [15000, '分數大師', { coins: 2000 }], [30000, '傳說跑者', { coins: 5000 }], [50000, '超越極限', { coins: 8000, tickets: 20 }]]),
   ...family('map', 'maps', (g) => `開放 ${g} 張地圖`, (save) => save.maps.length, [
     [3, '出門走走', { coins: 300 }], [8, '背包客', { coins: 1200 }], [16, '走遍天下', { coins: 4000, tickets: 20 }], [MAPS.length, '世界地圖完成', { coins: 8000, tickets: 40 }]]),
-  ...family('map', 'trials', (g) => `沒受傷突破 ${g} 次難關`, record('trials'), [
-    [1, '難不倒我', { coins: 200 }], [20, '破關好手', { coins: 1000, tickets: 5 }], [100, '難關剋星', { coins: 3000, tickets: 20 }]]),
   ...family('map', 'silvers', (g) => `${g} 張地圖拿到銀牌以上`, (save) => medalCount(save, 2), [
     [5, '銀光閃閃', { tickets: 10 }], [15, '銀色旅程', { tickets: 25 }], [MAPS.length, '滿天銀星', { tickets: 60 }]]),
   ...family('map', 'golds', (g) => `${g} 張地圖拿到金牌`, (save) => medalCount(save, 3), [
@@ -86,9 +93,37 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   ...family('collect', 'ssr', (g) => `擁有 ${g} 個 SSR 夥伴`, ssr, [
     [1, '閃閃發光', { tickets: 10 }], [10, '星光大道', { tickets: 40 }]]),
   ...family('grow', 'upgrades', (g) => `升級 ${g} 次`, record('upgrades'), [
-    [5, '越來越強', { crumbs: 30 }], [50, '認真培養', { crumbs: 120 }]]),
+    [5, '越來越強', { crumbs: 30 }], [50, '認真培養', { crumbs: 120 }], [250, '教練級', { crumbs: 400, tickets: 10 }], [1000, '一代宗師', { crumbs: 1200, tickets: 40 }]]),
   ...family('grow', 'maxed', (g) => `把 ${g} 個夥伴或寶物升到滿級`, maxed, [
-    [1, '登峰造極', { crumbs: 150 }], [10, '冠軍隊伍', { crumbs: 500 }]]),
+    [1, '登峰造極', { crumbs: 150 }], [10, '冠軍隊伍', { crumbs: 500 }], [40, '明星陣容', { crumbs: 1500, tickets: 40 }], [120, '最強大家族', { coins: 20000, tickets: 100 }]]),
+  ...family('grow', 'levels', (g) => `所有企鵝和搭檔的等級加起來 ${g} 級`, levels, [
+    [40, '一起長大', { crumbs: 60 }], [150, '步步高升', { crumbs: 200 }], [500, '百花齊放', { crumbs: 600, tickets: 15 }], [1500, '雨露均霑', { crumbs: 1500, tickets: 50 }]]),
+  // 稀有度低的也值得練：各自有成就，N 和 R 的獎勵相對花費更划算
+  ...family('grow', 'raise-n', (g) => `${g} 隻 N 企鵝升到 5 級以上`, raised('penguin', 'N', 5), [
+    [3, '小兵立大功', { coins: 1000, crumbs: 60 }], [10, '平民英雄', { coins: 3000, crumbs: 200 }], [all('N'), '人人有功練', { coins: 8000, crumbs: 500 }]]),
+  ...family('grow', 'max-n', (g) => `${g} 隻 N 企鵝升到滿級`, raised('penguin', 'N', MAX_LEVEL), [
+    [1, '不靠稀有度', { coins: 2000, crumbs: 120, tickets: 5 }], [5, '草根天團', { coins: 7000, crumbs: 450, tickets: 20 }],
+    [15, '逆襲軍團', { coins: 15000, crumbs: 1000, tickets: 50 }], [all('N'), 'N 的奇蹟', { coins: 30000, crumbs: 2000, tickets: 100 }]]),
+  ...family('grow', 'pet-n', (g) => `${g} 隻 N 搭檔升到滿級`, raised('pet', 'N', MAX_LEVEL), [
+    [1, '最佳小幫手', { coins: 2000, crumbs: 120, tickets: 5 }], [10, '小幫手聯盟', { coins: 10000, crumbs: 700, tickets: 30 }], [all('N'), '小小大力量', { coins: 25000, crumbs: 1500, tickets: 80 }]]),
+  ...family('grow', 'raise-r', (g) => `${g} 隻 R 企鵝升到 5 級以上`, raised('penguin', 'R', 5), [
+    [3, '後起之秀', { coins: 800, crumbs: 50 }], [15, '中堅力量', { coins: 3500, crumbs: 220 }], [all('R'), '堅強後盾', { coins: 9000, crumbs: 550 }]]),
+  ...family('grow', 'max-r', (g) => `${g} 隻 R 企鵝升到滿級`, raised('penguin', 'R', MAX_LEVEL), [
+    [1, '脫胎換骨', { coins: 1500, crumbs: 100, tickets: 5 }], [8, '黃金替補', { coins: 8000, crumbs: 500, tickets: 25 }], [all('R'), '綠葉成林', { coins: 30000, crumbs: 2000, tickets: 100 }]]),
+  ...family('grow', 'pet-r', (g) => `${g} 隻 R 搭檔升到滿級`, raised('pet', 'R', MAX_LEVEL), [
+    [1, '得力助手', { coins: 1500, crumbs: 100, tickets: 5 }], [10, '助手大隊', { coins: 9000, crumbs: 600, tickets: 25 }]]),
+  ...family('grow', 'max-sr', (g) => `${g} 隻 SR 企鵝升到滿級`, raised('penguin', 'SR', MAX_LEVEL), [
+    [1, '光芒初現', { coins: 1000, crumbs: 80, tickets: 5 }], [10, '群星匯聚', { coins: 7000, crumbs: 500, tickets: 30 }]]),
+  ...family('grow', 'max-ssr', (g) => `${g} 隻 SSR 企鵝升到滿級`, raised('penguin', 'SSR', MAX_LEVEL), [
+    [1, '傳說誕生', { coins: 1000, crumbs: 80, tickets: 5 }], [5, '傳說齊聚', { coins: 5000, crumbs: 400, tickets: 30 }]]),
+  ...family('grow', 'pair', (g) => `${g} 組企鵝和專屬搭檔都升到滿級`, pairs(MAX_LEVEL), [
+    [1, '形影不離', { crumbs: 200, tickets: 10 }], [10, '黃金拍檔', { crumbs: 1000, tickets: 40 }], [40, '默契滿分', { crumbs: 3000, tickets: 120 }]]),
+  ...family('grow', 'score-n', (g) => `只用 N 企鵝，單場拿到 ${g} 分`, record('scoreN'), [
+    [8000, '小波也能跑', { coins: 800 }], [20000, 'N 的逆襲', { coins: 2500, tickets: 10 }], [30000, '平凡的傳奇', { coins: 6000, tickets: 30 }]]),
+  ...family('grow', 'score-r', (g) => `只用 R 企鵝，單場拿到 ${g} 分`, record('scoreR'), [
+    [10000, '穩紮穩打', { coins: 800 }], [25000, '銀翼飛馳', { coins: 2500, tickets: 10 }], [36000, 'R 的榮耀', { coins: 6000, tickets: 30 }]]),
+  ...family('grow', 'max-treasures', (g) => `${g} 件寶物升到滿級`, (save) => TREASURE_IDS.filter((id) => levelOf(save, 'treasure', id) >= MAX_LEVEL).length, [
+    [2, '神兵利器', { coins: 2000 }], [10, '寶物大師', { coins: 8000, tickets: 20 }], [TREASURE_IDS.length, '傳家之寶', { coins: 25000, tickets: 60 }]]),
   ...family('collect', 'treasures', (g) => `擁有 ${g} 件寶物`, (save) => count(save.treasures), [
     [3, '尋寶新手', { coins: 500 }], [TREASURE_IDS.length, '寶物館長', { coins: 5000 }]]),
   // 每張地圖各自的銅、銀、金牌
@@ -128,7 +163,6 @@ export class RunLog {
       else if (e.type === 'break') this.add('breaks');
       else if (e.type === 'bonus') this.add('bonus');
       else if (e.type === 'fall') this.add('falls');
-      else if (e.type === 'trialClear') this.add('trials');
       else if (e.type === 'pickup' && isSnack(e.kind)) this.add('snacks');
       if (e.type === 'hit' || e.type === 'fall') this.firstHit ??= sim.meters;
     }
@@ -143,6 +177,10 @@ export class RunLog {
     const total = { ...this.sum, runs: 1, meters: sim.meters, coins: sim.earned };
     for (const [id, v] of Object.entries(total) as [RecordId, number][]) r[id] = (r[id] ?? 0) + v;
     r.far = Math.max(r.far ?? 0, sim.meters);
+    // 有接力時兩隻都要是同一個稀有度
+    const team = new Set([save.penguin, ...(save.relay ? [save.relay] : [])].map((id) => PENGUINS[id].rarity));
+    if (team.size === 1 && team.has('N')) r.scoreN = Math.max(r.scoreN ?? 0, sim.total);
+    if (team.size === 1 && team.has('R')) r.scoreR = Math.max(r.scoreR ?? 0, sim.total);
     r.flawless = Math.max(r.flawless ?? 0, this.firstHit ?? sim.meters);
   }
 }

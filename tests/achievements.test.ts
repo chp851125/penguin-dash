@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS, claim, claimable, GROUP_NAME, listAchievements, RunLog, stateOf, type Group } from '../src/core/achievements';
+import { MAX_LEVEL, PENGUIN_IDS } from '../src/core/penguins';
 import { newSave, parseSave } from '../src/core/save';
+import { TREASURE_IDS } from '../src/core/treasures';
 import { block, emptySim } from './arena';
 
 const get = (id: string) => ACHIEVEMENTS.find((a) => a.id === id)!;
@@ -49,10 +51,46 @@ describe('成就', () => {
   });
 });
 
+describe('養成成就', () => {
+  it('每種稀有度的養成都有成就，門檻不超過實際數量', () => {
+    const save = newSave();
+    for (const id of PENGUIN_IDS) save.penguins[id] = save.pets[id] = MAX_LEVEL;
+    for (const id of TREASURE_IDS) save.treasures[id] = MAX_LEVEL;
+    const grow = ACHIEVEMENTS.filter((a) => a.group === 'grow' && !/^(upgrades|score)/.test(a.id));
+    expect(grow.length).toBeGreaterThan(30);
+    for (const a of grow) expect(a.now(save), a.id).toBeGreaterThanOrEqual(a.goal);
+  });
+
+  it('練滿 N 企鵝不會算到別的稀有度', () => {
+    const save = newSave();
+    save.penguins.bobo = MAX_LEVEL;
+    const done = claimable(save).map((a) => a.id);
+    expect(done).toContain('max-n-1');
+    expect(done).not.toContain('max-r-1');
+    expect(done).not.toContain('pair-1');
+    save.pets.bobo = MAX_LEVEL;
+    expect(claimable(save).map((a) => a.id)).toContain('pair-1');
+  });
+
+  it('只用 N 企鵝的紀錄：接力帶其他稀有度就不算', () => {
+    const sim = emptySim();
+    sim.score = 9000;
+    const save = newSave();
+    save.penguins.star = 1;
+    save.relay = 'star';
+    new RunLog().save(save, sim);
+    expect(save.records.scoreN).toBeUndefined();
+    save.relay = null;
+    new RunLog().save(save, sim);
+    expect(save.records.scoreN).toBe(sim.total);
+    expect(save.records.scoreR).toBeUndefined();
+  });
+});
+
 describe('成就篩選', () => {
   it('依狀態和分類篩選，兩種可以一起用；可領的排最前面', () => {
     const save = newSave();
-    save.best.cupcake = 13000;
+    save.best.cupcake = 26000;
     save.claimed = ['medal-cupcake-1'];
     const all = listAchievements(save);
     expect(all).toHaveLength(ACHIEVEMENTS.length);

@@ -65,9 +65,8 @@ export class MapSelectScene extends Phaser.Scene {
     const best = progress.data.best[map.id];
     const card = this.add.container(x, y, [
       panel(this, 0, 0, CARD.w, CARD.h),
-      text(this, 0, 19, map.name, { size: 20 }),
-      text(this, 0, 41, map.trial ? `難關：${map.trial.name}` : '', { size: 13, color: '#c0456a' }),
-      text(this, 0, 61, !open ? `${prev.name} ${map.goal / 1000}k 分` : best ? `最高 ${best.toLocaleString('en-US')}` : '還沒跑過', { size: 15, color: best ? C.ink : '#8f95c4' }),
+      text(this, 0, 23, map.name, { size: 20 }),
+      text(this, 0, 53, !open ? `${prev.name} ${map.goal / 1000}k 分` : best ? `最高 ${best.toLocaleString('en-US')}` : '還沒跑過', { size: 15, color: best ? C.ink : '#8f95c4' }),
       ...(open ? [this.medals(medalOn(progress.data, map.id))] : [text(this, 0, -44, '未解鎖', { size: 22, color: C.white, stroke: 8 })]),
     ]);
     list.add(card, CARD.h, {

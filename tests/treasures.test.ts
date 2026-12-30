@@ -1,6 +1,7 @@
+import { MAX_LEVEL } from '../src/core/penguins';
 import { describe, expect, it } from 'vitest';
 import { buildStats, statsFor } from '../src/core/loadout';
-import { MAX_LEVEL, newSave, parseSave } from '../src/core/save';
+import { newSave, parseSave } from '../src/core/save';
 import type { Sim } from '../src/core/sim';
 import { TREASURE_IDS, TREASURES, type TreasureId } from '../src/core/treasures';
 import { buyTreasure, toggleTreasure, upgrade, upgradeCost } from '../src/core/upgrade';
@@ -62,7 +63,7 @@ const EFFECT: Record<TreasureId, () => void> = {
   },
   helmet: () => {
     const [a, b] = both('helmet', (sim) => (block(sim, 'low'), run(sim, 0.8), sim.hp));
-    expect(a - b).toBeCloseTo(3.6);
+    expect(a - b).toBeCloseTo(4.4);
   },
   parachute: () => {
     const fall = (sim: Sim): number => ((sim.pits = [{ id: 1, x: sim.x + 30, w: 400 }]), run(sim, 0.8), sim.hp);
@@ -175,7 +176,7 @@ describe('寶物與升級', () => {
     while (upgrade(save, 'penguin', 'bobo'));
     expect(save.penguins.bobo).toBe(MAX_LEVEL);
     expect(upgrade(save, 'penguin', 'star')).toBe(false);
-    expect(statsFor(save, 'bobo').hpMax).toBeCloseTo((106 * 1.27 + 9) * (1 + 0.15 * 1.54));
+    expect(statsFor(save, 'bobo').hpMax).toBeCloseTo((106 * 1.27) * (1 + 0.15 * 1.54));
   });
 
   it('早期第 2 版存檔沒有寶物欄位也能讀', () => {

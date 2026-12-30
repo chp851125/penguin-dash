@@ -3,7 +3,7 @@ export const BASE_SPEED = 340;
 /** 速度倍率只由距離決定：越跑越快，同一張地圖的同一處每次都一樣 */
 export const MIN_PACE = 1.15;
 export const MAX_PACE = 2.1;
-export const paceAt = (x: number): number => Math.min(MAX_PACE, MIN_PACE + Math.max(0, x) / 65000);
+export const paceAt = (x: number): number => Math.min(MAX_PACE, MIN_PACE + Math.max(0, x) / 50000);
 /** 關卡拉長的幅度比速度小，所以越後面障礙越密 */
 export const stretchAt = (pace: number): number => 1 + (pace - 1) * 0.62;
 export const GRAVITY = 2600;

@@ -17,7 +17,7 @@ import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/m
 import type { ItemKind } from '../core/items';
 import type { ClassicId, PenguinId } from '../core/penguins';
 import { castOf } from '../core/roster';
-import { Sim, STARS_NEEDED, TRIAL_SCORE, type SimEvent } from '../core/sim';
+import { Sim, STARS_NEEDED, type SimEvent } from '../core/sim';
 import { isSnack } from '../core/skills';
 import { progress } from '../progress';
 import { Controls } from './Controls';
@@ -224,16 +224,6 @@ export class GameScene extends Phaser.Scene {
       case 'dodge':
         this.pop(`+${e.points}`, GROUND_Y - this.sim.body.h - 70, C.yellow);
         break;
-      case 'trial': {
-        const { trial } = this.mapDef;
-        sound.play('block');
-        if (trial) this.banner(`難關！${trial.name}`, trial.note, '#ff8f9f');
-        break;
-      }
-      case 'trialClear':
-        sound.play('record');
-        this.banner('難關突破！', `+${TRIAL_SCORE} 分、+${e.coins} 金幣`);
-        break;
       case 'rich':
         this.pop(`金幣變成 ×${e.rate.toFixed(1)}！`, GROUND_Y - this.sim.body.h - 110, C.yellow);
         break;
@@ -291,9 +281,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 畫面中央的大字 */
-  private banner(title: string, note: string, color: string = C.yellow): void {
+  private banner(title: string, note: string): void {
     const parts = [
-      text(this, GAME_WIDTH / 2, 170, title, { size: 52, color, stroke: 12 }),
+      text(this, GAME_WIDTH / 2, 170, title, { size: 52, color: C.yellow, stroke: 12 }),
       text(this, GAME_WIDTH / 2, 222, note, { size: 22, color: C.white, stroke: 7 }),
     ];
     parts.forEach((t) => t.setDepth(DEPTH.hud));

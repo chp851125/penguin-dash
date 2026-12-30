@@ -1,14 +1,15 @@
 import type { Box } from './body';
 
 /**
- * low 跳過、tall 二段跳、hang 左右擺動的垂掛物（滑行）、bob 上下浮動、drop 接近時從天而降、walk 迎面走來、fly 俯衝到頭部高度（滑行）、
+ * low 跳過、tall 跳到最高點或二段跳、stack 兩層疊高（一定要二段跳）、hang 左右擺動的垂掛物（滑行）、bob 上下浮動、drop 接近時從天而降、walk 迎面走來、fly 俯衝到頭部高度（滑行）、
  * ceil 上方的尖刺（只能小跳，二段跳會撞到）、dart 貼地飛來（跳過）、arrow 頭部高度飛來（滑行）、roll 滾過來的大球、pop 從地上冒出來
  */
-export type ObstacleKind = 'low' | 'tall' | 'hang' | 'bob' | 'drop' | 'walk' | 'fly' | 'ceil' | 'dart' | 'arrow' | 'roll' | 'pop';
+export type ObstacleKind = 'low' | 'tall' | 'stack' | 'hang' | 'bob' | 'drop' | 'walk' | 'fly' | 'ceil' | 'dart' | 'arrow' | 'roll' | 'pop';
 
 export const OBSTACLE_BOX: Record<ObstacleKind, { half: number; bottom: number; top: number }> = {
   low: { half: 23, bottom: 0, top: 52 },
   tall: { half: 20, bottom: 0, top: 126 },
+  stack: { half: 24, bottom: 0, top: 190 },
   hang: { half: 34, bottom: 66, top: 600 },
   bob: { half: 22, bottom: 0, top: 46 },
   drop: { half: 23, bottom: 0, top: 52 },
@@ -22,7 +23,7 @@ export const OBSTACLE_BOX: Record<ObstacleKind, { half: number; bottom: number; 
 };
 
 /** 打碎、變成點心時特效出現的高度 */
-export const effectHeight = (kind: ObstacleKind): number => ({ hang: 120, ceil: 290, fly: 90, arrow: 86 } as Partial<Record<ObstacleKind, number>>)[kind] ?? 50;
+export const effectHeight = (kind: ObstacleKind): number => ({ hang: 120, stack: 100, ceil: 290, fly: 90, arrow: 86 } as Partial<Record<ObstacleKind, number>>)[kind] ?? 50;
 
 const DROP_START = 430;
 const DROP_LAND = 230;

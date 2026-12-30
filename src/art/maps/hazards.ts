@@ -6,6 +6,7 @@ type Ceil = 'spike' | 'drip' | 'vine' | 'pipe';
 type Roll = 'swirl' | 'rock' | 'log' | 'snow' | 'gear' | 'fruit';
 type Shot = 'comet' | 'ball' | 'leaf' | 'bolt';
 type Pop = 'spike' | 'sprout' | 'toast' | 'flame' | 'bubble';
+type Stack = 'crate' | 'cake' | 'stone' | 'barrel' | 'jelly';
 /** 主色給地上與低空的機關，副色給頭部高度飛來的，一眼就分得出要跳還是要蹲 */
 type Style = readonly [main: string, accent: string, ceil: Ceil, roll: Roll, shot: Shot, pop: Pop];
 
@@ -151,6 +152,37 @@ const POP: Record<Pop, (p: Pen, color: string) => void> = {
   },
 };
 
+/** 兩層疊高的障礙由哪種東西疊成，跟著滾球的材質走才搭 */
+const STACK_OF: Record<Roll, Stack> = { swirl: 'cake', rock: 'stone', log: 'barrel', snow: 'stone', gear: 'crate', fruit: 'jelly' };
+
+/** 疊起來的其中一層：底部中央為原點，約 72x92 */
+const LAYER: Record<Stack, (p: Pen, color: string) => void> = {
+  crate: (p, c) => {
+    p.shape(rect(-34, -92, 68, 92, 9), c);
+    p.shape(rect(-23, -81, 46, 70, 5), '#fff0cf', 4);
+    [[-28, -86], [28, -86], [-28, -6], [28, -6]].forEach(([x, y]) => p.fill(ellipse(x, y, 6, 6), C.ink, 0.5));
+  },
+  cake: (p, c) => {
+    p.shape(rect(-33, -80, 66, 80, 10), '#ffe9c4');
+    p.fill(rect(-33, -28, 66, 11), c, 0.75);
+    form(p, 'M-37-72Q-37-92-20-92H20Q37-92 37-72Q37-56 27-56Q19-56 18-66Q17-50 6-50Q-6-50-7-64Q-9-56-19-56Q-37-54-37-72Z', c, 7);
+    p.shine(-20, -80, 14, 7, 0);
+  },
+  stone: (p, c) => {
+    form(p, 'M-32-2Q-40-22-34-46Q-40-74-24-88Q0-96 24-89Q40-76 34-48Q40-22 32-2Q0 4-32-2Z', c);
+    p.line(path('M-26-70L-14-80M22-18L30-30M-28-16L-18-10'), 5, C.ink, 0.3);
+  },
+  barrel: (p, c) => {
+    form(p, 'M-28 0Q-42-46-28-92H28Q42-46 28 0Z', c);
+    p.line(path('M-34-74H34M-34-18H34'), 9, '#ffe3b8');
+    p.line(path('M-34-80H34M-34-68H34M-34-24H34M-34-12H34'), 3, C.ink, 0.5);
+  },
+  jelly: (p, c) => {
+    form(p, 'M-36 0Q-34-60-26-80Q-20-92 0-92Q20-92 26-80Q34-60 36 0Z', c);
+    p.fill(path('M-24-14Q-23-56-16-72L-8-72Q-14-50-14-14Z'), W, 0.35);
+  },
+};
+
 export function hazards(id: MapId): Record<HazardKind, Look[]> {
   const [main, accent, ceil, roll, fly, pop] = STYLE[id];
   return {
@@ -158,6 +190,18 @@ export function hazards(id: MapId): Record<HazardKind, Look[]> {
     dart: [shot(fly, main)],
     arrow: [shot(fly, accent)],
     roll: [{ art: { w: 104, h: 104, ox: 52, oy: 52, draw: (p) => { ROLL[roll](p, main); p.shine(-20, -26, 16, 8); p.face(0, 0, 1.15, 'mad'); } } }],
+    stack: [{
+      art: {
+        w: 96, h: 214, ox: 48, oy: 204,
+        draw: (p) => {
+          const layer = LAYER[STACK_OF[roll]];
+          p.at(0, 2, 0, 1.03, () => layer(p, main));
+          p.at(0, -96, 0, 1, () => layer(p, accent));
+          p.face(0, -40, 0.95, 'mad');
+          p.face(0, -136, 0.95, 'mad');
+        },
+      },
+    }],
     pop: [{ art: { w: 96, h: 108, ox: 48, oy: 98, draw: (p) => POP[pop](p, main) } }],
   };
 }

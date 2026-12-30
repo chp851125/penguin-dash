@@ -53,9 +53,11 @@ const EFFECT: Record<ClassicId, () => void> = {
     const near = (): number => sim.items.filter((i) => i.kind === 'coin' && i.x > sim.x + 780 && i.x < sim.x + 1000 && Math.abs(i.h - 130) < 63).length;
     while (sim.x < FLOWER_GAP - 10) run(sim, 0.02);
     sim.items = [];
-    while (!sim.items.some((i) => i.kind === 'bigCoin')) run(sim, 0.02);
+    // 高的那枚才是技能送的，路上本來就有貼地的
+    const big = (): number => sim.items.filter((i) => i.kind === 'bigCoin' && i.h > 60).length;
+    while (!big()) run(sim, 0.02);
     expect(near()).toBe(6);
-    expect(sim.items.filter((i) => i.kind === 'bigCoin')).toHaveLength(1);
+    expect(big()).toBe(1);
   },
   lemon: () => {
     const sim = arena('lemon');

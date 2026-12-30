@@ -97,6 +97,25 @@ export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: n
   return g;
 }
 
+/** 銅、銀、金的主色與亮面 */
+const MEDAL_COLOR = [[0xd98a4e, 0xf2b27c], [0x9fb0c8, 0xeef4fb], [0xffc21f, 0xffe88a]] as const;
+
+/** 在 g 上畫一面獎牌；level 1 銅、2 銀、3 金。還沒拿到的只剩空框 */
+export function drawMedal(g: Phaser.GameObjects.Graphics, x: number, y: number, level: number, r = 11, owned = true): void {
+  if (!owned) {
+    g.lineStyle(2.5, 0xc3c7e0).strokeCircle(x, y, r - 1.5);
+    return;
+  }
+  const [base, light] = MEDAL_COLOR[level - 1];
+  g.fillStyle(0x2c2f63).fillCircle(x, y, r + 1.5);
+  g.fillStyle(base).fillCircle(x, y, r - 1);
+  const points = Array.from({ length: 10 }, (_, i) => {
+    const [t, d] = [(i * Math.PI) / 5 - Math.PI / 2, (r - 2) * (i % 2 ? 0.42 : 0.9)];
+    return new Phaser.Math.Vector2(x + Math.cos(t) * d, y + Math.sin(t) * d);
+  });
+  g.fillStyle(light).fillPoints(points, true);
+}
+
 /** 蓋住整個畫面的彈出視窗，底下的按鈕會被擋住。永遠在看得到的範圍正中央 */
 export function dialog(scene: Phaser.Scene, w: number, h: number, parts: (cx: number, cy: number) => Phaser.GameObjects.GameObject[]): Phaser.GameObjects.Container {
   const [cx, cy] = [GAME_WIDTH / 2, GAME_HEIGHT / 2];

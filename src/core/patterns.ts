@@ -1,6 +1,6 @@
-import type { ObstacleKind } from './obstacles';
+import { OBSTACLE_BOX, type ObstacleKind } from './obstacles';
 
-export type Tag = 'jump' | 'slide' | 'tall' | 'pit' | 'platform' | 'bob' | 'drop' | 'mix' | 'foe' | 'gap' | 'swarm' | 'roll' | 'pop';
+export type Tag = 'jump' | 'slide' | 'tall' | 'stack' | 'pit' | 'platform' | 'bob' | 'drop' | 'mix' | 'foe' | 'gap' | 'swarm' | 'roll' | 'pop';
 
 /** 軟糖排列：line 從 x 起一直線；arc 以 x 為中心的弧線，h 為弧頂高度 */
 export type Trail = readonly ['line' | 'arc', x: number, h: number, n: number];
@@ -20,9 +20,10 @@ export interface Pattern {
   slot?: readonly [x: number, h: number];
 }
 
-export const REST: Pattern = { id: 'rest', len: 420, level: 1, tag: 'jump', trails: [['line', 60, 26, 7]] };
+export const REST: Pattern = { id: 'rest', len: 340, level: 1, tag: 'jump', trails: [['line', 60, 26, 7]] };
 
-export const PATTERNS: readonly Pattern[] = [
+/** 手排的片段。實際使用前會先由 tighten 縮短空檔 */
+const DRAFTS: readonly Pattern[] = [
   // 跳
   { id: 'j1', len: 560, level: 1, tag: 'jump', obstacles: [['low', 280]], trails: [['arc', 280, 160, 7]], slot: [500, 60] },
   { id: 'j2', len: 900, level: 1, tag: 'jump', obstacles: [['low', 250], ['low', 640]], trails: [['arc', 250, 160, 7], ['arc', 640, 160, 7]], slot: [830, 60] },
@@ -144,7 +145,74 @@ export const PATTERNS: readonly Pattern[] = [
   { id: 'f9', len: 1180, level: 3, tag: 'platform', obstacles: [['low', 560, 100]], platforms: [[290, 100, 540]], trails: [['line', 310, 130, 4], ['arc', 560, 260, 5]], slot: [760, 170] },
   { id: 'f10', len: 1340, level: 4, tag: 'platform', obstacles: [['low', 480, 80], ['hang', 760, 80]], pits: [[270, 760]], platforms: [[240, 80, 780]], trails: [['arc', 480, 240, 5], ['line', 680, 98, 5]], slot: [1260, 60] },
   { id: 'f11', len: 1420, level: 5, tag: 'platform', obstacles: [['low', 420, 70], ['low', 870, 120]], pits: [[260, 860]], platforms: [[230, 70, 360], [690, 120, 400]], trails: [['arc', 420, 230, 5], ['arc', 870, 280, 5]], slot: [1350, 60] },
+  // 兩層疊高：一定要二段跳
+  { id: 'k1', len: 760, level: 2, tag: 'stack', obstacles: [['stack', 380]], trails: [['arc', 380, 285, 9]], slot: [690, 60] },
+  { id: 'k2', len: 1100, level: 2, tag: 'stack', obstacles: [['low', 260], ['stack', 700]], trails: [['arc', 260, 160, 5], ['arc', 700, 285, 9]], slot: [1030, 60] },
+  { id: 'k3', len: 1080, level: 3, tag: 'stack', obstacles: [['stack', 340], ['hang', 740]], trails: [['arc', 340, 285, 8], ['line', 660, 18, 5]], slot: [1010, 60] },
+  { id: 'k4', len: 1220, level: 3, tag: 'stack', obstacles: [['stack', 340], ['stack', 840]], trails: [['arc', 340, 285, 8], ['arc', 840, 285, 8]], slot: [1150, 60] },
+  { id: 'k5', len: 1100, level: 4, tag: 'stack', obstacles: [['stack', 740]], pits: [[250, 165]], trails: [['arc', 330, 170, 6], ['arc', 740, 285, 8]], slot: [1030, 60] },
+  { id: 'k6', len: 1150, level: 4, tag: 'stack', obstacles: [['walk', 340], ['stack', 800]], trails: [['arc', 340, 160, 5], ['arc', 800, 285, 8]], slot: [1080, 60] },
+  { id: 'k7', len: 1500, level: 5, tag: 'stack', obstacles: [['stack', 340], ['low', 720], ['stack', 1140]], trails: [['arc', 340, 285, 7], ['arc', 720, 160, 5], ['arc', 1140, 285, 7]], slot: [1430, 60] },
+  { id: 'k8', len: 1400, level: 5, tag: 'stack', obstacles: [['hang', 250], ['stack', 640], ['hang', 1040], ['hang', 1130]], trails: [['line', 170, 18, 5], ['arc', 640, 285, 7], ['line', 960, 18, 6]], slot: [1330, 60] },
 ];
+
+/** 暖身結束後第一個片段固定是它，先認識要跳兩次的障礙 */
+export const FIRST_STACK = 'k1';
+
+/** 開頭與結尾留多少空檔，依難度 1～5。越難接得越緊 */
+const HEAD = [230, 200, 180, 165, 155];
+const TAIL = [190, 170, 150, 130, 115];
+/** 障礙之間的空檔超過 GAP 的部分只留下 KEEP */
+const GAP = 170;
+const KEEP = 0.35;
+/** 雙層障礙要跳兩次，前後多留一點 */
+const STACK_ROOM = 130;
+
+/** 把障礙之間多餘的空檔縮短；障礙、斷層、平台本身的大小與相連的組合不變 */
+function tighten(p: Pattern): Pattern {
+  const spans = [
+    ...(p.obstacles ?? []).map(([kind, x]) => {
+      const half = OBSTACLE_BOX[kind].half + (kind === 'stack' ? STACK_ROOM : 0);
+      return [x - half, x + half];
+    }),
+    ...(p.pits ?? []).map(([x, w]) => [x, x + w]),
+    ...(p.platforms ?? []).map(([x, , w]) => [x, x + w]),
+  ].sort((a, b) => a[0] - b[0]);
+  // 每個轉折點：原本的位置與縮短後的位置
+  const knots: [from: number, to: number][] = [[0, 0]];
+  let end = 0;
+  for (const [left, right] of spans) {
+    const [, to] = knots[knots.length - 1];
+    if (left > end) {
+      const gap = left - end;
+      knots.push([left, to + (end ? Math.min(gap, GAP + Math.max(0, gap - GAP) * KEEP) : Math.min(gap, HEAD[p.level - 1]))]);
+    }
+    if (right > end) {
+      const [x, at] = knots[knots.length - 1];
+      knots.push([right, at + right - x]);
+      end = right;
+    }
+  }
+  knots.push([p.len, knots[knots.length - 1][1] + Math.min(p.len - end, TAIL[p.level - 1])]);
+  const move = (x: number): number => {
+    const i = Math.max(1, knots.findIndex(([from]) => from >= x));
+    const [[a, ta], [b, tb]] = [knots[i - 1], knots[i]];
+    return Math.round(ta + ((x - a) / (b - a)) * (tb - ta));
+  };
+  return {
+    ...p,
+    len: move(p.len),
+    obstacles: p.obstacles?.map(([kind, x, up]) => [kind, move(x), up]),
+    pits: p.pits?.map(([x, w]) => [move(x), w]),
+    platforms: p.platforms?.map(([x, h, w]) => [move(x), h, w]),
+    // 直線以中點為準，整排一起移動
+    trails: p.trails?.map(([shape, x, h, n]) => {
+      const half = shape === 'line' ? ((n - 1) * TRAIL_GAP) / 2 : 0;
+      return [shape, move(x + half) - half, h, n];
+    }),
+    slot: p.slot && [move(p.slot[0]), p.slot[1]],
+  };
+}
 
 /** 軟糖間距（基礎速度下的 px） */
 export const TRAIL_GAP = 44;
@@ -156,3 +224,5 @@ export function trailPoints([shape, x, h, n]: Trail): { x: number; h: number }[]
     return { x: x + (u * (n - 1) * TRAIL_GAP) / 2, h: 40 + (h - 40) * (1 - u * u) };
   });
 }
+
+export const PATTERNS: readonly Pattern[] = DRAFTS.map(tighten);

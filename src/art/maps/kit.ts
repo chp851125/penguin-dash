@@ -22,7 +22,7 @@ export interface Layer {
 }
 
 /** 每張地圖都有、只換配色與形狀的機關 */
-export type HazardKind = 'ceil' | 'dart' | 'arrow' | 'roll' | 'pop';
+export type HazardKind = 'ceil' | 'dart' | 'arrow' | 'roll' | 'pop' | 'stack';
 
 export interface MapArt {
   sky: ArtDef;

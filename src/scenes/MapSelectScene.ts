@@ -2,17 +2,15 @@ import * as Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { C } from '../art/Pen';
 import { COVER, GAME_WIDTH } from '../config';
-import { medalOn } from '../core/medals';
+import { MEDALS, medalOn } from '../core/medals';
 import { MAPS, type MapDef } from '../core/maps';
 import { progress } from '../progress';
 import { mapThumb } from './MapView';
 import { ScrollList } from './ScrollList';
-import { Button, coinBadge, confirm, panel, text, toast } from './ui';
+import { Button, coinBadge, confirm, drawMedal, panel, text, toast } from './ui';
 
 const CARD = { w: 164, h: 196, gap: 12 };
-/** 沒拿到、銅、銀、金 */
-const MEDAL_COLOR = [0xd3d6ea, 0xd98a4e, 0xaebbd8, 0xffcf3a];
-const TOP = 78;
+const TOP = 90;
 const BACKGROUND = 0xbfe9fb;
 
 /** 選擇地圖：每列 5 張卡片，可以上下滑 */
@@ -30,7 +28,14 @@ export class MapSelectScene extends Phaser.Scene {
     // 蓋住捲到標題後面的卡片，也擋住點擊
     this.add.rectangle(COVER.x, -COVER.h, COVER.w, COVER.h + TOP, BACKGROUND).setOrigin(0).setInteractive();
     list.show(rowOf(MAPS.findIndex((m) => m.id === progress.data.map)));
-    text(this, GAME_WIDTH / 2, 42, '選擇地圖', { size: 34 });
+    text(this, GAME_WIDTH / 2, 30, '選擇地圖', { size: 32 });
+    // 每張地圖的獎牌門檻都一樣，寫在標題下面
+    const legend = this.add.graphics();
+    MEDALS.forEach((medal, i) => {
+      const x = GAME_WIDTH / 2 + (i - 1) * 148;
+      drawMedal(legend, x - 58, 68, i + 1);
+      text(this, x - 42, 68, `${medal.name} ${medal.score.toLocaleString('en-US')}`, { size: 16, align: 'left' });
+    });
     new Button(this, 74, 42, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
     coinBadge(this);
   }
@@ -52,10 +57,10 @@ export class MapSelectScene extends Phaser.Scene {
     });
   }
 
-  /** 銅、銀、金三面獎牌，拿到的才上色 */
+  /** 銅、銀、金三面獎牌，沒拿到的是空框 */
   private medals(level: number): Phaser.GameObjects.Graphics {
     const g = this.add.graphics();
-    [1, 2, 3].forEach((i) => g.fillStyle(0x2c2f63).fillCircle((i - 2) * 24, 81, 9.5).fillStyle(MEDAL_COLOR[level >= i ? i : 0]).fillCircle((i - 2) * 24, 81, 6.5));
+    [1, 2, 3].forEach((i) => drawMedal(g, (i - 2) * 30, 80, i, 11, level >= i));
     return g;
   }
 

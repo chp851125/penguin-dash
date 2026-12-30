@@ -2,17 +2,17 @@ import * as Phaser from 'phaser';
 import { Hud, type PowerGauge } from '../art/Hud';
 import { PenguinView, type PenguinPose } from '../art/PenguinView';
 import { ART_SCALE, bake, placeArt } from '../art/bake';
-import { RIDES } from '../art/skillArt';
+import { RIDES, SKILL_TREATS } from '../art/skillArt';
 import type { SfxId } from '../audio/sfx';
 import { sound } from '../audio/sound';
 import { C, ellipse } from '../art/Pen';
-import { releaseSkins, SKINS, type Skin } from '../art/skins';
+import { bakeFaint, bakeSkin, releaseSkins, SKINS, type Skin } from '../art/skins';
 import { COVER, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
-import { view } from '../screen';
+import { pace, view } from '../screen';
 import { statsFor } from '../core/loadout';
 import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/maps';
 import type { ItemKind } from '../core/items';
-import type { ClassicId } from '../core/penguins';
+import type { ClassicId, PenguinId } from '../core/penguins';
 import { castOf } from '../core/roster';
 import { Sim, STARS_NEEDED, type SimEvent } from '../core/sim';
 import { isSnack } from '../core/skills';
@@ -86,6 +86,7 @@ export class GameScene extends Phaser.Scene {
     this.relaySkin = relay && SKINS[relay];
     releaseSkins(this, [SKINS[penguin], ...(this.relaySkin ? [this.relaySkin] : [])]);
     bake(this, 'spark', { w: 16, h: 16, ox: 8, oy: 8, draw: (p) => p.fill(ellipse(0, 0, 14, 14), C.white) });
+    this.prepare([penguin, relay, pet]);
     this.map = new MapView(this, this.mapDef.id);
     this.world = new WorldView(this, this.mapDef.id);
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 8, 88, 13, 0x2c2f63, 0.16).setDepth(DEPTH.shadow);
@@ -125,6 +126,7 @@ export class GameScene extends Phaser.Scene {
       portrait.removeEventListener('change', pause);
     });
     this.controls = new Controls(this);
+    this.controls.hint();
     this.spin = 0;
   }
 
@@ -132,10 +134,11 @@ export class GameScene extends Phaser.Scene {
     const dt = Math.min(delta, 100) / 1000;
     if (this.ended) this.pet?.rest(this.penguin.y, dt);
     if (this.pauseBox || this.ended) return;
+    pace(this.game.loop.rawDelta);
     this.sim.advance(dt, this.controls.take());
     this.sim.events.forEach((e) => this.react(e));
     this.spin = Math.max(0, this.spin - dt);
-    this.map.scrollTo(this.sim.x);
+    this.map.scrollTo(this.sim.viewX);
     this.world.sync(this.sim);
     this.syncPenguin(dt);
     this.syncEffects(dt);
@@ -147,6 +150,19 @@ export class GameScene extends Phaser.Scene {
     this.hud.setStars(this.sim.stars, STARS_NEEDED);
     this.hud.setSkill(this.sim.skills.progress, this.sim.skills.active > 0);
     this.hud.setPowers(this.powers());
+  }
+
+  /** 這場會用到的造型先畫好。跑到一半才畫（換手、發動技能、倒下）會頓一下 */
+  private prepare(cast: (PenguinId | null)[]): void {
+    for (const id of cast) {
+      if (!id) continue;
+      const [ride, snack] = [RIDES[id], SKILL_TREATS[id]];
+      if (ride) bake(this, `ride-${id}`, ride);
+      if (snack) bake(this, `skill-treat-${id}`, snack);
+    }
+    const last = this.relaySkin ?? SKINS[progress.data.penguin];
+    bakeSkin(this, last);
+    bakeFaint(this, last);
   }
 
   private addPenguin(skin: Skin): PenguinView {
@@ -358,7 +374,7 @@ export class GameScene extends Phaser.Scene {
     } });
     if (!slide) return;
     this.tweens.add({ targets: sim, x: x + slide, duration: 160 + slide, ease: 'Quad.easeOut', onUpdate: () => {
-      this.map.scrollTo(sim.x);
+      this.map.scrollTo(sim.viewX);
       this.world.sync(sim);
     } });
   }
@@ -373,7 +389,7 @@ export class GameScene extends Phaser.Scene {
     else if (!body.grounded) pose = this.spin > 0 ? 'spin' : 'jump';
     else if (body.sliding) pose = 'slide';
     else if (dash > 0) pose = 'dash';
-    const y = GROUND_Y + 5 - body.h;
+    const y = GROUND_Y + 5 - this.sim.viewH;
     // 成長型技能每升一階就長大一點，只影響外觀
     this.shown += (size * (1 + skills.stage * 0.08) - this.shown) * Math.min(1, dt * 10);
     this.penguin.setPose(pose).setY(y).setScale(this.shown).setAlpha(skills.haunting ? 0.5 + 0.12 * Math.sin(time * 5) : invincible > 0 && Math.floor(time * 14) % 2 ? 0.45 : 1);
@@ -404,7 +420,7 @@ export class GameScene extends Phaser.Scene {
 
   /** 衝刺速度線、磁鐵光圈、獎勵時間的天空 */
   private syncEffects(dt: number): void {
-    const { dash, magnet, bonus, x, body, time, skills } = this.sim;
+    const { dash, magnet, bonus, viewX: x, viewH, time, skills } = this.sim;
     const night = (skills.id === 'star' && skills.active > 0) || (skills.petId === 'star' && skills.petActive > 0);
     const g = this.lines.clear();
     if (dash > 0 || bonus > 0) {
@@ -417,7 +433,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (magnet > 0) {
       const wave = (time * 1.6) % 1;
-      g.lineStyle(4, 0xff5f8a, 0.55 * wave).strokeCircle(PLAYER_X, GROUND_Y - body.h - 45, 60 + 150 * (1 - wave));
+      g.lineStyle(4, 0xff5f8a, 0.55 * wave).strokeCircle(PLAYER_X, GROUND_Y - viewH - 45, 60 + 150 * (1 - wave));
     }
     this.bonusSky.fillAlpha += ((bonus > 0 ? 0.55 : night ? 0.32 : 0) - this.bonusSky.fillAlpha) * Math.min(1, dt * 5);
   }

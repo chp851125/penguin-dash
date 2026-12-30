@@ -32,6 +32,8 @@
         .pad svg { width: 36%; }
         .pad kbd { display: block; }
       }
+      /* 手機按鈕比較大，半透明才不會擋住畫面 */
+      @media (pointer: coarse) { .pad button { opacity: .62; } }
       .pad .down { opacity: 1; transform: translateY(4px) scale(.95); box-shadow: 0 1px 0 #2c2f63; }
       #turn { display: none; }
       @media (orientation: portrait) and (pointer: coarse) {

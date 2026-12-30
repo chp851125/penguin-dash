@@ -8,6 +8,8 @@ const LABEL: Record<PadAction, string> = { slide: '蹲下', jump: '跳' };
 /** 電腦上顯示在按鈕裡的按鍵，左右各一，沒有方向鍵的小鍵盤也能用 */
 const KEY: Record<PadAction, string> = { jump: 'Z', slide: '/' };
 
+export const TOUCH = window.matchMedia('(pointer: coarse)');
+
 /**
  * 畫面左右下角的操作按鈕。用網頁元素而不是畫在畫布裡，
  * 多指觸控比較可靠，也能避開手機的瀏海。
@@ -15,6 +17,7 @@ const KEY: Record<PadAction, string> = { jump: 'Z', slide: '/' };
 export class TouchPad {
   private readonly root = document.createElement('div');
   private readonly held = new Map<PadAction, Set<number>>([['slide', new Set()], ['jump', new Set()]]);
+  private readonly touched = new Set<PadAction>();
   private readonly buttons = new Map<PadAction, HTMLButtonElement>();
 
   constructor(private readonly canvas: HTMLCanvasElement, onPress: (action: PadAction) => void) {
@@ -33,13 +36,13 @@ export class TouchPad {
         if (e.button) return;
         button.setPointerCapture(e.pointerId);
         ids.add(e.pointerId);
-        button.classList.add('down');
+        this.light();
         onPress(action);
       });
       for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
         button.addEventListener(type, (e) => {
           ids.delete(e.pointerId);
-          if (!ids.size) button.classList.remove('down');
+          this.light();
         });
       }
       button.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -51,13 +54,25 @@ export class TouchPad {
     this.layout();
   }
 
+  /** 按在按鈕外的半邊畫面時，對應的按鈕也要亮起來 */
+  setTouched(action: PadAction, on: boolean): void {
+    if (on) this.touched.add(action);
+    else this.touched.delete(action);
+    this.light();
+  }
+
+  private light(): void {
+    this.buttons.forEach((button, action) => button.classList.toggle('down', this.isHeld(action) || this.touched.has(action)));
+  }
+
   isHeld(action: PadAction): boolean {
     return this.held.get(action)!.size > 0;
   }
 
   release(): void {
     this.held.forEach((ids) => ids.clear());
-    this.buttons.forEach((b) => b.classList.remove('down'));
+    this.touched.clear();
+    this.light();
   }
 
   setVisible(on: boolean): void {
@@ -74,7 +89,8 @@ export class TouchPad {
     // 等畫布先完成縮放
     requestAnimationFrame(() => {
       const box = this.canvas.getBoundingClientRect();
-      const size = Math.max(68, Math.min(130, box.height * 0.2));
+      // 手機用拇指按，要大很多；電腦只是提示按鍵
+      const size = TOUCH.matches ? Math.max(104, Math.min(170, box.height * 0.32)) : Math.max(68, Math.min(130, box.height * 0.2));
       const side = Math.max(10, box.left - size * 0.75);
       this.root.style.setProperty('--size', `${size}px`);
       this.root.style.setProperty('--side', `${side}px`);

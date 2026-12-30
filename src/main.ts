@@ -15,6 +15,7 @@ const game = new Phaser.Game({
   backgroundColor: '#6fd0fa',
   // 聲音由 src/audio 自己合成，不用引擎內建的
   audio: { noAudio: true },
+  render: { powerPreference: 'high-performance' },
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,

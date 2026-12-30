@@ -36,7 +36,14 @@ export interface Input extends BodyInput {
 export interface Obstacle { id: number; kind: ObstacleKind; x: number; stretch: number; broken: boolean }
 export interface PlacedPlatform extends Platform { id: number }
 export interface PlacedPit extends Pit { id: number }
-export interface Item { id: number; kind: ItemKind; x: number; h: number }
+export interface Item {
+  id: number;
+  kind: ItemKind;
+  x: number;
+  h: number;
+  /** 最近一次被磁鐵拉動的時間與位移，給畫面補間用 */
+  pulled?: { time: number; dx: number; dh: number };
+}
 
 export type SimEvent =
   | { type: 'pickup'; kind: ItemKind; x: number; h: number }
@@ -103,6 +110,8 @@ export class Sim {
   private cursor = 700;
   private lastPattern = '';
   private carry = 0;
+  /** 最後一步的位移，給畫面補間用 */
+  private readonly last = { dx: 0, dh: 0 };
   private trailCount = 0;
   /** 下一個補給、星星、威力道具最早出現的位置。用距離而不是時間，每次才會一樣 */
   private sodaAt = 3000;
@@ -138,6 +147,26 @@ export class Sim {
     if (jump) this.body.buffer = Math.max(this.body.buffer, 0.12);
   }
 
+  /** 畫面時間落後最後一步多少（0～1 步）。螢幕更新率和 120 步對不齊時，靠它補出中間位置，捲動才會平均 */
+  private get lag(): number {
+    return 1 - Math.min(1, this.carry / STEP);
+  }
+
+  /** 畫面要用的前進距離與離地高度 */
+  get viewX(): number {
+    return this.x - this.last.dx * this.lag;
+  }
+
+  get viewH(): number {
+    return this.body.h - this.last.dh * this.lag;
+  }
+
+  /** 道具畫在哪裡；被磁鐵吸住的也要一起補間 */
+  viewItem({ x, h, pulled }: Item): { x: number; h: number } {
+    if (pulled?.time !== this.time) return { x, h };
+    return { x: x - pulled.dx * this.lag, h: h - pulled.dh * this.lag };
+  }
+
   get size(): number {
     return this.giant > 0 ? GIANT_SIZE : 1;
   }
@@ -170,6 +199,7 @@ export class Sim {
     this.pace = BASE_SPEED * ratio;
     this.speed = this.pace * (this.dash > 0 ? DASH_SPEED : 1);
     const before = this.x;
+    const height = this.body.h;
     this.x += this.speed * dt;
     if (this.stats.walkHeal && Math.floor(this.x / WALK_GAP) > Math.floor(before / WALK_GAP)) this.heal(this.stats.walkHeal);
     this.countdown(dt);
@@ -185,6 +215,8 @@ export class Sim {
     this.pull(dt);
     this.collect();
     this.cleanup();
+    this.last.dx = this.x - before;
+    this.last.dh = this.body.h - height;
   }
 
   private countdown(dt: number): void {
@@ -365,8 +397,9 @@ export class Sim {
       const d = Math.hypot(dx, dy);
       if (d < 4 || d > range) continue;
       const move = Math.min(1, (780 * dt) / d);
-      it.x += dx * move + this.speed * dt;
-      it.h += dy * move;
+      it.pulled = { time: this.time, dx: dx * move + this.speed * dt, dh: dy * move };
+      it.x += it.pulled.dx;
+      it.h += it.pulled.dh;
     }
   }
 

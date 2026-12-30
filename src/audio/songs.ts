@@ -77,6 +77,30 @@ export const SONGS: Record<SongId, Song> = {
     bpm: 140, root: 62, mode: 'dorian', chords: [0, 6, 3, 0, 5, 6, 3, 4], form: 'ABACDBAC', lead: 'square', drums: 'khhks.hh', bass: 'x.xxx.x.',
     motifs: { A: '0 4 7 4 0 4 7 -', B: '7 - 4 . 6 - 4 .', C: '4 2 4 - 2 0 2 -', D: '7 9 7 4 2 - 4 -' },
   },
+  meadow: {
+    bpm: 138, root: 65, mode: 'major', chords: [0, 4, 5, 3, 0, 4, 3, 4], form: 'ABACABCD', lead: 'square', drums: 'k.hks.h.', bass: 'x.x.x.x.',
+    motifs: { A: '4 2 0 2 4 4 . .', B: '1 2 4 - 2 1 0 .', C: '7 4 2 4 5 - 4 .', D: '4 5 4 2 0 - - .' },
+  },
+  desert: {
+    bpm: 122, root: 62, mode: 'minor', chords: [0, 0, 6, 5, 0, 3, 5, 4], form: 'ABACBADC', lead: 'square', drums: 'k.hhs.hk', bass: 'x..xx..x',
+    motifs: { A: '0 1 2 1 0 - 4 -', B: '4 - 5 4 2 1 2 -', C: '7 - 4 5 4 2 0 .', D: '2 1 0 . 4 - - .' },
+  },
+  onsen: {
+    bpm: 110, root: 60, mode: 'dorian', chords: [0, 3, 0, 4, 3, 0, 4, 0], form: 'ABCABCAD', lead: 'triangle', drums: 'k...s.h.', bass: 'x...x.x.',
+    motifs: { A: '4 - 7 - 4 2 0 -', B: '2 - 0 - 2 4 - -', C: '7 - 8 7 4 - 2 .', D: '4 2 0 - 0 - - .' },
+  },
+  mushroom: {
+    bpm: 116, root: 63, mode: 'lydian', chords: [0, 1, 4, 0, 2, 5, 1, 4], form: 'ABADCBAD', lead: 'sine', drums: 'k.h..sh.', bass: 'x..x..x.',
+    motifs: { A: '0 . 4 . 3 . 4 -', B: '7 6 4 - 3 - 2 .', C: '4 . 7 . 9 - 7 -', D: '2 3 4 - 0 - . .' },
+  },
+  toybox: {
+    bpm: 144, root: 67, mode: 'major', chords: [0, 0, 4, 4, 3, 3, 4, 0], form: 'ABACDCBA', lead: 'square', drums: 'k.s.k.sh', bass: 'x.x.xx..',
+    motifs: { A: '0 0 4 . 0 0 4 .', B: '4 3 2 1 0 . 2 .', C: '2 4 2 4 7 - 4 .', D: '7 . 4 . 2 . 0 .' },
+  },
+  castle: {
+    bpm: 136, root: 57, mode: 'minor', chords: [0, 5, 6, 0, 3, 5, 4, 0], form: 'ABACDBAD', lead: 'sawtooth', drums: 'k.hks.hk', bass: 'x.xxx.x.',
+    motifs: { A: '0 - 4 - 7 - 6 4', B: '5 4 2 - 4 - . .', C: '7 - 8 7 6 4 2 -', D: '4 - 2 1 0 - - .' },
+  },
 };
 
 export const SONG_IDS = Object.keys(SONGS) as SongId[];

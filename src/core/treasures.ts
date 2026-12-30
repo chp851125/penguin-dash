@@ -65,8 +65,11 @@ export const TREASURES: Record<TreasureId, Treasure> = {
   },
   parachute: {
     name: '小雨傘', rarity: 'N', price: 500,
-    note: (k) => `掉進斷層時，體力少扣 ${pct(0.45 * k)}`,
-    apply: (s, k) => { s.fallDamage *= 1 - 0.45 * k; },
+    note: (k) => `每場一次，掉進斷層時撐傘飄回地面，扣 ${Math.round(24 * (1 - 0.45 * k))} 體力`,
+    apply: (s, k) => {
+      s.umbrella = true;
+      s.fallDamage *= 1 - 0.45 * k;
+    },
   },
   skateboard: {
     name: '迷你滑板', rarity: 'N', price: 600,

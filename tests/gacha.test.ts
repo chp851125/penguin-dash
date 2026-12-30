@@ -91,7 +91,8 @@ describe('解鎖地圖', () => {
     expect(unlockByScore(save, 'cupcake')?.id).toBe('matcha');
     expect(unlockByScore(save, 'cupcake')).toBeNull();
     expect(save.maps).toEqual(['cupcake', 'matcha']);
-    save.best.galaxy = 1e6;
-    expect(unlockByScore(save, 'galaxy')).toBeNull();
+    const last = MAPS[MAPS.length - 1].id;
+    save.best[last] = 1e6;
+    expect(unlockByScore(save, last)).toBeNull();
   });
 });

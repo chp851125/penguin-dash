@@ -23,7 +23,9 @@ const RELAY_HP = 0.6;
 export const GIANT_SIZE = 2;
 export const STARS_NEEDED = 5;
 /** 跑到這個距離後，所有片段都會出現 */
-const FULL_DIFFICULTY = 26000;
+const FULL_DIFFICULTY = 14000;
+/** 開場這段只出最簡單的片段，也沒有斷層，讓人暖身 */
+const WARM_UP = 4000;
 const MINI_HEAL = 8;
 const HEART_SCORE = 400;
 /** 里程回復的間隔（px） */
@@ -79,11 +81,14 @@ export class Sim {
   coins = 0;
   over = false;
   relayed = false;
+  /** 掉進斷層而結束 */
+  fallen = false;
+  private umbrellaUsed = false;
   private rescued = false;
 
   invincible = 0;
   hurt = 0;
-  /** 掉坑後被泡泡托起的剩餘時間 */
+  /** 掉坑後被小雨傘帶回來的剩餘時間 */
   bubble = 0;
   dash = 0;
   giant = 0;
@@ -209,6 +214,8 @@ export class Sim {
       this.skills.tick(dt);
       if (this.skills.flying) this.skills.steer(Boolean(input.held || input.jump), dt);
       else this.move(input, dt);
+      // 掉進斷層就停在這裡，不再結算撞擊、復活或接力
+      if (this.over) return;
       this.collide();
       this.drain(dt);
     }
@@ -302,6 +309,15 @@ export class Sim {
 
   private fall(): void {
     this.events.push({ type: 'fall' });
+    // 掉進斷層就直接結束，不接力也不復活；只有帶小雨傘時每場能飄回來一次
+    if (!this.stats.umbrella || this.umbrellaUsed) {
+      this.hp = 0;
+      this.fallen = true;
+      this.over = true;
+      this.events.push({ type: 'over' });
+      return;
+    }
+    this.umbrellaUsed = true;
     this.hp -= this.stats.fallDamage;
     this.bubble = 1.1;
     this.hurt = 0.4;
@@ -483,9 +499,10 @@ export class Sim {
   private choose(): Pattern {
     // 每張地圖難度相同，只看跑了多遠：難的片段陸續加入，簡單的越來越少，喘息段也漸漸消失
     const far = Math.min(1, this.cursor / FULL_DIFFICULTY);
-    const cap = 1 + far * 4;
-    const pool = PATTERNS.filter((p) => p.level <= cap && p.id !== this.lastPattern && this.map.weights[p.tag]);
-    if (!pool.length || (this.lastPattern && this.lastPattern !== REST.id && this.rng() < 0.14 * (1 - far))) {
+    const warm = this.cursor < WARM_UP;
+    const cap = warm ? 1 : 2 + far * 3;
+    const pool = PATTERNS.filter((p) => p.level <= cap && !(warm && p.pits) && p.id !== this.lastPattern && this.map.weights[p.tag]);
+    if (!pool.length || (this.lastPattern && this.lastPattern !== REST.id && this.rng() < 0.08 * (1 - far))) {
       this.lastPattern = REST.id;
       return REST;
     }

@@ -65,8 +65,17 @@ const EFFECT: Record<TreasureId, () => void> = {
     expect(a - b).toBeCloseTo(3.6);
   },
   parachute: () => {
-    const [a, b] = both('parachute', (sim) => ((sim.pits = [{ id: 1, x: sim.x + 30, w: 400 }]), run(sim, 0.8), sim.hp));
-    expect(a - b).toBeCloseTo(24 * 0.45);
+    const fall = (sim: Sim): number => ((sim.pits = [{ id: 1, x: sim.x + 30, w: 400 }]), run(sim, 0.8), sim.hp);
+    const [a, b] = both('parachute', fall);
+    expect(a).toBeGreaterThan(95);
+    expect(b).toBe(0);
+    // 每場只能用一次
+    const sim = emptySim(buildStats({ penguin: 'bobo', treasures: [['parachute', 1]] }));
+    fall(sim);
+    run(sim, 3);
+    expect(sim.over).toBe(false);
+    fall(sim);
+    expect(sim.over && sim.fallen).toBe(true);
   },
   skateboard: () => {
     const [a, b] = both('skateboard', (sim) => (run(sim, 1, { slide: true }), sim.score));

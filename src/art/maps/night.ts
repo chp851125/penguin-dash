@@ -1,5 +1,5 @@
 import { C, ellipse, path, rect, star, type Pen } from '../Pen';
-import { enrich, floater, ground, hanging, scenery, sky, stars, standing, wings, wrap, TILE, type MapArt } from './kit';
+import { ANGRY, enrich, floater, ground, hanging, scenery, sky, stars, standing, wings, wrap, TILE, type MapArt } from './kit';
 import { nightExtra } from './props/night';
 
 const house = (wall: string, roof: string) => (p: Pen): void => {
@@ -70,8 +70,8 @@ export const nightArt: MapArt = enrich({
       p.shape(rect(-22, 36, 44, 14, 5), C.yellow, 6);
       p.face(0, 0, 1.2, 'mad');
     }), hanging('#c9a6e6', 50, (p) => {
-      p.shape(star(0, 0, 5, 60, 36), '#ffd84f', 9);
-      p.face(0, 4, 1.1, 'dizzy');
+      p.shape(star(0, 0, 5, 60, 36), ANGRY, 9);
+      p.face(0, 4, 1.1, 'mad');
     })],
     bob: [floater('#8f7bff', wings('#4c3b88'))],
     drop: [standing(70, 70, (p) => {

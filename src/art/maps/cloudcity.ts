@@ -1,5 +1,5 @@
 import { ellipse, path, rect, star, type Pen } from '../Pen';
-import { cloud, clouds, dots, enrich, floater, ground, hanging, scenery, sky, standing, wings, type MapArt } from './kit';
+import { ANGRY, cloud, clouds, dots, enrich, floater, ground, hanging, scenery, sky, standing, wings, type MapArt } from './kit';
 import { cloudcityExtra } from './props/cloudcity';
 
 const castle = (wall: string, roof: string) => (p: Pen): void => {
@@ -66,7 +66,7 @@ export const cloudcityArt: MapArt = enrich({
     })],
     bob: [floater('#ffc2d9', wings('#ffffff'))],
     drop: [standing(74, 76, (p) => {
-      p.shape(star(0, -34, 5, 40, 22), '#ffd84f');
+      p.shape(star(0, -34, 5, 40, 22), ANGRY);
       p.face(0, -32, 0.85, 'mad');
     })],
   },

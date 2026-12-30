@@ -1,4 +1,4 @@
-import { bodyBox, overlaps, PIT_DEPTH, stepBody, type Body, type Box, type Input } from '../src/core/body';
+import { bodyBox, overlaps, overPit, PIT_DEPTH, stepBody, type Body, type Box, type Input } from '../src/core/body';
 import { obstacleBox } from '../src/core/obstacles';
 import { STEP, type Sim } from '../src/core/sim';
 
@@ -32,13 +32,13 @@ export class Bot {
     const reach = sim.x + sim.speed * DT * HOLD * LOOK;
     const near = (p: { x: number; w?: number }): boolean => p.x < reach + 100 && p.x + (p.w ?? 0) > sim.x - 100;
     const obstacles = sim.obstacles.filter((o) => !o.broken && near(o));
-    const terrain = { platforms: sim.platforms.filter(near), pits: sim.pits.filter(near).map((p) => ({ x: p.x - 24 * margin, w: p.w + 42 * margin })), ignorePits: sim.ignorePits };
+    const terrain = { platforms: sim.platforms.filter(near), pits: sim.pits.filter(near).map((p) => ({ x: p.x - 24 * margin, w: p.w + 42 * margin })), ignorePits: sim.ignorePits && !(sim.grace > 0 && !overPit(sim.x, sim.pits)) };
     for (let step = 0; step < LOOK; step++) {
       const next = new Map<number, Node>();
       // 同一段時間裡每條路線的位置都一樣，障礙範圍與附近地形先算好共用
       const xs: number[] = [];
       for (let i = 0, px = x; i < HOLD; i++) xs.push(px += sim.speed * DT);
-      const boxes = xs.map((px) => obstacles.filter((o) => Math.abs(o.x - px) < 100).map((o) => grow(obstacleBox(o.kind, o.x, px, o.stretch), margin)));
+      const boxes = xs.map((px) => obstacles.filter((o) => Math.abs(o.x - px) < 100).map((o) => grow(obstacleBox(o.kind, o.x, px, o.stretch, o.up), margin)));
       const here = (p: { x: number; w: number }): boolean => p.x < xs[HOLD - 1] + 20 && p.x + p.w > x - 20;
       const local = { ...terrain, platforms: terrain.platforms.filter(here), pits: terrain.pits.filter(here) };
       for (const node of nodes) {

@@ -11,11 +11,13 @@ import { COVER, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
 import { pace, view } from '../screen';
 import { statsFor } from '../core/loadout';
 import { claimable, RunLog } from '../core/achievements';
+import { MEDALS, medalLevel, nextMedal } from '../core/medals';
+import { effectHeight } from '../core/obstacles';
 import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/maps';
 import type { ItemKind } from '../core/items';
 import type { ClassicId, PenguinId } from '../core/penguins';
 import { castOf } from '../core/roster';
-import { Sim, STARS_NEEDED, type SimEvent } from '../core/sim';
+import { Sim, STARS_NEEDED, TRIAL_SCORE, type SimEvent } from '../core/sim';
 import { isSnack } from '../core/skills';
 import { progress } from '../progress';
 import { Controls } from './Controls';
@@ -69,6 +71,8 @@ export class GameScene extends Phaser.Scene {
   private debris!: Phaser.GameObjects.Particles.ParticleEmitter;
   private lines!: Phaser.GameObjects.Graphics;
   private bonusSky!: Phaser.GameObjects.Rectangle;
+  /** 暗關的黑幕，只露出企鵝前方一圈；沒有暗關的地圖是 null */
+  private dark: Phaser.GameObjects.Image | null = null;
   /** 目前畫出來的大小，會平滑追上模擬的大小 */
   private shown = 1;
 
@@ -105,6 +109,7 @@ export class GameScene extends Phaser.Scene {
     }).setDepth(DEPTH.fx);
     this.lines = this.add.graphics().setDepth(DEPTH.fx);
     this.bonusSky = this.add.rectangle(COVER.x, COVER.y, COVER.w, COVER.h * 2, 0x7a5cff, 0).setOrigin(0).setDepth(DEPTH.pit - 1);
+    this.dark = this.mapDef.trial?.dark ? this.darkness() : null;
     this.shown = 1;
     this.pauseButton = new Button(this, GAME_WIDTH - 40, 40, 'II', () => this.pause(), { w: 46, h: 42, size: 20, color: 0x6fc8f2 }).setDepth(DEPTH.hud);
     this.pauseBox = null;
@@ -114,7 +119,6 @@ export class GameScene extends Phaser.Scene {
     this.pops = 0;
     this.chain = 0;
     this.lastPickup = 0;
-    this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
     this.input.keyboard?.on('keydown-P', () => this.togglePause());
     // 切到別的分頁或視窗時自動暫停
     const pause = (): void => this.pause();
@@ -151,6 +155,7 @@ export class GameScene extends Phaser.Scene {
     this.hud.setHp(this.sim.hp / this.sim.stats.hpMax);
     this.hud.setScore(this.sim.total);
     this.hud.setCoins(this.sim.earned);
+    this.hud.setRate(this.sim.coinRate);
     this.hud.setStars(this.sim.stars, STARS_NEEDED);
     this.hud.setSkill(this.sim.skills.progress, this.sim.skills.active > 0);
     this.hud.setPowers(this.powers());
@@ -191,7 +196,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'break':
         sound.play('break');
-        this.burst(PLAYER_X + e.x - this.sim.x, GROUND_Y - (e.kind === 'hang' ? 120 : 50));
+        this.burst(PLAYER_X + e.x - this.sim.x, GROUND_Y - effectHeight(e.kind));
         break;
       case 'block':
         sound.play('block');
@@ -214,10 +219,23 @@ export class GameScene extends Phaser.Scene {
         this.pet?.cheer();
         break;
       case 'morph':
-        this.sparks.explode(14, PLAYER_X + e.x - this.sim.x, GROUND_Y - (e.kind === 'hang' ? 120 : 50));
+        this.sparks.explode(14, PLAYER_X + e.x - this.sim.x, GROUND_Y - effectHeight(e.kind));
         break;
       case 'dodge':
         this.pop(`+${e.points}`, GROUND_Y - this.sim.body.h - 70, C.yellow);
+        break;
+      case 'trial': {
+        const { trial } = this.mapDef;
+        sound.play('block');
+        if (trial) this.banner(`難關！${trial.name}`, trial.note, '#ff8f9f');
+        break;
+      }
+      case 'trialClear':
+        sound.play('record');
+        this.banner('難關突破！', `+${TRIAL_SCORE} 分、+${e.coins} 金幣`);
+        break;
+      case 'rich':
+        this.pop(`金幣變成 ×${e.rate.toFixed(1)}！`, GROUND_Y - this.sim.body.h - 110, C.yellow);
         break;
       case 'speedup':
         this.pop('加速！', GROUND_Y - this.sim.body.h - 110, '#8fe3ff');
@@ -273,9 +291,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 畫面中央的大字 */
-  private banner(title: string, note: string): void {
+  private banner(title: string, note: string, color: string = C.yellow): void {
     const parts = [
-      text(this, GAME_WIDTH / 2, 170, title, { size: 52, color: C.yellow, stroke: 12 }),
+      text(this, GAME_WIDTH / 2, 170, title, { size: 52, color, stroke: 12 }),
       text(this, GAME_WIDTH / 2, 222, note, { size: 22, color: C.white, stroke: 7 }),
     ];
     parts.forEach((t) => t.setDepth(DEPTH.hud));
@@ -319,6 +337,12 @@ export class GameScene extends Phaser.Scene {
     else this.pause();
   }
 
+  /** ESC：遊戲中切換暫停，結束後回到選地圖 */
+  escape(): void {
+    if (this.ended) this.scene.start('MapSelect');
+    else this.togglePause();
+  }
+
   private resume(): void {
     sound.duck(false);
     this.pauseBox?.destroy();
@@ -343,10 +367,13 @@ export class GameScene extends Phaser.Scene {
       this.log.save(d, this.sim);
     });
     const done = claimable(progress.data).length;
+    const [medal, next] = [medalLevel(Math.max(old, total)), nextMedal(Math.max(old, total))];
+    const won = medal > medalLevel(old);
+    const nMedal = medal ? MEDALS[medal - 1].name : '還沒有';
     sound.play('over');
     this.collapse();
     this.time.delayedCall(fallen ? 1000 : 1500, () => {
-      if (opened || total > old) sound.play('record');
+      if (opened || won || total > old) sound.play('record');
       const row = (y: number, name: string, value: string): Phaser.GameObjects.Text[] => [
         text(this, GAME_WIDTH / 2 - 150, y, name, { size: 21, align: 'left' }),
         text(this, GAME_WIDTH / 2 + 150, y, value, { size: 23, align: 'right' }),
@@ -358,8 +385,8 @@ export class GameScene extends Phaser.Scene {
         ...row(cy - 66, '最高分', n(Math.max(old, total))),
         ...row(cy - 30, '距離', `${n(meters)} 公尺`),
         ...row(cy + 6, '獲得金幣', `+${n(reward)}`),
-        ...row(cy + 42, '持有金幣', n(progress.data.coins)),
-        text(this, cx, cy + 76, opened ? `解鎖新地圖：${opened.name}！` : nextGoal(map), { size: 17, color: opened ? C.pink : '#6a6fa8' }),
+        ...row(cy + 42, '獎牌', next ? `${nMedal}（${next.name} ${n(next.score)}）` : nMedal),
+        text(this, cx, cy + 76, opened ? `${won ? `拿到${nMedal}，` : ''}解鎖新地圖：${opened.name}！` : won ? `拿到「${this.mapDef.name}」${nMedal}！` : nextGoal(map), { size: 17, color: opened || won ? C.pink : '#6a6fa8' }),
         ...(done ? [text(this, cx, cy + 106, done > before ? `達成 ${done - before} 個新成就！到主選單領獎` : `有 ${done} 個成就獎勵可以領`, { size: 17, color: '#c46a10' })] : []),
         new Button(this, cx - 104, cy + 164, '再跑一次', () => this.scene.restart(), { w: 190 }),
         new Button(this, cx + 104, cy + 164, '選擇地圖', () => this.scene.start('MapSelect'), { w: 190, color: 0x8f95c4 }),
@@ -440,7 +467,25 @@ export class GameScene extends Phaser.Scene {
     else this.ride.setPosition(PLAYER_X, y - 2).setRotation(skills.flying ? Math.sin(time * 4) * 0.05 : 0);
   }
 
-  /** 衝刺速度線、磁鐵光圈、獎勵時間的天空 */
+  /** 黑幕只畫一次小圖再放大 */
+  private darkness(): Phaser.GameObjects.Image {
+    const shrink = 4;
+    if (!this.textures.exists('darkness')) {
+      const tex = this.textures.createCanvas('darkness', COVER.w / shrink, (COVER.h * 1.5) / shrink);
+      if (!tex) throw new Error('無法建立黑幕貼圖');
+      const ctx = tex.getContext();
+      const [x, y] = [(PLAYER_X + 130 - COVER.x) / shrink, (GROUND_Y - 80 - COVER.y) / shrink];
+      const g = ctx.createRadialGradient(x, y, 230 / shrink, x, y, 560 / shrink);
+      g.addColorStop(0, 'rgba(20,18,56,0)');
+      g.addColorStop(1, 'rgba(20,18,56,0.9)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, tex.width, tex.height);
+      tex.refresh();
+    }
+    return this.add.image(COVER.x, COVER.y, 'darkness').setOrigin(0).setScale(shrink).setDepth(DEPTH.fx + 1).setAlpha(0);
+  }
+
+  /** 衝刺速度線、磁鐵光圈、獎勵時間的天空、暗關 */
   private syncEffects(dt: number): void {
     const { dash, magnet, bonus, viewX: x, viewH, time, skills } = this.sim;
     const night = (skills.id === 'star' && skills.active > 0) || (skills.petId === 'star' && skills.petActive > 0);
@@ -457,6 +502,7 @@ export class GameScene extends Phaser.Scene {
       const wave = (time * 1.6) % 1;
       g.lineStyle(4, 0xff5f8a, 0.55 * wave).strokeCircle(PLAYER_X, GROUND_Y - viewH - 45, 60 + 150 * (1 - wave));
     }
+    if (this.dark) this.dark.alpha += (Number(this.sim.trial && bonus <= 0) - this.dark.alpha) * Math.min(1, dt * 3);
     this.bonusSky.fillAlpha += ((bonus > 0 ? 0.55 : night ? 0.32 : 0) - this.bonusSky.fillAlpha) * Math.min(1, dt * 5);
   }
 }

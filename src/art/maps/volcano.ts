@@ -1,5 +1,5 @@
 import { C, ellipse, path, rect, star, type Pen } from '../Pen';
-import { clouds, dots, enrich, floater, ground, hanging, hills, scenery, sky, standing, wings, type MapArt } from './kit';
+import { ANGRY, clouds, dots, enrich, floater, ground, hanging, hills, scenery, sky, standing, wings, type MapArt } from './kit';
 import { volcanoExtra } from './props/volcano';
 
 const volcano = (p: Pen): void => {
@@ -58,8 +58,8 @@ export const volcanoArt: MapArt = enrich({
       p.shine(-22, -24, 24, 8, 0);
       p.face(0, -10, 1.05, 'mad');
     }), hanging('#85452f', 48, (p) => {
-      p.shape(star(0, 0, 8, 58, 42), '#ffb03a', 9);
-      p.fill(ellipse(0, 0, 66, 60), '#ffd166');
+      p.shape(star(0, 0, 8, 58, 42), ANGRY, 9);
+      p.fill(ellipse(0, 0, 66, 60), '#ff8a7a');
       p.face(0, 2, 1.1, 'dizzy');
     })],
     bob: [floater('#ff7a5c', wings('#ffcf6b'))],

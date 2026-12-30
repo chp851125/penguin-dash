@@ -1,5 +1,5 @@
 import { ellipse, path, rect, star, type Pen } from '../Pen';
-import { dots, enrich, floater, ground, hanging, hills, scenery, sky, standing, stars, type MapArt } from './kit';
+import { ANGRY, dots, enrich, floater, ground, hanging, hills, scenery, sky, standing, stars, type MapArt } from './kit';
 import { galaxyExtra } from './props/galaxy';
 
 const planet = (color: string, stripe: string, ring: string) => (p: Pen): void => {
@@ -69,7 +69,7 @@ export const galaxyArt: MapArt = enrich({
       p.face(0, -6, 1.1, 'dizzy');
     })],
     bob: [floater('#ff8fd0', (p) => {
-      p.shape(star(0, -26, 8, 38, 28), '#ffe39a', 6);
+      p.shape(star(0, -26, 8, 38, 28), ANGRY, 6);
     })],
     drop: [standing(72, 86, (p) => {
       p.shape(path('M-26-34Q-34-70-14-92Q-10-76 0-74Q6-90 20-92Q34-66 26-34Z'), '#8fd0ff', 6);

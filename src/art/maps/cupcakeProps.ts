@@ -1,6 +1,6 @@
 import type { ArtDef } from '../bake';
 import { C, ellipse, path, rect, star, type Pen } from '../Pen';
-import { hanging, standing, wings, type Look } from './kit';
+import { ANGRY, hanging, standing, wings, type Look } from './kit';
 
 // ---- 吃的東西：約 38x38，原點在中心 ----
 const treat = (draw: (p: Pen) => void): ArtDef => ({ w: 60, h: 60, ox: 30, oy: 30, draw });
@@ -154,9 +154,9 @@ const fallingDonut = standing(80, 72, (p) => {
 });
 
 const sugarStar = standing(80, 78, (p) => {
-  p.shape(star(0, -34, 5, 40, 24), '#ffd84f');
-  p.line(path('M-12-70L-18-88M10-72L14-92'), 5, '#fff0a0');
-  p.face(0, -32, 0.85, 'dizzy');
+  p.shape(star(0, -34, 5, 40, 24), ANGRY);
+  p.line(path('M-12-70L-18-88M10-72L14-92'), 5, '#ff9a8a');
+  p.face(0, -32, 0.85, 'mad');
 }, 0.92);
 
 export const cakeLooks = { fork, berryMonster, cakeSlice, candle, macaronTower, pipingBag, whisk, flyingCup, fallingDonut, sugarStar };

@@ -1,6 +1,6 @@
 import type { ObstacleKind } from './obstacles';
 
-export type Tag = 'jump' | 'slide' | 'tall' | 'pit' | 'platform' | 'bob' | 'drop' | 'mix' | 'foe';
+export type Tag = 'jump' | 'slide' | 'tall' | 'pit' | 'platform' | 'bob' | 'drop' | 'mix' | 'foe' | 'gap' | 'swarm' | 'roll' | 'pop';
 
 /** 軟糖排列：line 從 x 起一直線；arc 以 x 為中心的弧線，h 為弧頂高度 */
 export type Trail = readonly ['line' | 'arc', x: number, h: number, n: number];
@@ -11,7 +11,8 @@ export interface Pattern {
   len: number;
   level: 1 | 2 | 3 | 4 | 5;
   tag: Tag;
-  obstacles?: readonly (readonly [ObstacleKind, number])[];
+  /** 第三個數字是離地高度，用在平台上或高空 */
+  obstacles?: readonly (readonly [ObstacleKind, x: number, up?: number])[];
   pits?: readonly (readonly [x: number, w: number])[];
   platforms?: readonly (readonly [x: number, h: number, w: number])[];
   trails?: readonly Trail[];
@@ -103,6 +104,46 @@ export const PATTERNS: readonly Pattern[] = [
   { id: 'm6', len: 1080, level: 4, tag: 'mix', obstacles: [['low', 250], ['hang', 510], ['low', 780]], trails: [['arc', 250, 160, 5], ['line', 430, 18, 4], ['arc', 780, 160, 5]], slot: [1010, 60] },
   { id: 'm7', len: 1300, level: 5, tag: 'mix', obstacles: [['tall', 300], ['hang', 630]], pits: [[850, 190]], trails: [['arc', 300, 250, 8], ['line', 550, 18, 4], ['arc', 945, 180, 7]], slot: [1230, 60] },
   { id: 'm8', len: 1220, level: 4, tag: 'mix', obstacles: [['low', 560], ['hang', 850]], pits: [[240, 170]], trails: [['arc', 325, 170, 6], ['arc', 560, 160, 5], ['line', 770, 18, 4]], slot: [1150, 60] },
+  // 窄縫：上下都有東西，只能輕輕跳一下，或在很短的空檔裡換動作
+  { id: 'g1', len: 660, level: 1, tag: 'gap', obstacles: [['low', 320], ['ceil', 320]], trails: [['arc', 320, 150, 7]], slot: [590, 60] },
+  { id: 'g2', len: 980, level: 2, tag: 'gap', obstacles: [['low', 280], ['ceil', 280], ['low', 650], ['ceil', 650]], trails: [['arc', 280, 150, 5], ['arc', 650, 150, 5]], slot: [900, 60] },
+  { id: 'g3', len: 760, level: 3, tag: 'gap', obstacles: [['pop', 340], ['ceil', 340]], trails: [['arc', 340, 150, 7]], slot: [690, 60] },
+  { id: 'g4', len: 1180, level: 4, tag: 'gap', obstacles: [['ceil', 250], ['low', 300], ['ceil', 350], ['hang', 620], ['low', 880], ['ceil', 880]], trails: [['arc', 300, 150, 5], ['line', 530, 18, 5], ['arc', 880, 150, 5]], slot: [1110, 60] },
+  { id: 'g5', len: 1240, level: 4, tag: 'gap', obstacles: [['hang', 250], ['hang', 330], ['pop', 620], ['ceil', 620], ['hang', 900], ['hang', 980]], trails: [['line', 160, 18, 6], ['arc', 620, 150, 5], ['line', 810, 18, 6]], slot: [1170, 60] },
+  { id: 'g6', len: 1260, level: 5, tag: 'gap', obstacles: [['ceil', 240], ['low', 290], ['ceil', 540], ['pop', 560], ['ceil', 810], ['low', 850], ['low', 905]], trails: [['arc', 290, 150, 5], ['arc', 560, 150, 5], ['arc', 877, 150, 5]], slot: [1190, 60] },
+  { id: 'g7', len: 1080, level: 3, tag: 'gap', obstacles: [['ceil', 340], ['hang', 680]], pits: [[270, 150]], trails: [['arc', 345, 150, 6], ['line', 590, 18, 5]], slot: [1010, 60] },
+  { id: 'g8', len: 1180, level: 5, tag: 'gap', obstacles: [['hang', 240], ['ceil', 545], ['hang', 800], ['hang', 870]], pits: [[470, 150]], trails: [['line', 150, 18, 5], ['arc', 545, 150, 5], ['line', 710, 18, 6]], slot: [1110, 60] },
+  { id: 'g9', len: 1000, level: 4, tag: 'gap', obstacles: [['ceil', 290], ['low', 330], ['low', 385], ['ceil', 420], ['hang', 690]], trails: [['arc', 357, 150, 7], ['line', 600, 18, 5]], slot: [930, 60] },
+  // 一陣亂飛：很快的東西成群飛來，高的只要不二段跳就碰不到
+  { id: 'v1', len: 760, level: 1, tag: 'swarm', obstacles: [['dart', 380], ['arrow', 430, 190]], trails: [['arc', 380, 150, 6]], slot: [690, 60] },
+  { id: 'v2', len: 900, level: 2, tag: 'swarm', obstacles: [['arrow', 360], ['arrow', 440], ['arrow', 520]], trails: [['line', 270, 18, 8]], slot: [830, 60] },
+  { id: 'v3', len: 1000, level: 2, tag: 'swarm', obstacles: [['dart', 330], ['arrow', 380, 200], ['dart', 660], ['arrow', 720, 200]], trails: [['arc', 330, 150, 5], ['arc', 660, 150, 5]], slot: [930, 60] },
+  { id: 'v4', len: 1180, level: 3, tag: 'swarm', obstacles: [['dart', 320], ['arrow', 360, 195], ['arrow', 600], ['arrow', 670], ['arrow', 700, 190], ['dart', 930]], trails: [['arc', 320, 150, 5], ['line', 520, 18, 6], ['arc', 930, 150, 5]], slot: [1110, 60] },
+  { id: 'v5', len: 1220, level: 4, tag: 'swarm', obstacles: [['arrow', 320], ['arrow', 380], ['dart', 630], ['dart', 685], ['arrow', 650, 215], ['arrow', 950], ['arrow', 1010]], trails: [['line', 230, 18, 5], ['arc', 657, 150, 5], ['line', 860, 18, 5]], slot: [1150, 60] },
+  { id: 'v6', len: 1360, level: 5, tag: 'swarm', obstacles: [['dart', 300], ['arrow', 330, 190], ['dart', 560], ['arrow', 600, 190], ['arrow', 820], ['arrow', 880], ['arrow', 940], ['dart', 1180]], trails: [['arc', 300, 150, 5], ['arc', 560, 150, 5], ['line', 740, 18, 6], ['arc', 1180, 150, 5]], slot: [1300, 60] },
+  { id: 'v7', len: 1300, level: 5, tag: 'swarm', obstacles: [['arrow', 300], ['dart', 545], ['arrow', 800], ['dart', 1040], ['arrow', 420, 190], ['arrow', 560, 190], ['arrow', 680, 190], ['arrow', 920, 190], ['arrow', 1070, 190]], trails: [['line', 210, 18, 5], ['arc', 545, 150, 5], ['line', 710, 18, 5], ['arc', 1040, 150, 5]], slot: [1220, 60] },
+  { id: 'v8', len: 1120, level: 3, tag: 'swarm', obstacles: [['dart', 330], ['dart', 385], ['arrow', 360, 215], ['arrow', 720], ['arrow', 800, 190]], trails: [['arc', 357, 150, 6], ['line', 630, 18, 5]], slot: [1050, 60] },
+  { id: 'v9', len: 1240, level: 4, tag: 'swarm', obstacles: [['dart', 320], ['arrow', 360, 190], ['arrow', 950], ['arrow', 1010]], pits: [[590, 150]], trails: [['arc', 320, 150, 5], ['arc', 665, 160, 5], ['line', 870, 18, 5]], slot: [1170, 60] },
+  // 滾過來的大球：太寬，抓準最高點，或直接二段跳
+  { id: 'r1', len: 760, level: 1, tag: 'roll', obstacles: [['roll', 400]], trails: [['arc', 400, 200, 8]], slot: [690, 60] },
+  { id: 'r2', len: 1240, level: 3, tag: 'roll', obstacles: [['roll', 360], ['roll', 840]], trails: [['arc', 360, 200, 7], ['arc', 840, 200, 7]], slot: [1170, 60] },
+  { id: 'r3', len: 1160, level: 3, tag: 'roll', obstacles: [['roll', 360], ['hang', 760]], trails: [['arc', 360, 200, 7], ['line', 670, 18, 5]], slot: [1090, 60] },
+  { id: 'r4', len: 1140, level: 4, tag: 'roll', obstacles: [['low', 240], ['roll', 640]], trails: [['arc', 240, 160, 5], ['arc', 640, 200, 7]], slot: [1070, 60] },
+  { id: 'r5', len: 1200, level: 4, tag: 'roll', obstacles: [['roll', 360]], pits: [[720, 180]], trails: [['arc', 360, 200, 7], ['arc', 810, 180, 7]], slot: [1130, 60] },
+  { id: 'r6', len: 1480, level: 5, tag: 'roll', obstacles: [['roll', 340], ['roll', 720], ['roll', 1100]], trails: [['arc', 340, 200, 6], ['arc', 720, 200, 6], ['arc', 1100, 200, 6]], slot: [1410, 60] },
+  { id: 'r7', len: 1240, level: 5, tag: 'roll', obstacles: [['roll', 340], ['roll', 420], ['hang', 850]], trails: [['arc', 380, 250, 9], ['line', 760, 18, 5]], slot: [1170, 60] },
+  // 從地上冒出來
+  { id: 'u1', len: 700, level: 1, tag: 'pop', obstacles: [['pop', 360]], trails: [['arc', 360, 180, 7]], slot: [630, 60] },
+  { id: 'u2', len: 1060, level: 2, tag: 'pop', obstacles: [['pop', 320], ['pop', 680]], trails: [['arc', 320, 180, 6], ['arc', 680, 180, 6]], slot: [990, 60] },
+  { id: 'u3', len: 860, level: 3, tag: 'pop', obstacles: [['pop', 340], ['pop', 395], ['pop', 450]], trails: [['arc', 395, 240, 9]], slot: [790, 60] },
+  { id: 'u4', len: 1160, level: 4, tag: 'pop', obstacles: [['pop', 310], ['hang', 580], ['pop', 860]], trails: [['arc', 310, 180, 5], ['line', 490, 18, 5], ['arc', 860, 180, 5]], slot: [1090, 60] },
+  { id: 'u5', len: 1100, level: 3, tag: 'pop', obstacles: [['pop', 320]], pits: [[620, 170]], trails: [['arc', 320, 180, 6], ['arc', 705, 170, 6]], slot: [1030, 60] },
+  { id: 'u6', len: 1280, level: 5, tag: 'pop', obstacles: [['pop', 300], ['pop', 355], ['pop', 640], ['pop', 920], ['pop', 975]], trails: [['arc', 327, 220, 6], ['arc', 640, 180, 5], ['arc', 947, 220, 6]], slot: [1210, 60] },
+  { id: 'u7', len: 1240, level: 4, tag: 'pop', obstacles: [['hang', 250], ['pop', 540], ['pop', 595], ['hang', 900]], trails: [['line', 160, 18, 5], ['arc', 567, 220, 7], ['line', 810, 18, 5]], slot: [1170, 60] },
+  // 平台上也有障礙
+  { id: 'f9', len: 1180, level: 3, tag: 'platform', obstacles: [['low', 560, 100]], platforms: [[290, 100, 540]], trails: [['line', 310, 130, 4], ['arc', 560, 260, 5]], slot: [760, 170] },
+  { id: 'f10', len: 1340, level: 4, tag: 'platform', obstacles: [['low', 480, 80], ['hang', 760, 80]], pits: [[270, 760]], platforms: [[240, 80, 780]], trails: [['arc', 480, 240, 5], ['line', 680, 98, 5]], slot: [1260, 60] },
+  { id: 'f11', len: 1420, level: 5, tag: 'platform', obstacles: [['low', 420, 70], ['low', 870, 120]], pits: [[260, 860]], platforms: [[230, 70, 360], [690, 120, 400]], trails: [['arc', 420, 230, 5], ['arc', 870, 280, 5]], slot: [1350, 60] },
 ];
 
 /** 軟糖間距（基礎速度下的 px） */

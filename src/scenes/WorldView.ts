@@ -8,7 +8,7 @@ import { SKILL_TREATS } from '../art/skillArt';
 import { GAME_HEIGHT, GROUND_Y, PLAYER_X } from '../config';
 import { view } from '../screen';
 import type { MapId } from '../core/maps';
-import { obstacleLift, obstacleShift, swingAngle } from '../core/obstacles';
+import { obstacleLift, obstacleShift, OBSTACLE_BOX, POP_DEPTH, swingAngle, type ObstacleKind } from '../core/obstacles';
 import type { ItemKind } from '../core/items';
 import type { PenguinId } from '../core/penguins';
 import type { Sim } from '../core/sim';
@@ -75,6 +75,9 @@ const HALO: ArtDef = {
 /** 懸掛物的圖離地高度。碰撞底部是 66；滑行時帽子最高約 78，站著時頭會明顯卡到 */
 const HANG_CLEARANCE = 80;
 
+/** 原點離地多高：滾球的原點在球心，尖刺的原點在最下端 */
+const BASE: Partial<Record<ObstacleKind, number>> = { fly: HANG_CLEARANCE, arrow: 70, dart: 4, roll: OBSTACLE_BOX.roll.top / 2, ceil: OBSTACLE_BOX.ceil.bottom - 4 };
+
 /** 圖的最低點在原點下方多少 */
 function lowest(scene: Phaser.Scene, key: string, def: ArtDef): number {
   const { width, height } = scene.textures.get(key).getSourceImage();
@@ -138,11 +141,20 @@ export class WorldView {
         this.sprites.set(o.id, image);
       }
       const lift = obstacleLift(o.kind, o.x - now, o.stretch);
-      const base = o.kind === 'hang' ? this.hangBase[n] : o.kind === 'fly' ? HANG_CLEARANCE : 0;
+      const up = o.up ?? 0;
+      const base = up + (o.kind === 'hang' ? this.hangBase[n] : BASE[o.kind] ?? 0);
       const x = screenX(o.x) + obstacleShift(o.kind, o.x - now, o.stretch);
       image.setPosition(x, GROUND_Y - base - lift + (o.kind === 'hang' ? 0 : look.dy ?? 0));
       if (o.kind === 'hang') image.setRotation(swingAngle(x - screenX(o.x)));
-      if (o.kind === 'drop') this.warn(o.id, x, lift);
+      if (o.kind === 'drop') this.warn(o.id, x, up, lift > 4, 1.2 - lift / 900);
+      if (o.kind === 'pop') {
+        // 地上先出現紅影子，再從地面長出來
+        const risen = 1 + lift / POP_DEPTH;
+        image.setY(GROUND_Y - up).setVisible(risen > 0).setScale(image.scaleX, image.scaleX * Math.max(0.02, risen));
+        this.warn(o.id, x, up, risen < 1, 0.9 + 0.12 * Math.sin(sim.time * 16));
+      }
+      if (o.kind === 'roll') image.setRotation((x - screenX(0)) / BASE.roll!);
+      if (o.kind === 'dart' || o.kind === 'arrow') image.setAngle(Math.sin(sim.time * 18 + o.x) * 4);
       if (o.kind === 'walk') {
         // 左右搖擺加小跳步，看得出在走路
         const beat = sim.time * 11 + o.x;
@@ -196,14 +208,14 @@ export class WorldView {
     return { key, def: PROPS[key], scale };
   }
 
-  /** 從天而降的障礙：落點先出現紅色影子 */
-  private warn(id: number, x: number, lift: number): void {
+  /** 從天而降或從地上冒出來的障礙：位置先出現紅色影子 */
+  private warn(id: number, x: number, up: number, on: boolean, scale: number): void {
     let mark = this.warnings.get(id);
     if (!mark) {
       mark = this.scene.add.ellipse(0, GROUND_Y + 4, 76, 14, 0xff3d5f, 0.5).setDepth(DEPTH.pit);
       this.warnings.set(id, mark);
     }
-    mark.setX(x).setVisible(lift > 4).setScale(1.2 - lift / 900);
+    mark.setPosition(x, GROUND_Y + 4 - up).setDepth(up ? DEPTH.obstacle - 0.5 : DEPTH.pit).setVisible(on).setScale(scale);
   }
 
   private slice(id: number, key: string, def: ArtDef, width: number, cap: number, depth: number, height = def.h): Phaser.GameObjects.Image | Phaser.GameObjects.NineSlice {

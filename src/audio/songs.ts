@@ -101,6 +101,62 @@ export const SONGS: Record<SongId, Song> = {
     bpm: 136, root: 57, mode: 'minor', chords: [0, 5, 6, 0, 3, 5, 4, 0], form: 'ABACDBAD', lead: 'sawtooth', drums: 'k.hks.hk', bass: 'x.xxx.x.',
     motifs: { A: '0 - 4 - 7 - 6 4', B: '5 4 2 - 4 - . .', C: '7 - 8 7 6 4 2 -', D: '4 - 2 1 0 - - .' },
   },
+  bakery: {
+    bpm: 126, root: 65, mode: 'major', chords: [0, 5, 3, 0, 1, 4, 3, 4], form: 'ABACBCAD', lead: 'triangle', drums: 'k.hsk.h.', bass: 'x.x...x.',
+    motifs: { A: '2 4 2 0 2 - 4 .', B: '4 . 5 4 2 - . .', C: '7 - 5 4 2 4 - .', D: '2 0 1 2 0 - - .' },
+  },
+  harbor: {
+    bpm: 134, root: 62, mode: 'dorian', chords: [0, 0, 6, 0, 3, 0, 6, 4], form: 'AABCAABD', lead: 'square', drums: 'k.hks.kh', bass: 'x..x.xx.',
+    motifs: { A: '0 2 4 4 - 5 4 .', B: '7 - 6 5 4 - 2 .', C: '4 4 5 4 2 0 - .', D: '2 3 2 1 0 - - .' },
+  },
+  jungle: {
+    bpm: 128, root: 60, mode: 'dorian', chords: [0, 3, 0, 3, 5, 3, 6, 0], form: 'ABABCADB', lead: 'triangle', drums: 'khkhshkh', bass: 'x.xx..x.',
+    motifs: { A: '0 . 2 . 4 2 . 4', B: '7 4 . 4 2 . 0 .', C: '4 5 . 5 4 . 2 .', D: '7 - 9 7 4 - . .' },
+  },
+  crystal: {
+    bpm: 106, root: 59, mode: 'lydian', chords: [0, 4, 1, 0, 5, 1, 2, 4], form: 'ABCABDCA', lead: 'sine', drums: 'k..h..s.', bass: 'x.....x.',
+    motifs: { A: '7 - 4 6 - 4 2 -', B: '9 - 7 - 4 - 6 -', C: '2 4 6 - 7 - - .', D: '4 - 3 2 0 - - .' },
+  },
+  circus: {
+    bpm: 148, root: 60, mode: 'major', chords: [0, 4, 0, 4, 3, 0, 4, 0], form: 'ABABCCAD', lead: 'square', drums: 'k.s.k.s.', bass: 'x...x.x.',
+    motifs: { A: '4 3 4 3 4 2 0 .', B: '1 2 3 4 1 - . .', C: '5 4 5 7 5 - 4 .', D: '4 2 1 1 0 . 0 .' },
+  },
+  rainy: {
+    bpm: 102, root: 63, mode: 'major', chords: [5, 3, 0, 4, 5, 3, 1, 4], form: 'ABACDBAC', lead: 'sine', drums: 'k.h.s..h', bass: 'x..x....',
+    motifs: { A: '4 . 2 . 4 . 7 -', B: '4 - 2 1 2 - - .', C: '0 2 4 - 5 - 4 -', D: '7 . 5 . 4 . 2 .' },
+  },
+  orchard: {
+    bpm: 136, root: 67, mode: 'major', chords: [0, 3, 4, 0, 0, 3, 4, 4], form: 'AABACBAD', lead: 'triangle', drums: 'k.hsk.hs', bass: 'x.x.x.x.',
+    motifs: { A: '0 2 4 2 0 2 4 .', B: '5 - 4 2 1 - 2 .', C: '4 4 7 4 5 4 2 .', D: '4 2 0 1 0 - - .' },
+  },
+  clock: {
+    bpm: 120, root: 61, mode: 'minor', chords: [0, 3, 0, 4, 5, 3, 4, 0], form: 'ABABCDAB', lead: 'square', drums: 'h.s.h.s.', bass: 'x.x.x.x.',
+    motifs: { A: '0 . 4 . 0 . 4 .', B: '2 . 4 . 7 . 4 .', C: '7 6 4 2 4 - 2 .', D: '4 2 1 0 1 - 0 .' },
+  },
+  pumpkin: {
+    bpm: 118, root: 58, mode: 'minor', chords: [0, 5, 0, 4, 3, 5, 4, 0], form: 'ABCAABDC', lead: 'square', drums: 'k..hs.kh', bass: 'x..x.x..',
+    motifs: { A: '0 2 0 . 4 3 2 .', B: '4 . 5 . 4 2 - .', C: '7 - 6 - 4 . 2 .', D: '2 1 0 - 4 - - .' },
+  },
+  lab: {
+    bpm: 130, root: 64, mode: 'lydian', chords: [0, 1, 0, 1, 4, 5, 1, 0], form: 'ABACABDC', lead: 'sine', drums: 'k.hhs.h.', bass: 'xx..x.x.',
+    motifs: { A: '0 4 0 6 0 4 . .', B: '2 . 4 . 6 7 - .', C: '7 6 4 . 2 . 4 .', D: '4 - 6 4 2 - 0 .' },
+  },
+  music: {
+    bpm: 146, root: 65, mode: 'major', chords: [0, 5, 1, 4, 0, 5, 3, 4], form: 'ABCDABCA', lead: 'square', drums: 'k.shk.sh', bass: 'x.xxx.x.',
+    motifs: { A: '0 2 4 5 7 - 4 -', B: '9 7 5 4 5 - 2 .', C: '4 . 5 . 4 2 0 .', D: '7 5 4 2 4 - - .' },
+  },
+  rail: {
+    bpm: 142, root: 62, mode: 'major', chords: [0, 0, 3, 3, 0, 4, 3, 0], form: 'ABACABDA', lead: 'triangle', drums: 'khshkhsh', bass: 'xx.xxx.x',
+    motifs: { A: '4 - 4 2 4 - 7 .', B: '5 4 2 4 2 - 0 .', C: '7 - 7 5 4 2 4 .', D: '2 4 5 4 2 - . .' },
+  },
+  storm: {
+    bpm: 152, root: 55, mode: 'minor', chords: [0, 6, 5, 6, 0, 6, 3, 4], form: 'ABACDBAC', lead: 'sawtooth', drums: 'khkhs.kh', bass: 'xxx.xx.x',
+    motifs: { A: '0 0 2 4 - 2 4 .', B: '7 6 7 - 4 - 2 .', C: '4 5 4 2 0 - 4 .', D: '7 - 9 7 6 4 - .' },
+  },
+  wish: {
+    bpm: 144, root: 60, mode: 'major', chords: [3, 4, 2, 5, 1, 4, 0, 0], form: 'ABCDABCA', lead: 'square', drums: 'k.hks.hh', bass: 'x.xxx.xx',
+    motifs: { A: '4 5 7 - 4 5 7 -', B: '9 - 7 5 4 - 2 .', C: '0 2 4 7 5 - 4 -', D: '7 - 5 4 2 4 5 .' },
+  },
 };
 
 export const SONG_IDS = Object.keys(SONGS) as SongId[];

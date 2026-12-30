@@ -1,3 +1,3 @@
 import { checkRuns } from './runs';
 
-checkRuns(1, 4);
+checkRuns(1, 8);

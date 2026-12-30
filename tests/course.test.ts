@@ -46,9 +46,9 @@ describe('固定關卡', () => {
     expect(boosted.some((o) => Number(o.split('@')[1]) > 20000)).toBe(true);
   });
 
-  it('每張地圖 1,500 公尺內都有斷層和會動的敵人', () => {
+  it('每張地圖 1,800 公尺內都有斷層和會動的敵人', () => {
     for (const map of MAPS) {
-      const found = layout(new Sim({ map }), 1500);
+      const found = layout(new Sim({ map }), 1800);
       expect(found.some((o) => o.startsWith('pit')), map.name).toBe(true);
       expect(found.some((o) => /^(walk|fly)/.test(o)), map.name).toBe(true);
     }

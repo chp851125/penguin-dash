@@ -3,7 +3,7 @@ import { MAX_PACE } from '../src/core/body';
 import { PATTERNS } from '../src/core/patterns';
 import { solvable } from './solver';
 
-export const PAIR_PARTS = 4;
+export const PAIR_PARTS = 8;
 
 /** 檢查任兩個片段相接都躲得過。分成數份放在不同測試檔，讓它們平行執行 */
 export function checkPairs(part: number): void {

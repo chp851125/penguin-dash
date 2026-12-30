@@ -1,5 +1,5 @@
 import { ellipse, path, rect, star, type Pen } from '../Pen';
-import { clouds, enrich, floater, ground, hanging, scenery, sky, standing, wings, wrap, TILE, type MapArt } from './kit';
+import { ANGRY, clouds, enrich, floater, ground, hanging, scenery, sky, standing, wings, wrap, TILE, type MapArt } from './kit';
 import { beachExtra } from './props/beach';
 
 const palm = (p: Pen): void => {
@@ -60,8 +60,8 @@ export const beachArt: MapArt = enrich({
         p.face(0, -24, 0.95, 'mad');
       }),
       standing(84, 78, (p) => {
-        p.shape(star(0, -36, 5, 42, 24), '#ffb84d');
-        [[0, -64], [-24, -44], [24, -44]].forEach(([x, y]) => p.fill(ellipse(x, y, 6, 6), '#ffdf9a'));
+        p.shape(star(0, -36, 5, 42, 24), ANGRY);
+        [[0, -64], [-24, -44], [24, -44]].forEach(([x, y]) => p.fill(ellipse(x, y, 6, 6), '#ff9a8a'));
         p.face(0, -34, 0.85, 'mad');
       }, 0.95),
     ],

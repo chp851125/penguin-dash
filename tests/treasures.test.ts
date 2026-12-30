@@ -175,7 +175,7 @@ describe('寶物與升級', () => {
     while (upgrade(save, 'penguin', 'bobo'));
     expect(save.penguins.bobo).toBe(MAX_LEVEL);
     expect(upgrade(save, 'penguin', 'star')).toBe(false);
-    expect(statsFor(save, 'bobo').hpMax).toBeCloseTo(100 * (1 + 0.15 * 1.54));
+    expect(statsFor(save, 'bobo').hpMax).toBeCloseTo((106 * 1.27 + 9) * (1 + 0.15 * 1.54));
   });
 
   it('早期第 2 版存檔沒有寶物欄位也能讀', () => {

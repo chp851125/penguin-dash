@@ -1,7 +1,10 @@
 import type { Box } from './body';
 
-/** low 跳過、tall 二段跳、hang 左右擺動的垂掛物（滑行）、bob 上下浮動、drop 接近時從天而降、walk 迎面走來、fly 俯衝到頭部高度（滑行） */
-export type ObstacleKind = 'low' | 'tall' | 'hang' | 'bob' | 'drop' | 'walk' | 'fly';
+/**
+ * low 跳過、tall 二段跳、hang 左右擺動的垂掛物（滑行）、bob 上下浮動、drop 接近時從天而降、walk 迎面走來、fly 俯衝到頭部高度（滑行）、
+ * ceil 上方的尖刺（只能小跳，二段跳會撞到）、dart 貼地飛來（跳過）、arrow 頭部高度飛來（滑行）、roll 滾過來的大球、pop 從地上冒出來
+ */
+export type ObstacleKind = 'low' | 'tall' | 'hang' | 'bob' | 'drop' | 'walk' | 'fly' | 'ceil' | 'dart' | 'arrow' | 'roll' | 'pop';
 
 export const OBSTACLE_BOX: Record<ObstacleKind, { half: number; bottom: number; top: number }> = {
   low: { half: 23, bottom: 0, top: 52 },
@@ -11,10 +14,22 @@ export const OBSTACLE_BOX: Record<ObstacleKind, { half: number; bottom: number; 
   drop: { half: 23, bottom: 0, top: 52 },
   walk: { half: 22, bottom: 0, top: 50 },
   fly: { half: 24, bottom: 64, top: 118 },
+  ceil: { half: 26, bottom: 250, top: 700 },
+  dart: { half: 20, bottom: 6, top: 44 },
+  arrow: { half: 24, bottom: 66, top: 106 },
+  roll: { half: 34, bottom: 0, top: 88 },
+  pop: { half: 21, bottom: 0, top: 80 },
 };
+
+/** 打碎、變成點心時特效出現的高度 */
+export const effectHeight = (kind: ObstacleKind): number => ({ hang: 120, ceil: 290, fly: 90, arrow: 86 } as Partial<Record<ObstacleKind, number>>)[kind] ?? 50;
 
 const DROP_START = 430;
 const DROP_LAND = 230;
+/** 地上冒出來的東西：這個距離開始往上、到這個距離完全長出來 */
+const POP_START = 380;
+const POP_DONE = 260;
+export const POP_DEPTH = 90;
 
 /** 障礙離地高度。只由「與企鵝的距離」決定，所以每次經過的情況都一樣，可以練習也可以驗證 */
 export function obstacleLift(kind: ObstacleKind, gap: number, stretch: number): number {
@@ -28,6 +43,7 @@ export function obstacleLift(kind: ObstacleKind, gap: number, stretch: number): 
     const u = Math.min(1, Math.max(0, (d - 200) / 320));
     return 130 * u * u;
   }
+  if (kind === 'pop') return -POP_DEPTH * Math.min(1, Math.max(0, (d - POP_DONE) / (POP_START - POP_DONE)));
   return 0;
 }
 
@@ -35,6 +51,9 @@ export function obstacleLift(kind: ObstacleKind, gap: number, stretch: number): 
 const CHARGE: Partial<Record<ObstacleKind, { rate: number; from: number }>> = {
   walk: { rate: 0.35, from: 450 },
   fly: { rate: 0.5, from: 500 },
+  dart: { rate: 1.1, from: 700 },
+  arrow: { rate: 1.1, from: 700 },
+  roll: { rate: 0.6, from: 600 },
 };
 
 /** 垂掛物像鐘擺一樣左右擺，通過企鵝時剛好在正中央 */
@@ -50,9 +69,10 @@ export function obstacleShift(kind: ObstacleKind, gap: number, stretch: number):
   return c ? c.rate * Math.min(gap, c.from * stretch) : 0;
 }
 
-export function obstacleBox(kind: ObstacleKind, x: number, playerX: number, stretch: number): Box {
+/** up：整個墊高多少，用在平台上或高空的障礙 */
+export function obstacleBox(kind: ObstacleKind, x: number, playerX: number, stretch: number, up = 0): Box {
   const b = OBSTACLE_BOX[kind];
-  const lift = obstacleLift(kind, x - playerX, stretch);
+  const lift = up + obstacleLift(kind, x - playerX, stretch);
   const at = x + obstacleShift(kind, x - playerX, stretch);
   return { left: at - b.half, right: at + b.half, bottom: b.bottom + lift, top: b.top + lift };
 }

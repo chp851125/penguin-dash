@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACHIEVEMENTS, claim, claimable, RunLog } from '../src/core/achievements';
+import { ACHIEVEMENTS, claim, claimable, GROUP_NAME, listAchievements, RunLog, stateOf, type Group } from '../src/core/achievements';
 import { newSave, parseSave } from '../src/core/save';
 import { block, emptySim } from './arena';
 
@@ -46,5 +46,22 @@ describe('成就', () => {
     const { records: _r, claimed: _c, ...old } = newSave();
     expect(parseSave(old)).toEqual(newSave());
     expect(() => parseSave({ ...newSave(), records: { runs: -1 } })).toThrow();
+  });
+});
+
+describe('成就篩選', () => {
+  it('依狀態和分類篩選，兩種可以一起用；可領的排最前面', () => {
+    const save = newSave();
+    save.best.cupcake = 13000;
+    save.claimed = ['medal-cupcake-1'];
+    const all = listAchievements(save);
+    expect(all).toHaveLength(ACHIEVEMENTS.length);
+    expect(stateOf(save, all[0])).toBe('ready');
+    expect(stateOf(save, all[all.length - 1])).toBe('done');
+    expect(listAchievements(save, { state: 'done' }).map((a) => a.id)).toEqual(['medal-cupcake-1']);
+    expect(listAchievements(save, { state: 'ready', group: 'map' }).map((a) => a.id)).toEqual(['medal-cupcake-2']);
+    const groups = (Object.keys(GROUP_NAME) as Group[]).map((group) => listAchievements(save, { group }).length);
+    expect(groups.every((n) => n > 0)).toBe(true);
+    expect(groups.reduce((a, b) => a + b)).toBe(ACHIEVEMENTS.length);
   });
 });

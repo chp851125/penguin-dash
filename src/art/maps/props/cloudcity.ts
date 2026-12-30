@@ -74,7 +74,7 @@ export const cloudcityExtra: Extra = {
     }),
     // 星星糖
     treat((p) => {
-      p.shape(star(0, 1, 5, 23, 14), '#ffa6cb', 6);
+      p.shape(star(0, 1, 5, 23, 14), '#a9dcff', 6);
       eyes(p, 1);
       [-11, 11].forEach((x) => p.fill(ellipse(x, 6, 5, 3), C.blush));
     }),

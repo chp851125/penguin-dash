@@ -1,4 +1,5 @@
-import { MAX_LEVEL, type SaveData } from './save';
+import { MAX_LEVEL } from './penguins';
+import type { SaveData } from './save';
 import { MAX_EQUIPPED, TREASURES, type TreasureId } from './treasures';
 
 export type Kind = 'penguin' | 'pet' | 'treasure';

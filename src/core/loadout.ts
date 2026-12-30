@@ -19,7 +19,7 @@ export interface Loadout {
 /** 把出場陣容換算成一場比賽的數值 */
 export function buildStats({ penguin, level = 1, pet, petLevel = 1, treasures = [] }: Loadout): Stats {
   const stats: Stats = { ...BASE_STATS };
-  applyBasics(stats, [basicsOf('penguin', penguin, level), ...(pet ? [basicsOf('pet', pet, petLevel)] : [])]);
+  applyBasics(stats, basicsOf(penguin, level));
   PENGUINS[penguin].apply(stats, levelPower(level));
   if (pet) PETS[pet].apply(stats, levelPower(petLevel));
   if (pet === penguin) stats.finalScore *= 1 + PAIR_BONUS;

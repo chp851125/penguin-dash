@@ -23,9 +23,9 @@ const RELAY_HP = 0.6;
 export const GIANT_SIZE = 2;
 export const STARS_NEEDED = 5;
 /** 跑到這個距離後，所有片段都會出現 */
-const FULL_DIFFICULTY = 14000;
+const FULL_DIFFICULTY = 9000;
 /** 開場這段只出最簡單的片段，也沒有斷層，讓人暖身 */
-const WARM_UP = 4000;
+const WARM_UP = 3000;
 const MINI_HEAL = 8;
 const HEART_SCORE = 400;
 /** 里程回復的間隔（px） */
@@ -34,9 +34,9 @@ const WALK_GAP = 5000;
 const RICH_GAP = 3000;
 const RICH_STEP = 0.2;
 export const RICH_MAX = 3;
-/** 沒受傷通過難關的獎勵；金幣再乘上當時的倍率 */
-export const TRIAL_SCORE = 500;
-const TRIAL_COINS = 15;
+/** 體力每秒減少的量，以及每過一秒再多減多少 */
+const DRAIN = 1.9;
+const DRAIN_GROW = 0.024;
 
 /** 跑到 x 時，一枚金幣值多少 */
 export const coinRateAt = (x: number): number => Math.min(RICH_MAX, 1 + Math.floor(Math.max(0, x) / RICH_GAP) * RICH_STEP);
@@ -61,9 +61,6 @@ export type SimEvent =
   | { type: 'pickup'; kind: ItemKind; x: number; h: number }
   | { type: 'break'; x: number; kind: ObstacleKind; zap: boolean }
   | { type: 'jump'; stage: number }
-  /** 進入、突破這張地圖的難關 */
-  | { type: 'trial' }
-  | { type: 'trialClear'; coins: number }
   /** 跑得夠遠，路上的金幣變得更值錢 */
   | { type: 'rich'; rate: number }
   /** 企鵝技能、搭檔能力發動 */
@@ -133,14 +130,10 @@ export class Sim {
   /** 最後一步的位移，給畫面補間用 */
   private readonly last = { dx: 0, dh: 0 };
   private trailCount = 0;
-  /** 已排好的難關路段，以及下一個難關的位置、還剩幾個片段 */
-  private readonly trials: { from: number; to: number }[] = [];
+  /** 最近排好的難路段（還在排時 to 是預定的終點），以及下一段的位置 */
+  private trials: { from: number; to: number }[] = [];
   private trialAt: number;
-  private trialLeft = 0;
-  private trialFrom = 0;
-  /** 正在難關裡；clean 是到目前為止沒受傷 */
-  private inTrial = false;
-  private clean = true;
+  private trialEnd = 0;
   /** 下一個補給、星星、威力道具最早出現的位置。用距離而不是時間，每次才會一樣 */
   private sodaAt = 3000;
   private starAt = 2000;
@@ -215,9 +208,9 @@ export class Sim {
     return coinRateAt(this.x);
   }
 
-  /** 是否正在這張地圖的難關裡 */
+  /** 是否正在這張地圖的難路段裡 */
   get trial(): boolean {
-    return this.inTrial;
+    return this.trials.some((t) => this.x >= t.from && this.x < t.to);
   }
 
   /** 目前撿到的金幣 */
@@ -256,28 +249,9 @@ export class Sim {
     }
     this.pull(dt);
     this.collect();
-    this.watchTrial();
     this.cleanup();
     this.last.dx = this.x - before;
     this.last.dh = this.body.h - height;
-  }
-
-  private watchTrial(): void {
-    const next = this.trials[0];
-    if (!next || this.x < next.from) return;
-    if (!this.inTrial) {
-      this.inTrial = true;
-      this.clean = true;
-      this.events.push({ type: 'trial' });
-    }
-    if (this.x < next.to) return;
-    this.trials.shift();
-    this.inTrial = false;
-    if (!this.clean) return;
-    const coins = Math.round(TRIAL_COINS * this.coinRate);
-    this.score += TRIAL_SCORE;
-    this.coins += coins;
-    this.events.push({ type: 'trialClear', coins });
   }
 
   private countdown(dt: number): void {
@@ -340,10 +314,6 @@ export class Sim {
   private startBonus(): void {
     this.stars = 0;
     this.bonus = this.stats.bonusTime;
-    // 飛過去的難關不算突破
-    this.trials.length = 0;
-    this.trialFrom = Infinity;
-    this.inTrial = false;
     this.skills.interrupt();
     this.events.push({ type: 'bonus' });
     Object.assign(this.body, { grounded: false, sliding: false, v: 380, jumps: 0 });
@@ -367,7 +337,6 @@ export class Sim {
 
   private fall(): void {
     this.events.push({ type: 'fall' });
-    this.clean = false;
     // 掉進斷層就直接結束，不接力也不復活；只有帶小雨傘時每場能飄回來一次
     if (!this.stats.umbrella || this.umbrellaUsed) {
       this.hp = 0;
@@ -420,7 +389,6 @@ export class Sim {
       this.skills.onBlock();
     } else {
       this.events.push({ type: 'hit' });
-      this.clean = false;
       this.hp -= this.stats.hitDamage;
       this.hurt = 0.5;
       this.skills.onHit();
@@ -431,7 +399,7 @@ export class Sim {
   private drain(dt: number): void {
     const s = this.stats;
     const low = this.hp < s.hpMax * 0.25 ? s.lowDrain : 1;
-    this.hp -= (1.7 + 0.018 * this.time) * this.skills.drain * s.drain * low * dt;
+    this.hp -= (DRAIN + DRAIN_GROW * this.time) * this.skills.drain * s.drain * low * dt;
     if (this.hp > 0) return;
     if (this.skills.rescue() || this.rescue()) {
       this.invincible = 2;
@@ -553,29 +521,29 @@ export class Sim {
         this.addItem('soda', this.cursor + 90, 60);
       }
       this.cursor += pattern.len * stretch;
-      this.planTrial(skip);
+      this.planTrial();
     }
   }
 
-  /** 難關：每張地圖在固定的距離，連續出幾段自己最拿手的片段 */
-  private planTrial(skip: boolean): void {
+  /** 難路段：每張地圖每隔一段距離，連續出自己最拿手的片段，至少跑滿設定的秒數 */
+  private planTrial(): void {
     const { trial } = this.map;
-    if (!trial) return;
-    if (this.trialLeft > 0) {
-      this.trialLeft -= 1;
-      // 難關有一部分在獎勵時間飛過去了，就不算
-      if (skip) this.trialFrom = Infinity;
-      if (!this.trialLeft && this.trialFrom < this.cursor) this.trials.push({ from: this.trialFrom, to: this.cursor });
+    if (!trial || this.cursor < this.trialEnd) return;
+    if (this.trialEnd) {
+      // 剛排完一段：終點對齊最後一個片段
+      this.trials[this.trials.length - 1].to = this.cursor;
+      this.trialAt = this.cursor + trial.every * 10;
+      this.trialEnd = 0;
     }
-    if (this.trialLeft > 0 || this.cursor < this.trialAt) return;
-    this.trialAt = this.cursor + trial.every * 10;
-    this.trialLeft = trial.size;
-    this.trialFrom = this.cursor;
+    if (this.cursor < this.trialAt) return;
+    // 路上還會加速，用終點附近的速度換算距離
+    this.trialEnd = this.cursor + trial.seconds * BASE_SPEED * paceAt(this.cursor + trial.seconds * 600);
+    this.trials = [...this.trials.filter((t) => t.to > this.x), { from: this.cursor, to: this.trialEnd }];
   }
 
   private choose(): Pattern {
     const { trial } = this.map;
-    if (trial && this.trialLeft > 0) {
+    if (trial && this.cursor < this.trialEnd) {
       const limit = 3 + 2 * Math.min(1, this.cursor / FULL_DIFFICULTY);
       const wave = PATTERNS.filter((p) => trial.tags.includes(p.tag) && p.level > 1 && p.level <= limit && p.id !== this.lastPattern);
       const next = pickWeighted(this.rng, wave, (p) => p.level);

@@ -20,6 +20,8 @@ export type ClassicId =
   | 'star' | 'rainbow';
 export type PenguinId = ClassicId | CastId;
 
+/** 企鵝、搭檔、寶物的等級上限，不分稀有度 */
+export const MAX_LEVEL = 10;
 export const levelPower = (level: number): number => 1 + 0.06 * (level - 1);
 
 const n = (v: number): string => String(Math.round(v * 10) / 10);

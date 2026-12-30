@@ -8,7 +8,7 @@ const HOLD = 8;
 /** 呼叫端以 1/60 秒為一格取用操作 */
 const FRAMES = HOLD / 2;
 const LOOK = 24;
-const COMMIT = 6;
+const COMMIT = 3;
 type Action = 'run' | 'jump' | 'slide';
 interface Node { body: Body; plan: Action[]; cost: number }
 

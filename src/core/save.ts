@@ -1,6 +1,6 @@
 import { isAchievement } from './achievements';
 import { MAPS, type MapId } from './maps';
-import { isPenguin, type PenguinId } from './penguins';
+import { isPenguin, MAX_LEVEL, type PenguinId } from './penguins';
 import { isPet, type PetId } from './pets';
 import { RECORD_IDS, type RecordId } from './records';
 import { isTreasure, MAX_EQUIPPED, type TreasureId } from './treasures';
@@ -10,7 +10,6 @@ export const PREFIX = 'penguin-dash:';
 const SAVE_KEY = `${PREFIX}save`;
 const SWITCH_KEY = `${PREFIX}storage`;
 export const SAVE_VERSION = 3;
-export const MAX_LEVEL = 10;
 const START_COINS = 300;
 export const DEFAULT_VOL = 0.7;
 

@@ -44,7 +44,7 @@ export interface Stats {
 }
 
 export const BASE_STATS: Readonly<Stats> = {
-  hpMax: 100, lowDrain: 1, hitDamage: 18, umbrella: false, fallDamage: 24, heal: 1, invincible: 1.6,
+  hpMax: 100, lowDrain: 1, hitDamage: 22, umbrella: false, fallDamage: 24, heal: 1, invincible: 1.6,
   finalCoins: 1, finalScore: 1, breakScore: 1, doubleJumpScore: 0, startDash: 0,
   drain: 1, snackScore: 1, coinValue: 1, powerTime: 1, distanceScore: 1, skillRate: 1, bonusTime: 8, starScore: 0, slideScore: 0, blockScore: 0,
   startShield: false, reach: 0, walkHeal: 0, relayHp: 0, rescue: 0,

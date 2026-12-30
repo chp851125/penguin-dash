@@ -3,56 +3,50 @@ import { MAPS } from '../src/core/maps';
 import { medalCount, medalLevel, nextMedal } from '../src/core/medals';
 import { PATTERNS } from '../src/core/patterns';
 import { newSave } from '../src/core/save';
-import { RICH_MAX, coinRateAt, Sim, TRIAL_SCORE } from '../src/core/sim';
+import { RICH_MAX, coinRateAt, Sim } from '../src/core/sim';
 import { block, emptySim, give, has, run } from './arena';
 
 describe('地圖', () => {
-  it('共 30 張，名稱、片段偏好、難關都不同', () => {
+  it('共 30 張，名稱、片段偏好、難的路段都不同', () => {
     expect(MAPS).toHaveLength(30);
-    for (const key of [(m: typeof MAPS[number]) => m.name, (m: typeof MAPS[number]) => JSON.stringify(m.weights), (m: typeof MAPS[number]) => m.trial!.name, (m: typeof MAPS[number]) => m.note]) {
+    for (const key of [(m: typeof MAPS[number]) => m.name, (m: typeof MAPS[number]) => JSON.stringify(m.weights), (m: typeof MAPS[number]) => m.note]) {
       expect(new Set(MAPS.map(key)).size).toBe(30);
     }
-    expect(new Set(MAPS.map(({ trial: t }) => JSON.stringify([t!.tags, t!.first, t!.every, t!.size]))).size).toBe(30);
+    expect(new Set(MAPS.map(({ trial: t }) => JSON.stringify([t!.tags, t!.first, t!.every, t!.seconds]))).size).toBe(30);
   });
 
-  it('越後面的地圖解鎖條件不會變低，每個難關都有夠多片段可以輪替', () => {
+  it('越後面的地圖解鎖條件不會變低，每個難路段都有夠多片段可以輪替', () => {
     MAPS.forEach((m, i) => {
       if (i) expect(m.price, m.name).toBeGreaterThan(MAPS[i - 1].price);
       expect(PATTERNS.filter((p) => m.trial!.tags.includes(p.tag) && p.level > 1 && p.level <= 3).length, m.name).toBeGreaterThan(1);
     });
   });
 
-  it('難關在固定距離出現；沒受傷通過才有獎勵', () => {
-    const map = MAPS[0];
-    const play = (hurt: boolean) => {
+  it('難的路段每次至少跑 10 秒，中間有平常的路段，沒有提示也沒有獎勵', () => {
+    for (const map of MAPS) {
       const sim = new Sim({ map });
-      const seen: string[] = [];
-      let start = 0;
-      while (!seen.includes('trialEnd') && sim.x < 20000) {
-        sim.hp = 100;
-        sim.stars = 0;
-        // 不受傷也不掉坑；要受傷時改成在難關裡放一個躲不掉的障礙
-        const hit = hurt && sim.trial && !seen.includes('hit');
-        sim.grace = hit ? 0 : 1;
-        sim.invincible = 0;
-        if (hit) block(sim, 'low', 5);
-        const before = sim.trial;
+      const spans: number[] = [];
+      const gaps: number[] = [];
+      let since = 0;
+      let first = 0;
+      while (sim.x < 45000) {
+        // 不受傷、不掉坑，也不靠道具加速
+        Object.assign(sim, { hp: 100, stars: 0, grace: 1, dash: 0, items: [] });
+        const [before, score, coins] = [sim.trial, sim.score, sim.coins];
         sim.advance(1 / 60, { jump: false, slide: false });
-        if (!before && sim.trial) start = sim.meters;
-        seen.push(...sim.events.map((e) => e.type));
-        if (before && !sim.trial) seen.push('trialEnd');
+        if (before === sim.trial) continue;
+        expect([sim.score, sim.coins]).toEqual([score, coins]);
+        if (sim.trial) first ||= sim.meters;
+        if (since || before) (before ? spans : gaps).push(sim.time - since);
+        since = sim.time;
       }
-      return { start, seen };
-    };
-    const clean = play(false);
-    expect(clean.start).toBeGreaterThanOrEqual(map.trial!.first);
-    expect(clean.start).toBeLessThan(map.trial!.first + 250);
-    expect(clean.seen).toContain('trialClear');
-    const hurt = play(true);
-    expect(hurt.start).toBe(clean.start);
-    expect(hurt.seen).toContain('hit');
-    expect(hurt.seen).not.toContain('trialClear');
-    expect(TRIAL_SCORE).toBeGreaterThan(0);
+      expect(first, map.name).toBeGreaterThanOrEqual(map.trial!.first);
+      expect(first, map.name).toBeLessThan(map.trial!.first + 250);
+      expect(spans.length, map.name).toBeGreaterThan(1);
+      expect(Math.min(...spans), map.name).toBeGreaterThanOrEqual(10);
+      expect(Math.max(...spans), map.name).toBeLessThan(22);
+      expect(Math.min(...gaps), map.name).toBeGreaterThan(8);
+    }
   });
 
   it('跑越遠金幣越值錢，有上限', () => {
@@ -68,11 +62,11 @@ describe('地圖', () => {
   });
 
   it('獎牌依最高分給', () => {
-    expect([4999, 5000, 12000, 99999].map(medalLevel)).toEqual([0, 1, 2, 3]);
-    expect(nextMedal(5000)?.name).toBe('銀牌');
-    expect(nextMedal(20000)).toBeUndefined();
+    expect([9999, 10000, 25000, 99999].map(medalLevel)).toEqual([0, 1, 2, 3]);
+    expect(nextMedal(10000)?.name).toBe('銀牌');
+    expect(nextMedal(45000)).toBeUndefined();
     const save = newSave();
-    Object.assign(save.best, { cupcake: 12500, matcha: 6000 });
+    Object.assign(save.best, { cupcake: 26000, matcha: 11000 });
     expect([1, 2, 3].map((l) => medalCount(save, l))).toEqual([2, 1, 0]);
   });
 });

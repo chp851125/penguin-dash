@@ -140,9 +140,9 @@ const EFFECT: Record<ClassicId, () => void> = {
 
 describe('企鵝', () => {
   it('共 60 種，名稱、說明與技能都不重複', () => {
-    expect(PENGUIN_IDS).toHaveLength(60);
-    expect(new Set(PENGUIN_IDS.map((id) => PENGUINS[id].name)).size).toBe(60);
-    expect(new Set(PENGUIN_IDS.map((id) => PENGUINS[id].note(1))).size).toBe(60);
+    expect(PENGUIN_IDS).toHaveLength(100);
+    expect(new Set(PENGUIN_IDS.map((id) => PENGUINS[id].name)).size).toBe(100);
+    expect(new Set(PENGUIN_IDS.map((id) => PENGUINS[id].note(1))).size).toBe(100);
     for (const id of PENGUIN_IDS) expect(buildStats({ penguin: id }).skill?.id).toBe(id);
   });
 

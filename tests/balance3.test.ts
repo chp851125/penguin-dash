@@ -1,3 +1,3 @@
 import { checkBalance } from './balance';
 
-checkBalance(2, 4);
+checkBalance(2, 12);

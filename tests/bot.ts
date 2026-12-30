@@ -35,16 +35,20 @@ export class Bot {
     const terrain = { platforms: sim.platforms.filter(near), pits: sim.pits.filter(near).map((p) => ({ x: p.x - 24 * margin, w: p.w + 42 * margin })), ignorePits: sim.ignorePits };
     for (let step = 0; step < LOOK; step++) {
       const next = new Map<number, Node>();
+      // 同一段時間裡每條路線的位置都一樣，障礙範圍與附近地形先算好共用
+      const xs: number[] = [];
+      for (let i = 0, px = x; i < HOLD; i++) xs.push(px += sim.speed * DT);
+      const boxes = xs.map((px) => obstacles.filter((o) => Math.abs(o.x - px) < 100).map((o) => grow(obstacleBox(o.kind, o.x, px, o.stretch), margin)));
+      const here = (p: { x: number; w: number }): boolean => p.x < xs[HOLD - 1] + 20 && p.x + p.w > x - 20;
+      const local = { ...terrain, platforms: terrain.platforms.filter(here), pits: terrain.pits.filter(here) };
       for (const node of nodes) {
         for (const action of ['run', 'jump', 'slide'] as const) {
           const body = { ...node.body };
-          let px = x;
           let ok = true;
           for (let i = 0; i < HOLD && ok; i++) {
-            px += sim.speed * DT;
-            stepBody(body, px, { jump: action === 'jump' && i === 0, slide: action === 'slide' }, DT, terrain);
-            const box = bodyBox(body, px);
-            ok = body.h > -PIT_DEPTH && !obstacles.some((o) => Math.abs(o.x - px) < 100 && overlaps(box, grow(obstacleBox(o.kind, o.x, px, o.stretch), margin)));
+            const px = xs[i];
+            stepBody(body, px, { jump: action === 'jump' && i === 0, slide: action === 'slide' }, DT, local);
+            ok = body.h > -PIT_DEPTH && (!boxes[i].length || !boxes[i].some((b) => overlaps(bodyBox(body, px), b)));
           }
           if (!ok) continue;
           const cost = node.cost + (action === 'run' ? 0 : 1);

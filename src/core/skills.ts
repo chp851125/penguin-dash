@@ -234,13 +234,18 @@ export class Skills {
   }
 
   onHit(): void {
+    this.act?.hurt();
+    this.petAct?.hurt();
     if (this.petId === 'popcorn') this.petGauge = 0;
   }
 
   onPickup(kind: ItemKind, x: number): void {
     const { sim } = this;
     const group = isSnack(kind) || kind === 'bigJelly' ? 'snack' : kind === 'coin' || kind === 'bigCoin' ? 'coin' : null;
-    if (group) {
+    if (group === 'snack') {
+      this.act?.ate();
+      this.petAct?.ate();
+    } else if (group) {
       this.act?.count(group);
       this.petAct?.count(group);
     }

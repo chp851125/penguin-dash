@@ -107,7 +107,7 @@ export const BIG_HEART: ArtDef = {
   },
 };
 
-const ride = (h: number, draw: (p: Pen) => void): ArtDef => ({ w: 190, h, ox: 95, oy: 30, draw });
+const ride = (h: number, draw: (p: Pen) => void, w = 190): ArtDef => ({ w, h, ox: w / 2, oy: 30, draw });
 
 /** 發動技能時腳下踩的東西；原點在企鵝腳底 */
 export const RIDES: Partial<Record<PenguinId, ArtDef>> = {
@@ -144,5 +144,5 @@ export const RIDES: Partial<Record<PenguinId, ArtDef>> = {
     puffs.forEach(([x, y, r]) => p.fill(ellipse(x, y, r + 1, r * 0.86 + 1), C.white));
     (['#ff6f8b', '#ffc04a', '#6fdc9a', '#6fb8ff'] as const).forEach((c, i) => p.line(path(`M-50 ${10 + i * 6}Q0 ${22 + i * 6} 50 ${10 + i * 6}`), 6, c));
   }),
-  ...Object.fromEntries(Object.entries(CAST_ART).flatMap(([id, art]) => (art.ride ? [[id, ride(110, art.ride)]] : []))),
+  ...Object.fromEntries(Object.entries(CAST_ART).flatMap(([id, art]) => (art.ride ? [[id, ride(110, art.ride, 240)]] : []))),
 };

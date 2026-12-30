@@ -8,6 +8,7 @@ import { bakePortrait, SKINS } from '../art/skins';
 import { TREASURE_ART } from '../art/treasures';
 import { PAIR_BONUS } from '../core/loadout';
 import { COVER } from '../config';
+import { exchange, TICKETS, type Machine } from '../core/gacha';
 import { PENGUIN_IDS, levelPower, PENGUINS, type PenguinId, type Perk, type Rarity } from '../core/penguins';
 import { PETS, type PetId } from '../core/pets';
 import { TREASURE_IDS, TREASURES, type TreasureId } from '../core/treasures';
@@ -15,7 +16,7 @@ import { buyTreasure, levelOf, toggleTreasure, upgrade, upgradeCost, type Kind }
 import { progress } from '../progress';
 import { petKey } from './PetView';
 import { ScrollList } from './ScrollList';
-import { Button, coinBadge, panel, text, toast } from './ui';
+import { Button, coinBadge, confirm, panel, text, toast } from './ui';
 
 export const RARITY_COLOR: Record<Rarity, number> = { N: 0x9fb0cf, R: 0x4fb3f0, SR: 0xa96cf0, SSR: 0xffb020 };
 const CELL = { w: 108, h: 172 };
@@ -83,7 +84,7 @@ export class CollectionScene extends Phaser.Scene {
     new Button(this, 74, 42, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
     TABS.forEach(([tab, name], i) => new Button(this, 220 + i * 130, 42, name, () => this.scene.restart({ tab }), { w: 116, h: 44, size: 20, color: tab === this.tab ? 0xff5f8a : 0x8f95c4 }));
     this.refreshCoins = coinBadge(this, 34);
-    this.crumbs = text(this, 624, 34, '', { size: 20, align: 'left' });
+    this.crumbs = text(this, 632, 38, '', { size: 16, align: 'left' });
     this.detail = this.add.container(0, 0);
     this.refresh();
   }
@@ -128,7 +129,7 @@ export class CollectionScene extends Phaser.Scene {
       tag.setText(role || perk.rarity);
     }
     this.refreshCoins();
-    this.crumbs.setText(`糖屑 ${progress.data.crumbs.toLocaleString('en-US')}`);
+    this.crumbs.setText(`糖屑 ${progress.data.crumbs.toLocaleString('en-US')}\n票券 ${progress.data.tickets.toLocaleString('en-US')}`);
     this.showDetail();
   }
 
@@ -171,10 +172,30 @@ export class CollectionScene extends Phaser.Scene {
         toast(this, ok ? `獲得${name}！` : '金幣不夠，再去跑幾場吧！');
       })];
     }
+    const machine = this.tab;
+    const { name, rarity } = machine === 'penguin' ? PENGUINS[id as PenguinId] : PETS[id as PetId];
+    const price = TICKETS[rarity];
     return [
-      text(this, DETAIL_X, 370, '還沒有獲得', { size: 18, color: '#8f95c4' }),
-      new Button(this, DETAIL_X, 420, '去扭蛋機', () => this.scene.start('Gacha', { machine: this.tab }), { w: 256, h: 46, size: 20, color: 0xffa032 }),
+      text(this, DETAIL_X, 364, '還沒有獲得', { size: 18, color: '#8f95c4' }),
+      new Button(this, DETAIL_X, 410, '去扭蛋機', () => this.scene.start('Gacha', { machine }), { w: 256, h: 46, size: 20, color: 0xffa032 }),
+      new Button(this, DETAIL_X, 468, `用 ${price} 張票券兌換`, () => this.exchange(machine, id, name, price), { w: 256, h: 46, size: 19, color: 0x35cdb0 }),
     ];
+  }
+
+  private exchange(machine: Machine, id: string, name: string, price: number): void {
+    const { tickets } = progress.data;
+    if (tickets < price) {
+      sound.play('error');
+      toast(this, `還差 ${price - tickets} 張票券，每抽 1 次扭蛋得 1 張`);
+      return;
+    }
+    confirm(this, `兌換「${name}」？`, `使用 ${price} 張票券（目前有 ${tickets.toLocaleString('en-US')} 張）。`, '兌換', () => {
+      let ok = false;
+      progress.update((d) => { ok = exchange(d, machine, id); });
+      sound.play(ok ? 'rare' : 'error');
+      if (ok) toast(this, `獲得${name}！`);
+      this.refresh();
+    });
   }
 
   private upgradeButton(id: string): Button {

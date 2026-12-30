@@ -1,7 +1,7 @@
 import type { Rarity } from './penguins';
 import type { Recipe } from './recipes';
 
-/** 說明裡的 {need}、{time}、{score}、{heal}、{tick}、{dodge}、{calm}、{rescue}、{boost}、{chain}、{coins} 會自動換成目前等級的數值 */
+/** 說明裡的 {need}、{time}、{score}、{heal}、{tick}、{dodge}、{calm}、{rescue}、{boost}、{chain}、{coins}、{evolve}、{haunt}、{chase} 會自動換成目前等級的數值 */
 interface Member {
   name: string;
   rarity: Rarity;
@@ -440,6 +440,210 @@ export const CAST = {
     name: '鑽石波', rarity: 'SSR', shout: '閃閃發光！', note: '每撿 {need} 枚金幣就閃耀 {time} 秒，點心全變鑽石每顆 {score} 分，再灑下 {coins} 枚金幣',
     skill: { on: 'coin', need: 26, time: 6, change: true, magnet: 6, coins: ['wave', 12], score: 32 },
     pet: { name: '小鑽石', note: '每撿 {need} 枚金幣，把 2 個障礙和 6 顆點心變成鑽石，每顆 {score} 分', skill: { on: 'coin', need: 20, morph: 2, swap: 6, score: 34 } },
+  },
+
+  kiwi: {
+    name: '奇異果波', rarity: 'N', shout: '酸酸甜甜！', note: '累計滑行 {need} 秒，滑出一排奇異果波浪，每片 {score} 分',
+    skill: { on: 'slide', need: 3, rain: ['wave', 11], score: 24 },
+    pet: { name: '奇異籽', note: '累計滑行 {need} 秒，撒出 {coins} 枚金幣', skill: { on: 'slide', need: 4, coins: ['line', 5] } },
+  },
+  mango: {
+    name: '芒果波', rarity: 'N', shout: '熱帶風情！', note: '每跑 {need} 公尺，芒果排成一顆愛心，每塊 {score} 分',
+    skill: { on: 'run', need: 300, rain: ['heart', 14], score: 22 },
+    pet: { name: '小芒果', note: '每 {need} 秒疊出芒果階梯，每塊 {score} 分', skill: { on: 'time', need: 20, rain: ['stairs', 8], score: 28 } },
+  },
+  onion: {
+    name: '洋蔥波', rarity: 'N', shout: '嗆到流淚！', note: '每 {need} 秒嗆倒 2 個障礙，掉出一排洋蔥圈每個 {score} 分',
+    skill: { on: 'time', need: 18, smash: 2, rain: ['line', 8], score: 26 },
+    pet: { name: '小洋蔥', note: '每受傷 {need} 次，擦擦眼淚回復 {heal} 體力', skill: { on: 'hurt', need: 1, heal: 3 } },
+  },
+  pomegranate: {
+    name: '石榴波', rarity: 'N', shout: '粒粒爆開！', note: '每吃 {need} 顆點心就爆開，三排石榴籽每顆 {score} 分',
+    skill: { on: 'snack', need: 45, rain: ['rows', 15], score: 22 },
+    pet: { name: '石榴籽', note: '每吃 {need} 顆點心，換來 {coins} 枚金幣圍成一圈', skill: { on: 'snack', need: 40, coins: ['ring', 6] } },
+  },
+  xiaolong: {
+    name: '小籠包波', rarity: 'N', shout: '小心燙口！', note: '每 {need} 秒出一籠，回復 {heal} 體力，三排小籠包每顆 {score} 分',
+    skill: { on: 'time', need: 19, heal: 3, rain: ['rows', 9], score: 24 },
+    pet: { name: '小蒸籠', note: '每 {need} 秒冒出暖暖蒸氣 {time} 秒，體力少扣 {calm}%', skill: { on: 'time', need: 20, time: 6, calm: 0.4 } },
+  },
+  pancake: {
+    name: '鬆餅波', rarity: 'N', shout: '再疊一層！', note: '每 {need} 秒端出鬆餅，每塊 {score} 分；每次多疊一層，分數再多 {evolve}%，最多 3 層',
+    skill: { on: 'time', need: 15, rain: ['arc', 9], score: 18, evolve: 0.2 },
+    pet: { name: '小糖漿', note: '每 {need} 秒替 5 顆點心淋上糖漿，每顆 {score} 分', skill: { on: 'time', need: 20, swap: 5, score: 36 } },
+  },
+
+  macaron: {
+    name: '馬卡龍波', rarity: 'R', shout: '繽紛登場！', note: '每撿 {need} 枚金幣，把 8 顆點心變馬卡龍，再多送一圈，每顆 {score} 分',
+    skill: { on: 'coin', need: 22, swap: 8, rain: ['ring', 8], score: 28 },
+    pet: { name: '小馬卡龍', note: '每撿 {need} 枚金幣，排出馬卡龍愛心，每顆 {score} 分', skill: { on: 'coin', need: 18, rain: ['heart', 10], score: 26 } },
+  },
+  tiramisu: {
+    name: '提拉米蘇波', rarity: 'R', shout: '帶我走吧！', note: '每 {need} 秒享受 {time} 秒下午茶，點心變提拉米蘇每塊 {score} 分，體力少扣 {calm}%',
+    skill: { on: 'time', need: 22, time: 6, change: true, calm: 0.4, score: 26 },
+    pet: { name: '小可可匙', note: '每 {need} 秒提神衝刺 2 秒，沿路 {coins} 枚金幣', skill: { on: 'time', need: 22, dash: 2, coins: ['line', 6] } },
+  },
+  croissant: {
+    name: '可頌波', rarity: 'R', shout: '酥酥脆脆！', note: '每跑 {need} 公尺衝刺 2 秒，一路掉落可頌，每個 {score} 分',
+    skill: { on: 'run', need: 380, dash: 2, rain: ['wave', 12], score: 26 },
+    pet: { name: '小可頌', note: '每跑 {need} 公尺拋出一道可頌，每個 {score} 分', skill: { on: 'run', need: 300, rain: ['arc', 8], score: 26 } },
+  },
+  puff: {
+    name: '泡芙波', rarity: 'R', shout: '膨起來了！', note: '每二段跳 {need} 次就膨脹變大 3 秒，擠出奶油泡芙每顆 {score} 分',
+    skill: { on: 'double', need: 7, giant: 3, rain: ['arc', 10], score: 26 },
+    pet: { name: '小奶油花', note: '每二段跳 {need} 次，擠一朵奶油花回復 {heal} 體力', skill: { on: 'double', need: 8, heal: 2 } },
+  },
+  rollcake: {
+    name: '蛋糕捲波', rarity: 'R', shout: '滾滾滾！', note: '每 {need} 秒捲起來往前滾 {time} 秒，撞碎障礙，停下時留下蛋糕捲每片 {score} 分',
+    skill: { on: 'time', need: 24, time: 4, mode: 'smash', end: { rain: ['line', 12] }, score: 26 },
+    pet: { name: '小草莓捲', note: '每 {need} 秒滾倒 1 個障礙，留下一圈草莓捲每片 {score} 分', skill: { on: 'time', need: 23, smash: 1, rain: ['ring', 8], score: 26 } },
+  },
+  cheer: {
+    name: '啦啦隊波', rarity: 'R', shout: '加油加油！', note: '每跳 {need} 下開始應援 {time} 秒，得分多 {boost}%，每跳一下還有彩球糖每顆 {score} 分',
+    skill: { on: 'jump', need: 14, time: 6, boost: 0.5, bounce: 2, score: 26 },
+    pet: { name: '小彩球', note: '每 {need} 秒幫你打氣 {time} 秒，期間得分多 {boost}%', skill: { on: 'time', need: 22, time: 5, boost: 0.4 } },
+  },
+  gym: {
+    name: '健身波', rarity: 'R', shout: '再來一組！', note: '每跑 {need} 公尺變大 3 秒，三排蛋白棒每根 {score} 分；每次練壯一階，分數再多 {evolve}%，最多 3 階',
+    skill: { on: 'run', need: 420, giant: 3, rain: ['rows', 12], score: 18, evolve: 0.25 },
+    pet: { name: '小啞鈴', note: '每打碎 {need} 個障礙，得到 {coins} 枚金幣排成的階梯', skill: { on: 'break', need: 4, coins: ['stairs', 8] } },
+  },
+  yoga: {
+    name: '瑜伽波', rarity: 'R', shout: '深呼吸～', note: '連續 {need} 秒沒受傷，回復 {heal} 體力，蓮花排成愛心每朵 {score} 分',
+    skill: { on: 'safe', need: 13, heal: 4, rain: ['heart', 16], score: 24 },
+    pet: { name: '小瑜伽墊', note: '累計滑行 {need} 秒就放鬆 {time} 秒，體力少扣 {calm}%', skill: { on: 'slide', need: 4, time: 6, calm: 0.5 } },
+  },
+  doctor: {
+    name: '醫生波', rarity: 'R', shout: '來看診囉！', note: '每 {need} 秒看診一次，回復 {heal} 體力，5 顆點心變成維他命每顆 {score} 分',
+    skill: { on: 'time', need: 18, heal: 5, swap: 5, score: 26 },
+    pet: { name: '小藥丸', note: '每受傷 {need} 次，馬上包紮回復 {heal} 體力', skill: { on: 'hurt', need: 1, heal: 5 } },
+  },
+  explorer: {
+    name: '探險波', rarity: 'R', shout: '找到寶藏！', note: '路上會出現一組 {need} 把鑰匙，收齊就打開寶箱：{coins} 枚金幣和寶石糖每顆 {score} 分',
+    skill: { on: 'set', need: 3, coins: ['rows', 18], rain: ['arc', 10], score: 28 },
+    pet: { name: '小羅盤', note: '每跑 {need} 公尺指出磁鐵或大金幣的位置，地圖糖每張 {score} 分', skill: { on: 'run', need: 400, gifts: ['magnet', 'bigCoin'], rain: ['line', 5], score: 28 } },
+  },
+  goblin: {
+    name: '哥布林波', rarity: 'R', shout: '別跑！金豬！', note: '每 {need} 秒遇見金豬 {time} 秒，期間吃 {chase} 顆點心就能追上，搶到 {coins} 枚金幣',
+    skill: { on: 'time', need: 22, time: 8, chase: 16, end: { coins: ['rows', 30] } },
+    pet: { name: '小錢袋', note: '每撿 {need} 枚金幣，錢袋再抖出 {coins} 枚', skill: { on: 'coin', need: 25, coins: ['arc', 8] } },
+  },
+  soccer: {
+    name: '足球波', rarity: 'R', shout: '射門！', note: '每跳 {need} 下踢倒 2 個障礙，足球糖排成階梯每顆 {score} 分',
+    skill: { on: 'jump', need: 12, smash: 2, rain: ['stairs', 10], score: 26 },
+    pet: { name: '小足球', note: '每 {need} 秒撞倒 1 個障礙，彈出 {coins} 枚金幣', skill: { on: 'time', need: 21, smash: 1, coins: ['arc', 6] } },
+  },
+  bee: {
+    name: '蜜蜂波', rarity: 'R', shout: '嗡嗡嗡～', note: '每 {need} 秒拍翅膀飄 {time} 秒，自動採集花粉球每顆 {score} 分',
+    skill: { on: 'time', need: 25, time: 4, mode: 'drift', stream: 'treat', score: 24 },
+    pet: { name: '小蜂蜜罐', note: '每 {need} 秒黏住附近點心 3 秒，三排蜜糖每顆 {score} 分', skill: { on: 'time', need: 21, magnet: 3, rain: ['rows', 9], score: 28 } },
+  },
+
+  vampire: {
+    name: '吸血鬼波', rarity: 'SR', shout: '化作蝙蝠！', note: '每 {need} 秒變成蝙蝠飛 {time} 秒，莓果汁每瓶 {score} 分，落地時回復 {heal} 體力',
+    skill: { on: 'time', need: 26, time: 5, mode: 'fly', stream: 'treat', end: { heal: 4 }, score: 24 },
+    pet: { name: '小蝙蝠', note: '每打碎 {need} 個障礙就吸取能量，回復 {heal} 體力', skill: { on: 'break', need: 4, heal: 3 } },
+  },
+  werewolf: {
+    name: '狼人波', rarity: 'SR', shout: '嗷嗚——！', note: '每 {need} 秒狂奔 {time} 秒，撞碎障礙，每秒 {tick} 分；每次進化一階，分數再多 {evolve}%，最多 3 階',
+    skill: { on: 'time', need: 23, time: 5, mode: 'smash', tick: 55, evolve: 0.3 },
+    pet: { name: '小狼', note: '每打碎 {need} 個障礙就變大 2 秒，叼來肉骨頭每根 {score} 分', skill: { on: 'break', need: 4, giant: 2, rain: ['arc', 8], score: 28 } },
+  },
+  zombie: {
+    name: '殭屍波', rarity: 'SR', shout: '還沒完呢！', note: '每 {need} 秒把 2 個障礙變成腦袋糖每顆 {score} 分；每場一次，倒下後變成幽靈再跑 {haunt} 秒',
+    skill: { on: 'time', need: 20, morph: 2, haunt: 8, score: 34 },
+    pet: { name: '小骷髏', note: '每 {need} 秒丟出一排骨頭糖每根 {score} 分；每場一次，倒下後變成幽靈再跑 {haunt} 秒', skill: { on: 'time', need: 24, rain: ['line', 8], haunt: 5, score: 26 } },
+  },
+  fortune: {
+    name: '占卜波', rarity: 'SR', shout: '命運揭曉！', note: '路上會出現一組 {need} 把鑰匙，收齊就輪流得到變大、護盾或衝刺，還有星星愛心每顆 {score} 分',
+    skill: { on: 'set', need: 4, gifts: ['giant', 'shield', 'dash'], rain: ['heart', 18], score: 36 },
+    pet: { name: '水晶球', note: '每 {need} 秒預見未來，2 個障礙變成幸運星每顆 {score} 分，再送一瓶小汽水', skill: { on: 'time', need: 24, morph: 2, gifts: ['miniSoda'], score: 32 } },
+  },
+  skater: {
+    name: '溜冰波', rarity: 'SR', shout: '冰上華爾滋！', note: '每 {need} 秒溜冰 {time} 秒，不怕障礙，每閃過一個 {dodge} 分，雪花糖每顆 {score} 分',
+    skill: { on: 'time', need: 25, time: 6, mode: 'ride', dodge: 110, stream: 'treat', score: 18 },
+    pet: { name: '小冰鞋', note: '累計滑行 {need} 秒，劃出一道雪花糖每顆 {score} 分', skill: { on: 'slide', need: 4, rain: ['wave', 10], score: 28 } },
+  },
+  rocker: {
+    name: '搖滾波', rarity: 'SR', shout: '搖滾不死！', note: '每 {need} 秒狂飆 {time} 秒，音浪震碎經過的障礙；連吃點心會疊加，每層多 {chain} 分',
+    skill: { on: 'time', need: 23, time: 6, mode: 'smash', chain: 5 },
+    pet: { name: '小吉他', note: '每跳 {need} 下即興獨奏 {time} 秒，連吃點心會疊加，每層多 {chain} 分', skill: { on: 'jump', need: 14, time: 5, chain: 4 } },
+  },
+  princess: {
+    name: '公主波', rarity: 'SR', shout: '舞會開始！', note: '每吃 {need} 顆點心就開舞會 {time} 秒，點心變成寶石每顆 {score} 分，得分多 {boost}%',
+    skill: { on: 'snack', need: 55, time: 6, change: true, boost: 0.5, score: 28 },
+    pet: { name: '玻璃鞋', note: '每 {need} 秒送上一層護盾，和 {coins} 枚金幣排成的愛心', skill: { on: 'time', need: 26, shield: true, coins: ['heart', 8] } },
+  },
+  hero: {
+    name: '英雄波', rarity: 'SR', shout: '正義登場！', note: '每 {need} 秒飛上天 {time} 秒，打碎經過的障礙，沿路金幣和勇氣糖每顆 {score} 分',
+    skill: { on: 'time', need: 27, time: 5, mode: 'fly', zap: true, stream: 'coin', score: 26 },
+    pet: { name: '小披風', note: '每跑 {need} 公尺帶你衝刺 2 秒，勇氣糖每顆 {score} 分', skill: { on: 'run', need: 520, dash: 2, rain: ['arc', 10], score: 26 } },
+  },
+  agent: {
+    name: '特務波', rarity: 'SR', shout: '目標出現！', note: '每 {need} 秒追捕金豬 {time} 秒，每跳一下清掉 1 個障礙；吃 {chase} 顆點心追上，得到 {coins} 枚金幣和情報每份 {score} 分',
+    skill: { on: 'time', need: 22, time: 8, chase: 18, slash: 1, end: { coins: ['wave', 18], rain: ['heart', 16] }, score: 30 },
+    pet: { name: '小墨鏡', note: '每 {need} 秒掃除 2 個障礙，找到 {coins} 枚金幣', skill: { on: 'time', need: 22, smash: 2, coins: ['line', 6] } },
+  },
+  shark: {
+    name: '鯊魚波', rarity: 'SR', shout: '鯊魚來了！', note: '每 {need} 秒大口往前咬 {time} 秒，撞碎障礙並吸附點心，最後吐出魚糖每條 {score} 分',
+    skill: { on: 'time', need: 24, time: 5, mode: 'smash', magnet: 6, end: { rain: ['arc', 12] }, score: 30 },
+    pet: { name: '小魚乾', note: '每 {need} 秒引來點心 4 秒，其中 5 顆變成小魚乾每條 {score} 分', skill: { on: 'time', need: 20, magnet: 4, swap: 5, score: 32 } },
+  },
+  whale: {
+    name: '鯨魚波', rarity: 'SR', shout: '噴水囉！', note: '每 {need} 秒噴出大水柱，沖走眼前所有障礙，回復 {heal} 體力，水珠糖每顆 {score} 分',
+    skill: { on: 'time', need: 23, wipe: true, heal: 3, rain: ['rows', 21], score: 26 },
+    pet: { name: '小水柱', note: '每 {need} 秒噴一道小水柱，水珠糖每顆 {score} 分', skill: { on: 'time', need: 22, rain: ['arc', 12], score: 26 } },
+  },
+  scorpion: {
+    name: '蠍子波', rarity: 'SR', shout: '毒針連發！', note: '每二段跳 {need} 次射出毒針，把 4 個障礙變成仙人掌果每顆 {score} 分',
+    skill: { on: 'double', need: 7, morph: 4, score: 36 },
+    pet: { name: '小沙漏', note: '每 {need} 秒讓時間變慢 {time} 秒，體力少扣 {calm}%，並吸附點心 3 秒', skill: { on: 'time', need: 24, time: 6, calm: 0.5, magnet: 3 } },
+  },
+  eel: {
+    name: '電鰻波', rarity: 'SR', shout: '滋滋放電！', note: '每吃 {need} 顆點心就放電 {time} 秒，電碎經過的障礙並吸附點心，每秒 {tick} 分',
+    skill: { on: 'snack', need: 50, time: 6, mode: 'smash', magnet: 6, tick: 60 },
+    pet: { name: '小電池', note: '每吃 {need} 顆點心就充飽電，衝刺 1.5 秒並灑出 {coins} 枚金幣', skill: { on: 'snack', need: 45, dash: 1.5, coins: ['wave', 8] } },
+  },
+
+  swan: {
+    name: '天鵝波', rarity: 'SSR', shout: '展翅高飛！', note: '連續 {need} 秒沒受傷就展翅飄 {time} 秒，羽毛糖每片 {score} 分；落地時清空眼前障礙並灑下 {coins} 枚金幣',
+    skill: { on: 'safe', need: 17, time: 6, mode: 'drift', stream: 'treat', end: { wipe: true, coins: ['wave', 14] }, score: 28 },
+    pet: { name: '小羽毛', note: '連續 {need} 秒沒受傷，羽毛糖排成愛心每片 {score} 分', skill: { on: 'safe', need: 14, rain: ['heart', 14], score: 28 } },
+  },
+  worldtree: {
+    name: '神樹波', rarity: 'SSR', shout: '千年綻放！', note: '每 {need} 秒結果，回復 {heal} 體力，三排果實每顆 {score} 分；每次長高一階，分數再多 {evolve}%，最多 3 階',
+    skill: { on: 'time', need: 18, heal: 3, rain: ['rows', 18], score: 22, evolve: 0.3 },
+    pet: { name: '小樹苗', note: '每 {need} 秒長出新芽，回復 {heal} 體力，果實排成階梯每顆 {score} 分', skill: { on: 'time', need: 20, heal: 2, rain: ['stairs', 8], score: 28 } },
+  },
+  windbow: {
+    name: '風弓波', rarity: 'SSR', shout: '乘風之箭！', note: '每 {need} 秒拉開風弓 {time} 秒，每跳一下射穿 2 個障礙並射出風之羽每根 {score} 分，得分多 {boost}%',
+    skill: { on: 'time', need: 23, time: 7, slash: 2, bounce: 3, boost: 0.3, score: 30 },
+    pet: { name: '小風鈴', note: '每跳 {need} 下颳起強風，清空眼前障礙，風之羽每根 {score} 分', skill: { on: 'jump', need: 13, wipe: true, rain: ['line', 8], score: 28 } },
+  },
+  chrono: {
+    name: '時空波', rarity: 'SSR', shout: '時光倒流！', note: '路上會出現一組 {need} 把鑰匙，收齊就停住時間 {time} 秒：點心變時光沙每顆 {score} 分，體力少扣 {calm}%，得分多 {boost}%',
+    skill: { on: 'set', need: 3, time: 7, change: true, calm: 0.6, boost: 0.8, score: 30 },
+    pet: { name: '小時空門', note: '每 {need} 秒打開傳送門，輪流送來衝刺或變大，8 顆點心變時光沙每顆 {score} 分', skill: { on: 'time', need: 26, gifts: ['dash', 'giant'], swap: 8, score: 32 } },
+  },
+  dream: {
+    name: '織夢波', rarity: 'SSR', shout: '進入夢鄉～', note: '每 {need} 秒在夢裡飛 {time} 秒，沿路金幣與夢境糖每顆 {score} 分；連吃會疊加，每層多 {chain} 分',
+    skill: { on: 'time', need: 27, time: 5, mode: 'fly', stream: 'coin', chain: 4, score: 24 },
+    pet: { name: '小枕頭', note: '每 {need} 秒小睡 {time} 秒，體力少扣 {calm}%；每場一次，倒下後變成幽靈再跑 {haunt} 秒', skill: { on: 'time', need: 22, time: 6, calm: 0.5, haunt: 6 } },
+  },
+  deer: {
+    name: '神鹿波', rarity: 'SSR', shout: '森林之路！', note: '每跑 {need} 公尺回復 {heal} 體力，並踏上森林之路 {time} 秒：不怕障礙，每閃過一個 {dodge} 分，靈果每顆 {score} 分',
+    skill: { on: 'run', need: 720, time: 6, mode: 'ride', dodge: 60, stream: 'treat', heal: 2, score: 20 },
+    pet: { name: '小鹿角', note: '每跑 {need} 公尺回復 {heal} 體力，並找到 {coins} 枚金幣', skill: { on: 'run', need: 400, heal: 2, coins: ['arc', 8] } },
+  },
+  qilin: {
+    name: '麒麟波', rarity: 'SSR', shout: '祥瑞降臨！', note: '每 {need} 秒追逐金豬 {time} 秒，吃 {chase} 顆點心就追上：{coins} 枚金幣、回復 {heal} 體力，如意糖每顆 {score} 分',
+    skill: { on: 'time', need: 22, time: 9, chase: 20, magnet: 9, end: { coins: ['rows', 30], heal: 6, rain: ['heart', 18] }, score: 34 },
+    pet: { name: '小祥雲', note: '每 {need} 秒飄來 {coins} 枚金幣，並把 4 顆點心變成如意糖每顆 {score} 分', skill: { on: 'time', need: 24, coins: ['ring', 10], swap: 4, score: 34 } },
+  },
+  whitetiger: {
+    name: '白虎波', rarity: 'SSR', shout: '虎嘯山林！', note: '每 {need} 秒一聲虎嘯，清空眼前障礙並變大 3 秒，虎紋糖每顆 {score} 分；每次進化一階，分數再多 {evolve}%，最多 3 階',
+    skill: { on: 'time', need: 22, wipe: true, giant: 3, rain: ['arc', 16], score: 24, evolve: 0.3 },
+    pet: { name: '小虎掌', note: '每打碎 {need} 個障礙，再拍倒 2 個，虎紋糖圍成一圈每顆 {score} 分', skill: { on: 'break', need: 4, smash: 2, rain: ['ring', 9], score: 32 } },
   },
 } as const satisfies Record<string, Member>;
 

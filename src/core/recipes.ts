@@ -29,8 +29,8 @@ export interface Burst {
 
 /** 用資料描述的技能：新角色只要填表，不必另外寫程式 */
 export interface Recipe extends Burst {
-  /** 累積什麼來發動：秒數、跳躍、二段跳、滑行秒數、點心、金幣、公尺、打碎障礙、連續沒受傷的秒數、受傷次數；never 只有常駐或復活效果 */
-  on: 'time' | 'jump' | 'double' | 'slide' | 'snack' | 'coin' | 'run' | 'break' | 'safe' | 'hurt' | 'never';
+  /** 累積什麼來發動：秒數、跳躍、二段跳、滑行秒數、點心、金幣、公尺、打碎障礙、連續沒受傷的秒數、受傷次數、收齊一組鑰匙；never 只有常駐或復活效果 */
+  on: 'time' | 'jump' | 'double' | 'slide' | 'snack' | 'coin' | 'run' | 'break' | 'safe' | 'hurt' | 'set' | 'never';
   need: number;
   /** 專屬點心每顆的分數 */
   score?: number;
@@ -55,6 +55,10 @@ export interface Recipe extends Burst {
   boost?: number;
   /** 期間每吃一顆點心，加分就多疊一層 */
   chain?: number;
+  /** 期間前方有金豬逃跑：吃幾顆點心就追上，追上才執行 end */
+  chase?: number;
+  /** 每發動一次升一階（最多 3 階），點心與每秒得分各多這個比例 */
+  evolve?: number;
   /** 期間體力少扣的比例 */
   calm?: number;
   /** 結束時再做一次 */
@@ -63,22 +67,29 @@ export interface Recipe extends Burst {
   guard?: Burst;
   /** 體力歸零時復活一次並回復多少 */
   rescue?: number;
+  /** 體力歸零時變成幽靈，再跑幾秒 */
+  haunt?: number;
 }
 
 const n = (v: number): string => String(Math.round(v * 10) / 10);
 
 /** 把說明裡的 {score} 等欄位換成目前等級的數值，說明和實際效果就不會對不上 */
 export const fillNote = (note: string, r: Recipe, k: number): string => note.replace(/\{(\w+)\}/g, (_, key: string) => {
-  if (key === 'need' || key === 'time') return n(r[key] ?? 0);
+  if (key === 'need' || key === 'time' || key === 'chase') return n(r[key] ?? 0);
   if (key === 'calm') return String(Math.round(Math.min(0.8, (r.calm ?? 0) * k) * 100));
-  if (key === 'boost') return String(Math.round((r.boost ?? 0) * k * 100));
+  if (key === 'boost' || key === 'evolve') return String(Math.round((r[key] ?? 0) * k * 100));
   if (key === 'coins') return String(Math.round((r.coins ?? r.end?.coins ?? ['', 0])[1] * k));
   if (key === 'heal') return n((r.heal ?? r.end?.heal ?? 0) * k);
-  return n((r[key as 'score' | 'tick' | 'dodge' | 'rescue' | 'chain'] ?? 0) * k);
+  return n((r[key as 'score' | 'tick' | 'dodge' | 'rescue' | 'chain' | 'haunt'] ?? 0) * k);
 });
 
 const BOUNCES = 8;
 const CHAIN_MAX = 15;
+export const STAGES = 3;
+/** 隔幾秒擺出一組鑰匙 */
+const SET_GAP = 8;
+/** 金豬一開始領先多遠 */
+const LEAD = 470;
 
 export function shapePoints(shape: Shape, count: number): { x: number; h: number }[] {
   return Array.from({ length: count }, (_, i) => {
@@ -104,6 +115,13 @@ export class Performer {
   private bounced = 0;
   private chained = 0;
   private lastScore = 0;
+  private eaten = 0;
+  private piggy = 0;
+  private setClock = SET_GAP / 2;
+  private haunted = false;
+  /** 幽靈狀態剩幾秒 */
+  haunting = 0;
+  stage = 0;
   private rescued = false;
   private readonly sim: Sim;
 
@@ -112,7 +130,11 @@ export class Performer {
   }
 
   get points(): number {
-    return (this.recipe.score ?? 0) * this.k;
+    return (this.recipe.score ?? 0) * this.k * this.growth;
+  }
+
+  private get growth(): number {
+    return 1 + (this.recipe.evolve ?? 0) * this.k * this.stage;
   }
 
   get flying(): boolean {
@@ -135,6 +157,7 @@ export class Performer {
 
   /** rate：累積秒數的速度，持續時間不受影響 */
   tick(dt: number, rate = 1): void {
+    if (this.haunting > 0) this.fade(dt);
     if (this.active > 0) {
       this.during(dt);
       return;
@@ -145,8 +168,10 @@ export class Performer {
     this.count('safe', dt);
     this.count('run', (sim.speed * dt) / 10);
     if (sim.body.sliding) this.count('slide', dt);
+    if (recipe.on === 'set') this.lay(dt);
     if (this.gauge < recipe.need || sim.bubble > 0 || !this.useful()) return;
     this.gauge = 0;
+    if (recipe.evolve) this.stage = Math.min(STAGES, this.stage + 1);
     this.burst(recipe);
     if (recipe.time) this.start(recipe.time);
     this.fired();
@@ -171,9 +196,36 @@ export class Performer {
   /** 吃到點心：連鎖中越吃越多分 */
   ate(): void {
     this.count('snack');
-    if (this.active <= 0 || !this.recipe.chain) return;
+    if (this.active <= 0) return;
+    this.eaten += 1;
+    if (!this.recipe.chain) return;
     this.chained = Math.min(CHAIN_MAX, this.chained + 1);
     this.sim.score += this.recipe.chain * this.k * this.chained;
+  }
+
+  /** 追上金豬 */
+  caught(): void {
+    if (this.active <= 0 || !this.recipe.chase) return;
+    this.active = 0;
+    if (this.recipe.end) this.burst(this.recipe.end);
+  }
+
+  /** 擺出一組鑰匙；上一組沒收齊就重來 */
+  private lay(dt: number): void {
+    const { sim, recipe } = this;
+    this.setClock += dt;
+    if (this.setClock < SET_GAP || this.gauge >= recipe.need) return;
+    this.setClock = 0;
+    this.gauge = 0;
+    for (let i = 0; i < recipe.need; i++) sim.addItem('rune', sim.x + 620 + i * 170, i % 2 ? 125 : 55);
+  }
+
+  /** 幽靈時間用體力條倒數，結束才真的倒下 */
+  private fade(dt: number): void {
+    const { sim } = this;
+    this.haunting = Math.max(0, this.haunting - dt);
+    if (!this.haunting) sim.protect(0.5);
+    sim.hp = sim.stats.hpMax * this.haunting / ((this.recipe.haunt ?? 1) * this.k);
   }
 
   blocked(): void {
@@ -182,7 +234,14 @@ export class Performer {
 
   /** 體力歸零時復活一次；回傳是否成功 */
   rescue(): boolean {
-    const { rescue } = this.recipe;
+    const { rescue, haunt } = this.recipe;
+    if (haunt && !this.haunted) {
+      this.haunted = true;
+      this.haunting = haunt * this.k;
+      this.sim.hp = this.sim.stats.hpMax;
+      this.fired();
+      return true;
+    }
     if (!rescue || this.rescued) return false;
     this.rescued = true;
     this.sim.hp = Math.min(this.sim.stats.hpMax, rescue * this.k);
@@ -219,6 +278,8 @@ export class Performer {
     this.bounced = 0;
     this.chained = 0;
     this.lastScore = sim.score;
+    this.eaten = 0;
+    if (recipe.chase) this.piggy = sim.addItem('runaway', sim.x + LEAD, 50);
     if (this.flying) Object.assign(sim.body, { grounded: false, sliding: false, v: 380, jumps: 0 });
     if (!recipe.stream) return;
     const end = sim.speed * time;
@@ -231,7 +292,8 @@ export class Performer {
   private during(dt: number): void {
     const { sim, host, recipe } = this;
     this.active = Math.max(0, this.active - dt);
-    if (recipe.tick) sim.score += recipe.tick * this.k * dt;
+    if (recipe.tick) sim.score += recipe.tick * this.k * this.growth * dt;
+    if (recipe.chase) this.flee(recipe.chase);
     if (recipe.boost) {
       sim.score += Math.max(0, sim.score - this.lastScore) * recipe.boost * this.k;
       this.lastScore = sim.score;
@@ -245,7 +307,18 @@ export class Performer {
       sim.protect(1);
       if (recipe.mode === 'fly' || recipe.mode === 'drift') Object.assign(sim.body, { v: 0, jumps: 0 });
     }
-    if (recipe.end) this.burst(recipe.end);
+    if (recipe.chase) sim.items = sim.items.filter((it) => it.id !== this.piggy);
+    else if (recipe.end) this.burst(recipe.end);
+  }
+
+  /** 金豬保持在前方，每吃一顆點心就近一點 */
+  private flee(need: number): void {
+    const { sim } = this;
+    const pig = sim.items.find((it) => it.id === this.piggy);
+    if (!pig) return;
+    const gap = Math.max(0, 1 - this.eaten / need);
+    pig.x = sim.x + LEAD * gap;
+    pig.h = gap > 0 ? 50 : sim.body.h + 45;
   }
 
   private dodge(o: Obstacle): void {

@@ -131,7 +131,7 @@ const EFFECT: Record<ClassicId, () => void> = {
 describe('搭檔', () => {
   it('每隻企鵝都有一隻同稀有度的搭檔，名稱與說明不重複', () => {
     expect(PET_IDS).toEqual(PENGUIN_IDS);
-    expect(new Set(PET_IDS.map((id) => PETS[id].name)).size).toBe(100);
+    expect(new Set(PET_IDS.map((id) => PETS[id].name)).size).toBe(140);
     expect(new Set([...PET_IDS.map((id) => PETS[id].note(1)), ...PENGUIN_IDS.map((id) => PENGUINS[id].note(1))]).size).toBe(PET_IDS.length * 2);
     for (const id of PET_IDS) expect(PETS[id].rarity).toBe(PENGUINS[id].rarity);
   });

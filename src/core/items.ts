@@ -11,6 +11,9 @@ export const ITEM = {
   petTreat: { score: 0, coins: 0 },
   petPotion: { score: 20, coins: 0 },
   heart: { score: 0, coins: 0 },
+  /** 收集型技能的鑰匙、追逐型技能的金豬 */
+  rune: { score: 30, coins: 0 },
+  runaway: { score: 300, coins: 0 },
   star: { score: 50, coins: 0 },
   magnet: { score: 50, coins: 0 },
   dash: { score: 50, coins: 0 },

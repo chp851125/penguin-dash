@@ -1,3 +1,5 @@
+import { fillNote } from './recipes';
+import { CAST, CAST_IDS, type CastId } from './roster';
 import type { Stats } from './stats';
 
 export type Rarity = 'N' | 'R' | 'SR' | 'SSR';
@@ -10,11 +12,13 @@ export interface Perk {
   apply: (stats: Stats, k: number) => void;
 }
 
-export type PenguinId =
+/** 最早的 16 隻，技能各自寫在 skills.ts */
+export type ClassicId =
   | 'bobo' | 'peach' | 'mint' | 'lemon' | 'strawberry'
   | 'grape' | 'sea' | 'caramel' | 'cotton' | 'melon'
   | 'matcha' | 'sakura' | 'popcorn' | 'cocoa'
   | 'star' | 'rainbow';
+export type PenguinId = ClassicId | CastId;
 
 export const levelPower = (level: number): number => 1 + 0.06 * (level - 1);
 
@@ -24,7 +28,7 @@ const penguin = (id: PenguinId, name: string, rarity: Rarity, note: (k: number) 
   name, rarity, note, apply: (s, k) => { s.skill = { id, k }; },
 });
 
-export const PENGUINS: Record<PenguinId, Perk> = {
+const CLASSICS: Record<ClassicId, Perk> = {
   bobo: {
     name: '小波', rarity: 'N',
     note: (k) => `體力上限 +${Math.round(15 * k)}%，每 22 秒鼓起勇氣，撞碎障礙 3 秒`,
@@ -49,6 +53,14 @@ export const PENGUINS: Record<PenguinId, Perk> = {
   star: penguin('star', '星空波', 'SSR', (k) => `每 23 秒在月亮上睡 5 秒，不會受傷，自動收集星粉，每顆 ${n(28 * k)} 分`),
   rainbow: penguin('rainbow', '彩虹波', 'SSR', (k) => `每 25 秒無敵飛行 5 秒，震碎經過的障礙，彩虹糖每顆 ${n(28 * k)} 分`),
 };
+
+export const PENGUINS = {
+  ...CLASSICS,
+  ...Object.fromEntries(CAST_IDS.map((id) => {
+    const { name, rarity, note, skill } = CAST[id];
+    return [id, penguin(id, name, rarity, (k) => fillNote(note, skill, k))];
+  })),
+} as Record<PenguinId, Perk>;
 
 export const PENGUIN_IDS = Object.keys(PENGUINS) as PenguinId[];
 export const isPenguin = (id: unknown): id is PenguinId => typeof id === 'string' && Object.hasOwn(PENGUINS, id);

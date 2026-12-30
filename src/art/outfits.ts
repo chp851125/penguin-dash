@@ -1,4 +1,4 @@
-import type { PenguinId } from '../core/penguins';
+import type { ClassicId } from '../core/penguins';
 import { C, ellipse, path, rect, star, type Pen } from './Pen';
 
 export interface Outfit {
@@ -10,8 +10,8 @@ export interface Outfit {
 
 const LINE = 9;
 
-/** 企鵝的帽子與配件 */
-export const OUTFITS: Record<PenguinId, Outfit> = {
+/** 最早 16 隻企鵝的帽子與配件；其他在 cast/ */
+export const OUTFITS: Record<ClassicId, Outfit> = {
   bobo: {
     // 毛線帽：麻花直條、反摺帽沿、大毛球
     hat: (p) => {

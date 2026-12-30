@@ -21,10 +21,13 @@ const MAGNET_RANGE = 230;
 const BREAK_SCORE = 200;
 const RELAY_HP = 0.6;
 export const GIANT_SIZE = 2;
-const BONUS_TIME = 8;
 export const STARS_NEEDED = 5;
+/** 跑到這個距離後，所有片段都會出現 */
+const FULL_DIFFICULTY = 26000;
 const MINI_HEAL = 8;
 const HEART_SCORE = 400;
+/** 里程回復的間隔（px） */
+const WALK_GAP = 5000;
 
 export interface Input extends BodyInput {
   /** 跳躍鍵是否按住：獎勵時間用來上升 */
@@ -69,6 +72,7 @@ export class Sim {
   coins = 0;
   over = false;
   relayed = false;
+  private rescued = false;
 
   invincible = 0;
   hurt = 0;
@@ -116,6 +120,7 @@ export class Sim {
     this.relay = relay;
     this.hp = stats.hpMax;
     this.dash = stats.startDash;
+    this.shield = stats.startShield;
     this.skills = new Skills(this);
   }
 
@@ -144,7 +149,7 @@ export class Sim {
 
   /** 含距離分與結算倍率的總分 */
   get total(): number {
-    return Math.floor((this.score + this.meters) * this.stats.finalScore);
+    return Math.floor((this.score + this.meters * this.stats.distanceScore) * this.stats.finalScore);
   }
 
   /** 目前撿到的金幣 */
@@ -164,7 +169,9 @@ export class Sim {
     if (Math.floor(ratio * 5) > Math.floor((this.pace / BASE_SPEED) * 5)) this.events.push({ type: 'speedup' });
     this.pace = BASE_SPEED * ratio;
     this.speed = this.pace * (this.dash > 0 ? DASH_SPEED : 1);
+    const before = this.x;
     this.x += this.speed * dt;
+    if (this.stats.walkHeal && Math.floor(this.x / WALK_GAP) > Math.floor(before / WALK_GAP)) this.heal(this.stats.walkHeal);
     this.countdown(dt);
     this.spawn();
     if (this.bonus > 0) this.fly(input, dt);
@@ -214,6 +221,7 @@ export class Sim {
       if (stage === 2) this.score += this.stats.doubleJumpScore;
       this.skills.onJump(stage);
     }
+    if (b.sliding) this.score += this.stats.slideScore * dt;
     if (!wasGrounded && b.grounded) this.events.push({ type: 'land' });
     if (!wasSliding && b.sliding) this.events.push({ type: 'slide' });
     if (b.h < -PIT_DEPTH) this.fall();
@@ -238,7 +246,7 @@ export class Sim {
 
   private startBonus(): void {
     this.stars = 0;
-    this.bonus = BONUS_TIME;
+    this.bonus = this.stats.bonusTime;
     this.skills.interrupt();
     this.events.push({ type: 'bonus' });
     Object.assign(this.body, { grounded: false, sliding: false, v: 380, jumps: 0 });
@@ -289,6 +297,7 @@ export class Sim {
     o.broken = true;
     this.score += BREAK_SCORE * this.stats.breakScore;
     this.events.push({ type: 'break', x: this.where(o), kind: o.kind, zap });
+    this.skills.onBreak();
   }
 
   /** 障礙目前真正的位置（會動的敵人和落點不同） */
@@ -299,6 +308,7 @@ export class Sim {
   private hit(): void {
     if (this.shield) {
       this.shield = false;
+      this.score += this.stats.blockScore;
       this.events.push({ type: 'block' });
       this.skills.onBlock();
     } else {
@@ -313,16 +323,16 @@ export class Sim {
   private drain(dt: number): void {
     const s = this.stats;
     const low = this.hp < s.hpMax * 0.25 ? s.lowDrain : 1;
-    this.hp -= (1.7 + 0.018 * this.time) * this.skills.drain * low * dt;
+    this.hp -= (1.7 + 0.018 * this.time) * this.skills.drain * s.drain * low * dt;
     if (this.hp > 0) return;
-    if (this.skills.rescue()) {
+    if (this.skills.rescue() || this.rescue()) {
       this.invincible = 2;
       this.events.push({ type: 'revive' });
     } else if (this.relay && !this.relayed) {
       this.relayed = true;
       this.stats = this.relay;
       this.skills.reset();
-      this.hp = this.relay.hpMax * RELAY_HP;
+      this.hp = this.relay.hpMax * Math.min(1, RELAY_HP + this.relay.relayHp);
       this.dash = 2;
       this.events.push({ type: 'relay' });
     } else {
@@ -332,19 +342,28 @@ export class Sim {
     }
   }
 
+  /** 寶物的復活，每場一次 */
+  private rescue(): boolean {
+    if (!this.stats.rescue || this.rescued) return false;
+    this.rescued = true;
+    this.hp = Math.min(this.stats.hpMax, this.stats.rescue);
+    return true;
+  }
+
   /** 給予短暫保護，落在坑上也不會掉下去 */
   protect(seconds: number): void {
     this.grace = Math.max(this.grace, seconds);
   }
 
   private pull(dt: number): void {
-    if (this.magnet <= 0) return;
+    const range = this.magnet > 0 ? MAGNET_RANGE : this.stats.reach;
+    if (!range) return;
     const cy = this.body.h + 45 * this.size;
     for (const it of this.items) {
       const dx = this.x - it.x;
       const dy = cy - it.h;
       const d = Math.hypot(dx, dy);
-      if (d < 4 || d > MAGNET_RANGE) continue;
+      if (d < 4 || d > range) continue;
       const move = Math.min(1, (780 * dt) / d);
       it.x += dx * move + this.speed * dt;
       it.h += dy * move;
@@ -368,8 +387,11 @@ export class Sim {
   }
 
   private worth(kind: ItemKind): number {
-    if (kind === 'special') return this.skills.points;
-    if (kind === 'petTreat') return this.skills.petPoints;
+    const { snackScore, starScore } = this.stats;
+    if (kind === 'special') return this.skills.points * snackScore;
+    if (kind === 'petTreat') return this.skills.petPoints * snackScore;
+    if (kind === 'jelly' || kind === 'bigJelly') return ITEM[kind].score * snackScore;
+    if (kind === 'star') return ITEM.star.score + starScore;
     if (kind === 'heart') return HEART_SCORE * (this.stats.skill?.k ?? 1);
     return ITEM[kind].score;
   }
@@ -378,7 +400,7 @@ export class Sim {
     const s = this.stats;
     this.events.push({ type: 'pickup', kind, x, h });
     this.score += this.worth(kind);
-    this.coins += ITEM[kind].coins;
+    this.coins += ITEM[kind].coins * s.coinValue;
     switch (kind) {
       case 'soda':
         this.heal(SODA_HEAL * s.heal);
@@ -387,13 +409,13 @@ export class Sim {
         this.heal(MINI_HEAL);
         break;
       case 'magnet':
-        this.magnet = Math.max(this.magnet, MAGNET_TIME);
+        this.magnet = Math.max(this.magnet, MAGNET_TIME * s.powerTime);
         break;
       case 'dash':
-        this.dash = Math.max(this.dash, DASH_TIME);
+        this.dash = Math.max(this.dash, DASH_TIME * s.powerTime);
         break;
       case 'giant':
-        this.giant = Math.max(this.giant, GIANT_TIME);
+        this.giant = Math.max(this.giant, GIANT_TIME * s.powerTime);
         break;
       case 'shield':
         this.shield = true;
@@ -426,14 +448,15 @@ export class Sim {
   }
 
   private choose(): Pattern {
-    // 難度隨距離提高，但不超過這張地圖的星數上限
-    const cap = Math.min(5, this.map.stars + 2, 1 + this.map.stars * 0.5 + this.cursor / 8000);
+    // 每張地圖難度相同，只看跑了多遠：難的片段陸續加入，簡單的越來越少，喘息段也漸漸消失
+    const far = Math.min(1, this.cursor / FULL_DIFFICULTY);
+    const cap = 1 + far * 4;
     const pool = PATTERNS.filter((p) => p.level <= cap && p.id !== this.lastPattern && this.map.weights[p.tag]);
-    if (!pool.length || (this.lastPattern && this.lastPattern !== REST.id && this.rng() < 0.08)) {
+    if (!pool.length || (this.lastPattern && this.lastPattern !== REST.id && this.rng() < 0.14 * (1 - far))) {
       this.lastPattern = REST.id;
       return REST;
     }
-    const chosen = pickWeighted(this.rng, pool, (p) => this.map.weights[p.tag] ?? 0);
+    const chosen = pickWeighted(this.rng, pool, (p) => (this.map.weights[p.tag] ?? 0) * p.level ** (far * 3.2));
     this.lastPattern = chosen.id;
     return chosen;
   }

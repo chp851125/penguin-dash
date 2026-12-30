@@ -28,11 +28,11 @@ export class Bot {
     let nodes: Node[] = [{ body: { ...sim.body }, plan: [], cost: 0 }];
     let x = sim.x;
     let best = nodes[0];
-    // 坑洞對岸留一點餘裕，不踩極限落點
+    // 坑洞兩側都留一點餘裕，不踩極限起跳點與落點
     const reach = sim.x + sim.speed * DT * HOLD * LOOK;
     const near = (p: { x: number; w?: number }): boolean => p.x < reach + 100 && p.x + (p.w ?? 0) > sim.x - 100;
     const obstacles = sim.obstacles.filter((o) => !o.broken && near(o));
-    const terrain = { platforms: sim.platforms.filter(near), pits: sim.pits.filter(near).map((p) => ({ x: p.x, w: p.w + 18 * margin })), ignorePits: sim.ignorePits };
+    const terrain = { platforms: sim.platforms.filter(near), pits: sim.pits.filter(near).map((p) => ({ x: p.x - 24 * margin, w: p.w + 42 * margin })), ignorePits: sim.ignorePits };
     for (let step = 0; step < LOOK; step++) {
       const next = new Map<number, Node>();
       for (const node of nodes) {

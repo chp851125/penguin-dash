@@ -12,7 +12,8 @@ import { view } from '../screen';
 import { statsFor } from '../core/loadout';
 import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/maps';
 import type { ItemKind } from '../core/items';
-import type { PenguinId } from '../core/penguins';
+import type { ClassicId } from '../core/penguins';
+import { castOf } from '../core/roster';
 import { Sim, STARS_NEEDED, type SimEvent } from '../core/sim';
 import { isSnack } from '../core/skills';
 import { progress } from '../progress';
@@ -37,7 +38,7 @@ const PICKUP_SFX: Record<ItemKind, SfxId> = {
 const POWER_NAME = { magnet: '磁鐵！', dash: '衝刺！', giant: '變大！', shield: '泡泡護盾！' } as const;
 
 /** 技能發動時企鵝頭上的字 */
-const SKILL_NAME: Record<PenguinId, string> = {
+const SKILL_NAME: Record<ClassicId, string> = {
   bobo: '鼓起勇氣！', peach: '桃花林！', mint: '金幣花！', lemon: '檸檬護盾！', strawberry: '', grape: '滑板時間！', sea: '海浪！', caramel: '滑翔！',
   cotton: '大愛心！', melon: '西瓜球！', matcha: '點心樹！', sakura: '花瓣飛行！', popcorn: '爆米花光束！', cocoa: '棉花糖時間！', star: '月亮搖籃！', rainbow: '彩虹飛行！',
 };
@@ -156,7 +157,7 @@ export class GameScene extends Phaser.Scene {
     const { dash, giant, magnet, shield, bonus } = this.sim;
     return ([['bolt', dash / 4], ['giantPuff', giant / 5], ['magnet', magnet / 7], ['shield', shield ? 1 : 0], ['bonusStar', bonus / 8]] as const)
       .filter(([, left]) => left > 0)
-      .map(([key, left]) => ({ key, left }));
+      .map(([key, left]) => ({ key, left: Math.min(1, left) }));
   }
 
   private react(e: SimEvent): void {
@@ -186,7 +187,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'skill':
         sound.play('power');
-        this.pop(SKILL_NAME[e.id], GROUND_Y - this.sim.body.h - 90, C.yellow);
+        this.pop(castOf(e.id)?.shout ?? SKILL_NAME[e.id as ClassicId], GROUND_Y - this.sim.body.h - 90, C.yellow);
         break;
       case 'pet':
         this.pet?.cheer();
@@ -364,7 +365,7 @@ export class GameScene extends Phaser.Scene {
     let pose: PenguinPose = 'run';
     const { skills } = this.sim;
     if (bonus > 0) pose = 'dash';
-    else if (skills.flying || (skills.active > 0 && skills.id === 'grape' && body.grounded)) pose = body.sliding ? 'slide' : 'idle';
+    else if (skills.flying || (skills.riding && body.grounded)) pose = body.sliding ? 'slide' : 'idle';
     else if (bubble > 0 || hurt > 0) pose = 'hurt';
     else if (!body.grounded) pose = this.spin > 0 ? 'spin' : 'jump';
     else if (body.sliding) pose = 'slide';

@@ -1,52 +1,11 @@
 import type { PetId } from '../core/pets';
+import type { CastId } from '../core/roster';
 import type { ArtDef } from './bake';
-import { C, ellipse, path, rect, star, type Face, type Pen } from './Pen';
+import { CAST_ART } from './cast';
+import { C, ellipse, path, rect, star } from './Pen';
+import { buddy, fluff, leaf, PET_BOX, runner } from './petKit';
 
-/** 搭檔都畫成約 60x60 的小糰子，原點在底部中央 */
-export const PET_BOX = { w: 116, h: 108, ox: 58, oy: 96 } as const;
-
-const RUN_FRAMES = 6;
-/** 依步伐畫出每一格；step、lift 為 -1～1 的前後與上下擺動 */
-const runner = (draw: (p: Pen, step: number, lift: number) => void): ArtDef[] => Array.from({ length: RUN_FRAMES }, (_, i) => {
-  const t = (i / RUN_FRAMES) * Math.PI * 2;
-  return { ...PET_BOX, draw: (p) => draw(p, Math.sin(t), Math.cos(t)) };
-});
-
-interface Buddy {
-  /** 手腳顏色：後側、前側 */
-  limb: [back: string, front: string];
-  body: (p: Pen, step: number, lift: number) => void;
-  /** 隨步伐晃動的頭飾，原點在頭頂 */
-  top?: { y: number; draw: (p: Pen) => void };
-  face: [x: number, y: number, scale: number, mood?: Face];
-  /** 前手拿的東西 */
-  hold?: (p: Pen) => void;
-}
-
-/** 代表物長出小手小腳，邊跑邊擺動 */
-const buddy = ({ limb: [back, front], body, top, face, hold }: Buddy): ArtDef[] => runner((p, step, lift) => {
-  p.at(9, -9, step * 0.7, 1, () => p.shape(ellipse(3, 5, 18, 11), back, 5));
-  p.at(-22, -30, 0.9 + step * 0.6, 1, () => p.shape(ellipse(-5, 3, 17, 10), back, 5));
-  body(p, step, lift);
-  p.at(-6, -8, -step * 0.7, 1, () => p.shape(ellipse(4, 5, 19, 12), front, 5));
-  if (top) p.at(2, top.y, -0.08 - lift * 0.08, 1, () => top.draw(p));
-  p.face(...face);
-  p.at(28, -24, 0.2 + step * 0.25, 1, () => {
-    hold?.(p);
-    p.shape(ellipse(0, 1, 14, 10), front, 5);
-  });
-});
-
-/** 一團圓球：先描全部外框再上色，看起來是一整朵 */
-const fluff = (p: Pen, puffs: readonly (readonly [x: number, y: number, r: number, color: string])[]): void => {
-  puffs.forEach(([x, y, r]) => p.line(ellipse(x, y, r, r), 6));
-  puffs.forEach(([x, y, r, color]) => p.fill(ellipse(x, y, r + 1, r + 1), color));
-};
-
-const leaf = (p: Pen, color = '#6fcf62', vein = '#3f9a45'): void => {
-  p.shape(path('M0 2C4-20 24-26 38-16C28 2 14 8 0 2Z'), color, 5);
-  p.line(path('M7-3Q18-12 29-12'), 2.5, vein);
-};
+export { PET_BOX };
 
 const SNOWBALL = buddy({
   limb: ['#a9d8f2', '#d3edfb'],
@@ -343,4 +302,5 @@ export const PET_RUN: Record<PetId, ArtDef[]> = {
   grape: GRAPE, sea: JELLYFISH, caramel: PUDDING, cotton: COTTON, melon: MELON,
   matcha: TEAPOT, sakura: MOCHI, popcorn: BUCKET, cocoa: COIN,
   star: MOON, rainbow: CLOUD,
+  ...(Object.fromEntries(Object.entries(CAST_ART).map(([id, { pet }]) => [id, pet])) as Record<CastId, ArtDef[]>),
 };

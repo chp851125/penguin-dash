@@ -64,7 +64,7 @@ describe('存檔', () => {
   });
 
   it('拒絕不合理的內容', () => {
-    for (const bad of [null, [], {}, { ...newSave(), coins: -1 }, { ...newSave(), coins: '9' }, { ...newSave(), best: { a: NaN } }, { ...newSave(), version: 99 }, { ...newSave(), penguins: { dragon: 1 } }, { ...newSave(), pets: { bobo: 11 } }, { ...newSave(), maps: ['mars'] }, { ...newSave(), crumbs: 1.5 }]) {
+    for (const bad of [null, [], {}, { ...newSave(), coins: -1 }, { ...newSave(), coins: '9' }, { ...newSave(), best: { a: NaN } }, { ...newSave(), version: 99 }, { ...newSave(), penguins: { unknown: 1 } }, { ...newSave(), pets: { bobo: 11 } }, { ...newSave(), maps: ['mars'] }, { ...newSave(), crumbs: 1.5 }]) {
       expect(() => parseSave(bad)).toThrow();
     }
   });

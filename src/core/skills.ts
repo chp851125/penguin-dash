@@ -1,6 +1,8 @@
 import { FLY_RANGE } from './body';
 import type { ItemKind } from './items';
-import type { PenguinId } from './penguins';
+import type { ClassicId, PenguinId } from './penguins';
+import { Performer } from './recipes';
+import { castOf } from './roster';
 import type { Item, Obstacle, Sim } from './sim';
 
 /** 技能與搭檔用同一個代號；k 是等級倍率 */
@@ -14,8 +16,8 @@ export interface Tuning {
   score: number;
 }
 
-/** 企鵝技能的數值 */
-export const SKILL: Record<PenguinId, Tuning> = {
+/** 最早 16 隻企鵝的技能數值；其他企鵝的技能寫在 roster.ts */
+export const SKILL: Record<ClassicId, Tuning> = {
   bobo: { every: 22, time: 3, score: 0 },
   peach: { every: 26, time: 4, score: 14 },
   mint: { score: 0 },
@@ -35,7 +37,7 @@ export const SKILL: Record<PenguinId, Tuning> = {
 };
 
 /** 搭檔能力的數值；score 是搭檔點心的分數，hp 是藥水回復量 */
-export const PET_SKILL: Record<PenguinId, Tuning & { hp?: number }> = {
+export const PET_SKILL: Record<ClassicId, Tuning & { hp?: number }> = {
   bobo: { every: 8, score: 45 },
   peach: { score: 0, hp: 20 },
   mint: { every: 22, score: 30, hp: 4 },
@@ -76,7 +78,22 @@ export class Skills {
   private flowerAt = FLOWER_GAP;
   private fed = false;
 
-  constructor(private readonly sim: Sim) {}
+  /** 用資料描述的技能；最早 16 隻企鵝沒有 */
+  private act: Performer | null = null;
+  private readonly petAct: Performer | null;
+
+  constructor(readonly sim: Sim) {
+    this.act = this.perform();
+    const pet = sim.stats.petSkill;
+    const cast = pet && castOf(pet.id);
+    this.petAct = cast ? new Performer(this, cast.pet.skill, pet.k, 'petTreat', () => this.firePet()) : null;
+  }
+
+  private perform(): Performer | null {
+    const { skill } = this.sim.stats;
+    const cast = skill && castOf(skill.id);
+    return cast ? new Performer(this, cast.skill, skill.k, 'special', () => this.fire()) : null;
+  }
 
   get id(): PenguinId | null {
     return this.sim.stats.skill?.id ?? null;
@@ -87,26 +104,32 @@ export class Skills {
   }
 
   get flying(): boolean {
-    return this.active > 0 && this.id !== null && FLIGHTS.includes(this.id);
+    return this.act ? this.act.flying : this.active > 0 && this.id !== null && FLIGHTS.includes(this.id);
+  }
+
+  /** 踩著東西在地上滑 */
+  get riding(): boolean {
+    return this.active > 0 && (this.id === 'grape' || this.act?.recipe.mode === 'ride');
   }
 
   /** 這段時間碰到障礙也沒事 */
   get safe(): boolean {
-    return this.active > 0 && (this.flying || this.id === 'grape' || this.id === 'peach');
+    return this.active > 0 && (this.flying || this.riding || this.id === 'peach');
   }
 
   get smashing(): boolean {
-    return this.active > 0 && this.id === 'bobo';
+    return this.active > 0 && (this.id === 'bobo' || this.act?.recipe.mode === 'smash');
   }
 
   /** 體力遞減倍率 */
   get drain(): number {
     const slow = this.petActive > 0 ? { grape: 0.44, cotton: 0.3, star: 0.3 }[this.petId as string] ?? 0 : 0;
-    return Math.max(0.2, 1 - slow * (this.sim.stats.petSkill?.k ?? 1));
+    return Math.max(0.2, (1 - slow * (this.sim.stats.petSkill?.k ?? 1)) * (this.act?.drain ?? 1) * (this.petAct?.drain ?? 1));
   }
 
   /** 距離下次發動的進度 0～1；發動中則是剩餘時間 */
   get progress(): number {
+    if (this.act) return this.act.progress;
     const { every, time } = this.tuning;
     if (this.active > 0 && time) return this.active / time;
     if (this.id === 'mint') return 1 - Math.max(0, this.flowerAt - this.sim.x) / FLOWER_GAP;
@@ -117,15 +140,16 @@ export class Skills {
   }
 
   get points(): number {
+    if (this.act) return this.act.points;
     return this.id === 'strawberry' ? 10 + this.tuning.score * this.k : this.tuning.score * this.k;
   }
 
   get petPoints(): number {
-    return this.petId ? PET_SKILL[this.petId].score * this.petK : 0;
+    return this.petAct ? this.petAct.points : this.petTuning.score * this.petK;
   }
 
   get petHeal(): number {
-    return this.petId ? (PET_SKILL[this.petId].hp ?? 0) * this.petK : 0;
+    return (this.petTuning.hp ?? 0) * this.petK;
   }
 
   /** 換企鵝上場時，技能重新計時；搭檔不變 */
@@ -134,17 +158,27 @@ export class Skills {
     this.gauge = 0;
     this.clock = 0;
     this.flowerAt = this.sim.x + FLOWER_GAP;
+    this.act = this.perform();
   }
 
   /** 進入獎勵時間時中斷 */
   interrupt(): void {
     this.active = 0;
     this.petActive = 0;
+    if (this.act) this.act.active = 0;
+    if (this.petAct) this.petAct.active = 0;
   }
 
   tick(dt: number): void {
-    this.tickPenguin(dt);
-    this.tickPet(dt);
+    if (this.act) {
+      this.act.tick(dt, this.sim.stats.skillRate);
+      if (this.active > 0 && this.act.active <= 0) this.sim.events.push({ type: 'skillEnd' });
+      this.active = this.act.active;
+    } else this.tickPenguin(dt);
+    if (this.petAct) {
+      this.petAct.tick(dt);
+      this.petActive = this.petAct.active;
+    } else this.tickPet(dt);
   }
 
   /** 飛行中的高度控制：月亮會自己飄，其他由玩家操作 */
@@ -152,7 +186,7 @@ export class Skills {
     const b = this.sim.body;
     b.grounded = false;
     b.sliding = false;
-    if (this.id === 'star') {
+    if (this.id === 'star' || this.act?.recipe.mode === 'drift') {
       b.v = 0;
       b.h += (this.path(this.sim.x) - 40 - b.h) * Math.min(1, dt * 7);
       return;
@@ -167,6 +201,8 @@ export class Skills {
 
   onJump(stage: number): void {
     const { sim } = this;
+    this.act?.jumped(stage);
+    this.petAct?.jumped(stage);
     if (this.id === 'matcha' && stage === 2 && this.gauge) {
       this.gauge = 0;
       this.clock = 0;
@@ -183,10 +219,18 @@ export class Skills {
 
   /** 護盾擋下撞擊 */
   onBlock(): void {
+    this.act?.blocked();
+    this.petAct?.blocked();
     if (this.id !== 'lemon') return;
     this.clock = 0;
     this.ahead(VISIBLE).forEach((o) => this.sim.smash(o, true));
     this.fire();
+  }
+
+  /** 打碎一個障礙 */
+  onBreak(): void {
+    this.act?.count('break');
+    this.petAct?.count('break');
   }
 
   onHit(): void {
@@ -195,6 +239,11 @@ export class Skills {
 
   onPickup(kind: ItemKind, x: number): void {
     const { sim } = this;
+    const group = isSnack(kind) || kind === 'bigJelly' ? 'snack' : kind === 'coin' || kind === 'bigCoin' ? 'coin' : null;
+    if (group) {
+      this.act?.count(group);
+      this.petAct?.count(group);
+    }
     if (this.id === 'cocoa' && ['soda', 'miniSoda', 'petPotion'].includes(kind)) {
       this.active = this.tuning.time ?? 0;
       this.fire();
@@ -209,9 +258,10 @@ export class Skills {
     if (this.petId === 'mint') this.swap('petTreat', 1100, 12);
   }
 
-  /** 體力歸零：小桃子用金幣換一次復活 */
+  /** 體力歸零：有復活能力的先用，小桃子則用金幣換一次 */
   rescue(): boolean {
     const { sim } = this;
+    if (this.act?.rescue() || this.petAct?.rescue()) return true;
     if (this.petId !== 'peach' || this.fed || sim.coins < REVIVE_COINS) return false;
     this.fed = true;
     sim.coins -= REVIVE_COINS;
@@ -221,7 +271,11 @@ export class Skills {
   }
 
   private get tuning(): Tuning {
-    return this.id ? SKILL[this.id] : { score: 0 };
+    return SKILL[this.id as ClassicId] ?? { score: 0 };
+  }
+
+  private get petTuning(): Tuning & { hp?: number } {
+    return PET_SKILL[this.petId as ClassicId] ?? { score: 0 };
   }
 
   private get k(): number {
@@ -240,13 +294,13 @@ export class Skills {
     if (this.petId) this.sim.events.push({ type: 'pet', id: this.petId });
   }
 
-  private ahead(range: number, from = 0): Obstacle[] {
+  ahead(range: number, from = 0): Obstacle[] {
     const { x, obstacles } = this.sim;
     return obstacles.filter((o) => !o.broken && o.x > x + from && o.x < x + range);
   }
 
   /** 把前方的點心換成別種；換新編號，畫面才會重畫。回傳換了幾顆 */
-  private swap(to: ItemKind, range: number, limit = Infinity, from = 60): number {
+  swap(to: ItemKind, range: number, limit = Infinity, from = 60): number {
     const { sim } = this;
     let n = 0;
     sim.items = sim.items.map((it): Item => {
@@ -257,8 +311,19 @@ export class Skills {
     return n;
   }
 
+  snacksAhead(range: number): boolean {
+    const { x, items } = this.sim;
+    return items.some((it) => isSnack(it.kind) && it.x > x + 60 && it.x < x + range);
+  }
+
+  /** 這一步剛經過的障礙 */
+  passed(dt: number): Obstacle[] {
+    const { x, speed, obstacles } = this.sim;
+    return obstacles.filter((o) => !o.broken && o.x <= x && o.x > x - speed * dt * 1.5);
+  }
+
   /** 把障礙變成幾顆點心 */
-  private convert(o: Obstacle, to: ItemKind, count: number): void {
+  convert(o: Obstacle, to: ItemKind, count: number): void {
     o.broken = true;
     const x = this.sim.where(o);
     this.sim.events.push({ type: 'morph', x, kind: o.kind });
@@ -266,7 +331,8 @@ export class Skills {
     for (let i = 0; i < count; i++) this.sim.addItem(to, x + (i - (count - 1) / 2) * 42, h + (i % 2) * 40);
   }
 
-  private path(x: number): number {
+  /** 自動飛行與沿路點心的高度 */
+  path(x: number): number {
     return 190 + 80 * Math.sin(x / 210);
   }
 
@@ -288,7 +354,7 @@ export class Skills {
     const { every } = this.tuning;
     if (!every) return;
     if (id === 'lemon' && sim.shield) return;
-    this.clock = Math.min(every, this.clock + dt);
+    this.clock = Math.min(every, this.clock + dt * sim.stats.skillRate);
     if (this.clock >= every && this.start(id)) this.clock = 0;
   }
 
@@ -357,7 +423,7 @@ export class Skills {
     this.active = Math.max(0, this.active - dt);
     if (id === 'cocoa') this.swap('special', 700);
     if (id === 'grape' || id === 'rainbow') {
-      const passed = sim.obstacles.filter((o) => !o.broken && o.x <= sim.x && o.x > sim.x - sim.speed * dt * 1.5);
+      const passed = this.passed(dt);
       if (id === 'rainbow') passed.forEach((o) => sim.smash(o, true));
       else passed.forEach((o) => {
         o.broken = true;
@@ -380,7 +446,7 @@ export class Skills {
   private tickPet(dt: number): void {
     const { petId, sim } = this;
     if (!petId) return;
-    const { every, time = 0 } = PET_SKILL[petId];
+    const { every, time = 0 } = this.petTuning;
     if (this.petActive > 0) {
       this.petActive = Math.max(0, this.petActive - dt);
       if (petId === 'star') sim.score += this.petPoints * dt;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildStats } from '../src/core/loadout';
-import { PENGUIN_IDS, PENGUINS } from '../src/core/penguins';
+import { PENGUIN_IDS, PENGUINS, type ClassicId } from '../src/core/penguins';
 import { PET_IDS, PETS, type PetId } from '../src/core/pets';
 import type { Sim } from '../src/core/sim';
 import { PET_SKILL } from '../src/core/skills';
@@ -8,7 +8,7 @@ import { block, emptySim, give, has, run } from './arena';
 
 /** 只看搭檔能力，不帶企鵝技能 */
 const arena = (pet: PetId, level = 1): Sim => emptySim({ ...buildStats({ penguin: 'mint', pet, petLevel: level }), skill: null });
-const wait = (sim: Sim, id: PetId, less = 0): void => {
+const wait = (sim: Sim, id: ClassicId, less = 0): void => {
   sim.hp = 1000;
   run(sim, (PET_SKILL[id].every ?? 0) - less);
   sim.hp = 50;
@@ -21,7 +21,7 @@ const blocks = (sim: Sim): void => {
   sim.obstacles = [300, 450, 600, 800].map((d, i) => ({ id: 9000 + i, kind: 'low' as const, x: sim.x + d, stretch: 1, broken: false }));
 };
 const broken = (sim: Sim): number => sim.obstacles.filter((o) => o.broken).length;
-const ready = (id: PetId, setup: (sim: Sim) => void, level = 1): Sim => {
+const ready = (id: ClassicId, setup: (sim: Sim) => void, level = 1): Sim => {
   const sim = arena(id, level);
   wait(sim, id, 0.1);
   setup(sim);
@@ -29,7 +29,7 @@ const ready = (id: PetId, setup: (sim: Sim) => void, level = 1): Sim => {
   return sim;
 };
 
-const EFFECT: Record<PetId, () => void> = {
+const EFFECT: Record<ClassicId, () => void> = {
   bobo: () => expect(count(ready('bobo', snacks), 'petTreat')).toBe(3),
   peach: () => {
     const sim = arena('peach');
@@ -131,12 +131,12 @@ const EFFECT: Record<PetId, () => void> = {
 describe('搭檔', () => {
   it('每隻企鵝都有一隻同稀有度的搭檔，名稱與說明不重複', () => {
     expect(PET_IDS).toEqual(PENGUIN_IDS);
-    expect(new Set(PET_IDS.map((id) => PETS[id].name)).size).toBe(16);
-    expect(new Set([...PET_IDS.map((id) => PETS[id].note(1)), ...PENGUIN_IDS.map((id) => PENGUINS[id].note(1))]).size).toBe(32);
+    expect(new Set(PET_IDS.map((id) => PETS[id].name)).size).toBe(60);
+    expect(new Set([...PET_IDS.map((id) => PETS[id].note(1)), ...PENGUIN_IDS.map((id) => PENGUINS[id].note(1))]).size).toBe(120);
     for (const id of PET_IDS) expect(PETS[id].rarity).toBe(PENGUINS[id].rarity);
   });
 
-  it.each(PET_IDS)('%s 的能力確實生效', (id) => EFFECT[id]());
+  it.each(Object.keys(EFFECT) as ClassicId[])('%s 的能力確實生效', (id) => EFFECT[id]());
 
   it('帶對搭檔時總分增加 5%，混搭沒有', () => {
     for (const id of PENGUIN_IDS) expect(buildStats({ penguin: id, pet: id }).finalScore).toBeCloseTo(1.05);

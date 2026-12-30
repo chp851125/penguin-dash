@@ -54,9 +54,8 @@ export class MapSelectScene extends Phaser.Scene {
     const card = this.add.container(x, y, [
       panel(this, 0, 0, CARD.w, CARD.h),
       image,
-      text(this, 0, 18, map.name, { size: 20 }),
-      text(this, 0, 44, '★'.repeat(map.stars) + '☆'.repeat(5 - map.stars), { size: 17, color: '#f0a020' }),
-      text(this, 0, 73, !open ? `${prev.name} ${map.goal / 1000}k 分` : best ? `最高 ${best.toLocaleString('en-US')}` : '還沒跑過', { size: 15, color: best ? C.ink : '#8f95c4' }),
+      text(this, 0, 28, map.name, { size: 21 }),
+      text(this, 0, 64, !open ? `${prev.name} ${map.goal / 1000}k 分` : best ? `最高 ${best.toLocaleString('en-US')}` : '還沒跑過', { size: 15, color: best ? C.ink : '#8f95c4' }),
       ...(open ? [] : [text(this, 0, -44, '未解鎖', { size: 22, color: C.white, stroke: 8 })]),
     ]);
     card.setSize(CARD.w, CARD.h).setInteractive({ useHandCursor: true });

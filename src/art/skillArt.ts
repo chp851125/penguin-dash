@@ -1,5 +1,6 @@
 import type { PenguinId } from '../core/penguins';
 import type { ArtDef } from './bake';
+import { CAST_ART } from './cast';
 import { C, ellipse, path, rect, star, type Pen } from './Pen';
 
 /** 專屬點心：背後有淡淡的光，和地圖上的一般食物區分 */
@@ -93,6 +94,7 @@ export const SKILL_TREATS: Partial<Record<PenguinId, ArtDef>> = {
     });
     p.shine(-9, -13, 12, 6);
   }),
+  ...Object.fromEntries(Object.entries(CAST_ART).map(([id, { emblem }]) => [id, treat(emblem)])),
 };
 
 /** 棉花糖波的大愛心 */
@@ -142,4 +144,5 @@ export const RIDES: Partial<Record<PenguinId, ArtDef>> = {
     puffs.forEach(([x, y, r]) => p.fill(ellipse(x, y, r + 1, r * 0.86 + 1), C.white));
     (['#ff6f8b', '#ffc04a', '#6fdc9a', '#6fb8ff'] as const).forEach((c, i) => p.line(path(`M-50 ${10 + i * 6}Q0 ${22 + i * 6} 50 ${10 + i * 6}`), 6, c));
   }),
+  ...Object.fromEntries(Object.entries(CAST_ART).flatMap(([id, art]) => (art.ride ? [[id, ride(110, art.ride)]] : []))),
 };

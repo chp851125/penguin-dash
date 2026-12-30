@@ -31,7 +31,7 @@ const nextGoal = (id: MapId): string => {
 
 const PICKUP_SFX: Record<ItemKind, SfxId> = {
   jelly: 'jelly', bigJelly: 'bigItem', coin: 'coin', bigCoin: 'bigItem', soda: 'soda', miniSoda: 'soda', petPotion: 'soda',
-  special: 'jelly', petTreat: 'jelly', heart: 'bigItem',
+  special: 'jelly', petTreat: 'jelly', heart: 'bigItem', rune: 'star', runaway: 'bigItem',
   star: 'star', magnet: 'power', dash: 'power', giant: 'power', shield: 'power',
 };
 
@@ -188,6 +188,7 @@ export class GameScene extends Phaser.Scene {
       case 'skill':
         sound.play('power');
         this.pop(castOf(e.id)?.shout ?? SKILL_NAME[e.id as ClassicId], GROUND_Y - this.sim.body.h - 90, C.yellow);
+        if (this.sim.skills.stage) this.pop(`第 ${this.sim.skills.stage} 階！`, GROUND_Y - this.sim.body.h - 90, '#8fe3ff');
         break;
       case 'pet':
         this.pet?.cheer();
@@ -211,7 +212,8 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'revive':
         sound.play('relay');
-        this.banner('復活！', '');
+        if (this.sim.skills.haunting) this.banner('幽靈時間！', '不怕障礙，再跑一段');
+        else this.banner('復活！', '');
         break;
       case 'hit':
       case 'fall':
@@ -226,6 +228,7 @@ export class GameScene extends Phaser.Scene {
         sound.play(PICKUP_SFX[e.kind], isSnack(e.kind) ? 2 ** (this.chain / 24) : 1);
         this.sparks.explode(isSnack(e.kind) ? 3 : 8, PLAYER_X + 10, y);
         if (e.kind === 'soda') this.pop('體力回復！', y, C.pink);
+        else if (e.kind === 'runaway') this.pop('抓到金豬了！', y, C.yellow);
         else if (e.kind in POWER_NAME) this.pop(POWER_NAME[e.kind as keyof typeof POWER_NAME], y, C.white);
         else if (e.kind === 'bigJelly' || e.kind === 'bigCoin') this.pop(e.kind === 'bigCoin' ? '+10 金幣' : '+100', y, C.yellow);
         break;
@@ -371,8 +374,9 @@ export class GameScene extends Phaser.Scene {
     else if (body.sliding) pose = 'slide';
     else if (dash > 0) pose = 'dash';
     const y = GROUND_Y + 5 - body.h;
-    this.shown += (size - this.shown) * Math.min(1, dt * 10);
-    this.penguin.setPose(pose).setY(y).setScale(this.shown).setAlpha(invincible > 0 && Math.floor(time * 14) % 2 ? 0.45 : 1);
+    // 成長型技能每升一階就長大一點，只影響外觀
+    this.shown += (size * (1 + skills.stage * 0.08) - this.shown) * Math.min(1, dt * 10);
+    this.penguin.setPose(pose).setY(y).setScale(this.shown).setAlpha(skills.haunting ? 0.5 + 0.12 * Math.sin(time * 5) : invincible > 0 && Math.floor(time * 14) % 2 ? 0.45 : 1);
     this.pet?.follow(y, this.shown, dt);
     this.syncRide(y);
     this.bubble.setVisible(bubble > 0 || shield).setPosition(PLAYER_X, y - 48 * this.shown).setScale(this.shown);

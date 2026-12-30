@@ -465,8 +465,10 @@ export class Sim {
     return this.nextId++;
   }
 
-  addItem(kind: ItemKind, x: number, h: number): void {
-    this.items.push({ id: this.newId(), kind, x, h });
+  addItem(kind: ItemKind, x: number, h: number): number {
+    const id = this.newId();
+    this.items.push({ id, kind, x, h });
+    return id;
   }
 
   private place(p: Pattern, at: number, stretch: number, skip: boolean): void {

@@ -9,6 +9,10 @@ import { N2_ART } from './n2';
 import { R2_ART } from './r2';
 import { SR2_ART } from './sr2';
 import { SSR2_ART } from './ssr2';
+import { N3_ART } from './n3';
+import { R3_ART } from './r3';
+import { SR3_ART } from './sr3';
+import { SSR3_ART } from './ssr3';
 
 /** 一隻新企鵝需要的全部美術 */
 export interface CastArt {
@@ -24,4 +28,4 @@ export interface CastArt {
   ride?: (p: Pen) => void;
 }
 
-export const CAST_ART: Record<CastId, CastArt> = { ...N_ART, ...R_ART, ...SR_ART, ...SSR_ART, ...N2_ART, ...R2_ART, ...SR2_ART, ...SSR2_ART };
+export const CAST_ART: Record<CastId, CastArt> = { ...N_ART, ...R_ART, ...SR_ART, ...SSR_ART, ...N2_ART, ...R2_ART, ...SR2_ART, ...SSR2_ART, ...N3_ART, ...R3_ART, ...SR3_ART, ...SSR3_ART };

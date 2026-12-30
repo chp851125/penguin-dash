@@ -221,10 +221,41 @@ const potion: ArtDef = {
   },
 };
 
+/** 收集型技能的鑰匙 */
+const rune: ArtDef = {
+  w: 72, h: 80, ox: 36, oy: 40,
+  draw: (p) => {
+    p.fill(ellipse(0, 0, 66, 70), '#dff6ff', 0.75);
+    p.shape(path('M-5-4H5V26H16V18H5V12H12V4H5V-4Z'), '#ffcf3a', 6);
+    p.shape(ellipse(0, -14, 30, 28), '#ffcf3a', 6);
+    p.shape(ellipse(0, -14, 11, 10), '#6fd8ff', 4);
+    p.shine(-8, -21, 8, 5);
+  },
+};
+
+/** 追逐型技能的金豬，朝右邊跑 */
+const runaway: ArtDef = {
+  w: 104, h: 90, ox: 52, oy: 46,
+  draw: (p) => {
+    p.line(path('M-36-4Q-50-10-44-18Q-38-22-40-12'), 5);
+    [-20, -6, 14, 28].forEach((x) => p.shape(rect(x - 6, 18, 12, 18, 5), '#e8a21e', 6));
+    p.shape(path('M10-24L16-40L28-26Z'), '#ffb52e', 6);
+    p.shape(ellipse(0, 0, 76, 56), '#ffd24a', 7);
+    p.fill(ellipse(-4, 12, 46, 20), '#ffe894');
+    p.shape(ellipse(34, 4, 18, 22), '#ffb52e', 5);
+    p.fill(ellipse(32, 4, 4, 8), C.ink);
+    p.fill(ellipse(39, 4, 4, 8), C.ink);
+    p.fill(ellipse(17, -7, 8, 11), C.ink);
+    p.fill(ellipse(19, -10, 3, 4), C.white);
+    p.line(path('M-14-20H2'), 5);
+    p.shine(-20, -12, 14, 8);
+  },
+};
+
 export const OBSTACLES = { pudding, thornCandy, gummyStack, chocoTower, lollipop, donut, icicle, biscuit };
 export const ITEMS = {
   jellyPink: jelly(C.pink), jellyMint: jelly(C.mint), jellyPurple: jelly(C.purple), bigJelly,
-  coin, bigCoin, potion, bigHeart: BIG_HEART, heartSoda, magnet, bolt, shield, giantPuff, bonusStar,
+  coin, bigCoin, potion, bigHeart: BIG_HEART, heartSoda, magnet, bolt, shield, giantPuff, bonusStar, rune, runaway,
 };
 export const PROPS: Record<keyof typeof OBSTACLES | keyof typeof ITEMS, ArtDef> = { ...OBSTACLES, ...ITEMS };
 export type PropKey = keyof typeof PROPS;

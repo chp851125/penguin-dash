@@ -114,7 +114,17 @@ export class Skills {
 
   /** 這段時間碰到障礙也沒事 */
   get safe(): boolean {
-    return this.active > 0 && (this.flying || this.riding || this.id === 'peach');
+    return this.haunting || (this.active > 0 && (this.flying || this.riding || this.id === 'peach'));
+  }
+
+  /** 體力歸零後的幽靈時間 */
+  get haunting(): boolean {
+    return (this.act?.haunting ?? 0) > 0 || (this.petAct?.haunting ?? 0) > 0;
+  }
+
+  /** 成長型技能目前第幾階 */
+  get stage(): number {
+    return this.act?.stage ?? 0;
   }
 
   get smashing(): boolean {
@@ -123,6 +133,7 @@ export class Skills {
 
   /** 體力遞減倍率 */
   get drain(): number {
+    if (this.haunting) return 0;
     const slow = this.petActive > 0 ? { grape: 0.44, cotton: 0.3, star: 0.3 }[this.petId as string] ?? 0 : 0;
     return Math.max(0.2, (1 - slow * (this.sim.stats.petSkill?.k ?? 1)) * (this.act?.drain ?? 1) * (this.petAct?.drain ?? 1));
   }
@@ -241,6 +252,8 @@ export class Skills {
 
   onPickup(kind: ItemKind, x: number): void {
     const { sim } = this;
+    if (kind === 'rune') this.act?.count('set');
+    if (kind === 'runaway') this.act?.caught();
     const group = isSnack(kind) || kind === 'bigJelly' ? 'snack' : kind === 'coin' || kind === 'bigCoin' ? 'coin' : null;
     if (group === 'snack') {
       this.act?.ate();

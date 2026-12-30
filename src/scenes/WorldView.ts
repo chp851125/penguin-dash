@@ -8,7 +8,7 @@ import { SKILL_TREATS } from '../art/skillArt';
 import { GAME_HEIGHT, GROUND_Y, PLAYER_X } from '../config';
 import { view } from '../screen';
 import type { MapId } from '../core/maps';
-import { obstacleLift, obstacleShift } from '../core/obstacles';
+import { obstacleLift, obstacleShift, swingAngle } from '../core/obstacles';
 import type { ItemKind } from '../core/items';
 import type { PenguinId } from '../core/penguins';
 import type { Sim } from '../core/sim';
@@ -54,6 +54,8 @@ const ITEM_LOOK: Record<ItemKind, { keys: PropKey[]; scale: number; float?: bool
   petTreat: { keys: ['jellyMint'], scale: 0.9 },
   petPotion: { keys: ['potion'], scale: 0.95 },
   heart: { keys: ['bigHeart'], scale: 0.95, float: true },
+  rune: { keys: ['rune'], scale: 0.95, float: true },
+  runaway: { keys: ['runaway'], scale: 1.1, float: true },
   star: { keys: ['bonusStar'], scale: 0.85, float: true },
   magnet: { keys: ['magnet'], scale: 0.9, float: true },
   dash: { keys: ['bolt'], scale: 0.9, float: true },
@@ -138,7 +140,7 @@ export class WorldView {
       const base = o.kind === 'hang' ? this.hangBase[n] : o.kind === 'fly' ? HANG_CLEARANCE : 0;
       const x = screenX(o.x) + obstacleShift(o.kind, o.x - sim.x, o.stretch);
       image.setPosition(x, GROUND_Y - base - lift + (o.kind === 'hang' ? 0 : look.dy ?? 0));
-      if (o.kind === 'hang') image.setAngle(Math.sin(sim.time * 3 + o.id) * 2);
+      if (o.kind === 'hang') image.setRotation(swingAngle(x - screenX(o.x)));
       if (o.kind === 'drop') this.warn(o.id, x, lift);
       if (o.kind === 'walk') {
         // 左右搖擺加小跳步，看得出在走路

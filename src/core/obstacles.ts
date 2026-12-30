@@ -1,6 +1,6 @@
 import type { Box } from './body';
 
-/** low 跳過、tall 二段跳、hang 滑行、bob 上下浮動、drop 接近時從天而降、walk 迎面走來、fly 俯衝到頭部高度（滑行） */
+/** low 跳過、tall 二段跳、hang 左右擺動的垂掛物（滑行）、bob 上下浮動、drop 接近時從天而降、walk 迎面走來、fly 俯衝到頭部高度（滑行） */
 export type ObstacleKind = 'low' | 'tall' | 'hang' | 'bob' | 'drop' | 'walk' | 'fly';
 
 export const OBSTACLE_BOX: Record<ObstacleKind, { half: number; bottom: number; top: number }> = {
@@ -37,7 +37,15 @@ const CHARGE: Partial<Record<ObstacleKind, { rate: number; from: number }>> = {
   fly: { rate: 0.5, from: 500 },
 };
 
+/** 垂掛物像鐘擺一樣左右擺，通過企鵝時剛好在正中央 */
+const SWING = 52;
+const SWING_LENGTH = 330;
+
+/** 垂掛物目前的傾斜角度（弧度），讓繩子頂端固定不動 */
+export const swingAngle = (shift: number): number => -Math.asin(shift / SWING_LENGTH);
+
 export function obstacleShift(kind: ObstacleKind, gap: number, stretch: number): number {
+  if (kind === 'hang') return SWING * Math.sin(gap / stretch / 110);
   const c = CHARGE[kind];
   return c ? c.rate * Math.min(gap, c.from * stretch) : 0;
 }

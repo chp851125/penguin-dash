@@ -11,11 +11,11 @@ const ACTIONS = ['jump', 'slide', 'run'] as const;
 export function solvable(patterns: readonly Pattern[], speedRatio: number): boolean {
   const stretch = stretchAt(speedRatio);
   let at = 200;
-  const obstacles: { kind: ObstacleKind; x: number }[] = [];
+  const obstacles: { kind: ObstacleKind; x: number; up?: number }[] = [];
   const pits: { x: number; w: number }[] = [];
   const platforms: { x: number; h: number; w: number }[] = [];
   for (const p of patterns) {
-    p.obstacles?.forEach(([kind, x]) => obstacles.push({ kind, x: at + x * stretch }));
+    p.obstacles?.forEach(([kind, x, up]) => obstacles.push({ kind, x: at + x * stretch, up }));
     p.pits?.forEach(([x, w]) => pits.push({ x: at + x * stretch, w: w * stretch }));
     p.platforms?.forEach(([x, h, w]) => platforms.push({ x: at + x * stretch, h, w: w * stretch }));
     at += p.len * stretch;
@@ -37,7 +37,7 @@ export function solvable(patterns: readonly Pattern[], speedRatio: number): bool
         x += stride;
         stepBody(body, x, { jump: action === 'jump' && i === 0, slide: action === 'slide' }, DT, { platforms, pits });
         const box = bodyBox(body, x);
-        ok = body.h > -PIT_DEPTH && !obstacles.some((o) => Math.abs(o.x - x) < 90 && overlaps(box, obstacleBox(o.kind, o.x, x, stretch)));
+        ok = body.h > -PIT_DEPTH && !obstacles.some((o) => Math.abs(o.x - x) < 90 && overlaps(box, obstacleBox(o.kind, o.x, x, stretch, o.up)));
       }
       if (!ok) continue;
       const key = `${node.step}|${Math.round(body.h / 6)}|${Math.round(body.v / 60)}|${body.jumps}|${body.grounded}`;

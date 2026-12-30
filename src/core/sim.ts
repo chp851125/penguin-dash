@@ -30,12 +30,22 @@ const MINI_HEAL = 8;
 const HEART_SCORE = 400;
 /** 里程回復的間隔（px） */
 const WALK_GAP = 5000;
+/** 每跑這麼遠，路上金幣的價值就再加一級 */
+const RICH_GAP = 3000;
+const RICH_STEP = 0.2;
+export const RICH_MAX = 3;
+/** 沒受傷通過難關的獎勵；金幣再乘上當時的倍率 */
+export const TRIAL_SCORE = 500;
+const TRIAL_COINS = 15;
+
+/** 跑到 x 時，一枚金幣值多少 */
+export const coinRateAt = (x: number): number => Math.min(RICH_MAX, 1 + Math.floor(Math.max(0, x) / RICH_GAP) * RICH_STEP);
 
 export interface Input extends BodyInput {
   /** 跳躍鍵是否按住：獎勵時間用來上升 */
   held?: boolean;
 }
-export interface Obstacle { id: number; kind: ObstacleKind; x: number; stretch: number; broken: boolean }
+export interface Obstacle { id: number; kind: ObstacleKind; x: number; stretch: number; broken: boolean; /** 整個墊高多少 */ up?: number }
 export interface PlacedPlatform extends Platform { id: number }
 export interface PlacedPit extends Pit { id: number }
 export interface Item {
@@ -51,6 +61,11 @@ export type SimEvent =
   | { type: 'pickup'; kind: ItemKind; x: number; h: number }
   | { type: 'break'; x: number; kind: ObstacleKind; zap: boolean }
   | { type: 'jump'; stage: number }
+  /** 進入、突破這張地圖的難關 */
+  | { type: 'trial' }
+  | { type: 'trialClear'; coins: number }
+  /** 跑得夠遠，路上的金幣變得更值錢 */
+  | { type: 'rich'; rate: number }
   /** 企鵝技能、搭檔能力發動 */
   | { type: 'skill' | 'pet'; id: PenguinId }
   /** 障礙變成點心 */
@@ -118,6 +133,14 @@ export class Sim {
   /** 最後一步的位移，給畫面補間用 */
   private readonly last = { dx: 0, dh: 0 };
   private trailCount = 0;
+  /** 已排好的難關路段，以及下一個難關的位置、還剩幾個片段 */
+  private readonly trials: { from: number; to: number }[] = [];
+  private trialAt: number;
+  private trialLeft = 0;
+  private trialFrom = 0;
+  /** 正在難關裡；clean 是到目前為止沒受傷 */
+  private inTrial = false;
+  private clean = true;
   /** 下一個補給、星星、威力道具最早出現的位置。用距離而不是時間，每次才會一樣 */
   private sodaAt = 3000;
   private starAt = 2000;
@@ -129,6 +152,7 @@ export class Sim {
 
   constructor({ map, seed = mapSeed(map.id), stats = BASE_STATS, relay = null }: SimOptions) {
     this.map = map;
+    this.trialAt = (map.trial?.first ?? Infinity) * 10;
     this.rng = makeRng(seed);
     this.stats = stats;
     this.relay = relay;
@@ -186,6 +210,16 @@ export class Sim {
     return Math.floor((this.score + this.meters * this.stats.distanceScore) * this.stats.finalScore);
   }
 
+  /** 目前一枚金幣值多少 */
+  get coinRate(): number {
+    return coinRateAt(this.x);
+  }
+
+  /** 是否正在這張地圖的難關裡 */
+  get trial(): boolean {
+    return this.inTrial;
+  }
+
   /** 目前撿到的金幣 */
   get earned(): number {
     return Math.floor(this.coins);
@@ -207,6 +241,7 @@ export class Sim {
     const height = this.body.h;
     this.x += this.speed * dt;
     if (this.stats.walkHeal && Math.floor(this.x / WALK_GAP) > Math.floor(before / WALK_GAP)) this.heal(this.stats.walkHeal);
+    if (this.coinRate > coinRateAt(before)) this.events.push({ type: 'rich', rate: this.coinRate });
     this.countdown(dt);
     this.spawn();
     if (this.bonus > 0) this.fly(input, dt);
@@ -221,9 +256,28 @@ export class Sim {
     }
     this.pull(dt);
     this.collect();
+    this.watchTrial();
     this.cleanup();
     this.last.dx = this.x - before;
     this.last.dh = this.body.h - height;
+  }
+
+  private watchTrial(): void {
+    const next = this.trials[0];
+    if (!next || this.x < next.from) return;
+    if (!this.inTrial) {
+      this.inTrial = true;
+      this.clean = true;
+      this.events.push({ type: 'trial' });
+    }
+    if (this.x < next.to) return;
+    this.trials.shift();
+    this.inTrial = false;
+    if (!this.clean) return;
+    const coins = Math.round(TRIAL_COINS * this.coinRate);
+    this.score += TRIAL_SCORE;
+    this.coins += coins;
+    this.events.push({ type: 'trialClear', coins });
   }
 
   private countdown(dt: number): void {
@@ -286,6 +340,10 @@ export class Sim {
   private startBonus(): void {
     this.stars = 0;
     this.bonus = this.stats.bonusTime;
+    // 飛過去的難關不算突破
+    this.trials.length = 0;
+    this.trialFrom = Infinity;
+    this.inTrial = false;
     this.skills.interrupt();
     this.events.push({ type: 'bonus' });
     Object.assign(this.body, { grounded: false, sliding: false, v: 380, jumps: 0 });
@@ -309,6 +367,7 @@ export class Sim {
 
   private fall(): void {
     this.events.push({ type: 'fall' });
+    this.clean = false;
     // 掉進斷層就直接結束，不接力也不復活；只有帶小雨傘時每場能飄回來一次
     if (!this.stats.umbrella || this.umbrellaUsed) {
       this.hp = 0;
@@ -332,7 +391,7 @@ export class Sim {
     const me = bodyBox(this.body, this.x, this.size);
     for (const o of this.obstacles) {
       if (o.broken || Math.abs(o.x - this.x) > 110) continue;
-      if (!overlaps(me, obstacleBox(o.kind, o.x, this.x, o.stretch))) continue;
+      if (!overlaps(me, obstacleBox(o.kind, o.x, this.x, o.stretch, o.up))) continue;
       if (smash) this.smash(o, false);
       else {
         this.hit();
@@ -361,6 +420,7 @@ export class Sim {
       this.skills.onBlock();
     } else {
       this.events.push({ type: 'hit' });
+      this.clean = false;
       this.hp -= this.stats.hitDamage;
       this.hurt = 0.5;
       this.skills.onHit();
@@ -449,7 +509,7 @@ export class Sim {
     const s = this.stats;
     this.events.push({ type: 'pickup', kind, x, h });
     this.score += this.worth(kind);
-    this.coins += ITEM[kind].coins * s.coinValue;
+    this.coins += ITEM[kind].coins * s.coinValue * this.coinRate;
     switch (kind) {
       case 'soda':
         this.heal(SODA_HEAL * s.heal);
@@ -493,10 +553,35 @@ export class Sim {
         this.addItem('soda', this.cursor + 90, 60);
       }
       this.cursor += pattern.len * stretch;
+      this.planTrial(skip);
     }
   }
 
+  /** 難關：每張地圖在固定的距離，連續出幾段自己最拿手的片段 */
+  private planTrial(skip: boolean): void {
+    const { trial } = this.map;
+    if (!trial) return;
+    if (this.trialLeft > 0) {
+      this.trialLeft -= 1;
+      // 難關有一部分在獎勵時間飛過去了，就不算
+      if (skip) this.trialFrom = Infinity;
+      if (!this.trialLeft && this.trialFrom < this.cursor) this.trials.push({ from: this.trialFrom, to: this.cursor });
+    }
+    if (this.trialLeft > 0 || this.cursor < this.trialAt) return;
+    this.trialAt = this.cursor + trial.every * 10;
+    this.trialLeft = trial.size;
+    this.trialFrom = this.cursor;
+  }
+
   private choose(): Pattern {
+    const { trial } = this.map;
+    if (trial && this.trialLeft > 0) {
+      const limit = 3 + 2 * Math.min(1, this.cursor / FULL_DIFFICULTY);
+      const wave = PATTERNS.filter((p) => trial.tags.includes(p.tag) && p.level > 1 && p.level <= limit && p.id !== this.lastPattern);
+      const next = pickWeighted(this.rng, wave, (p) => p.level);
+      this.lastPattern = next.id;
+      return next;
+    }
     // 每張地圖難度相同，只看跑了多遠：難的片段陸續加入，簡單的越來越少，喘息段也漸漸消失
     const far = Math.min(1, this.cursor / FULL_DIFFICULTY);
     const warm = this.cursor < WARM_UP;
@@ -527,7 +612,7 @@ export class Sim {
       if (p.slot && this.slotItem(at) === 'soda') this.skippedSoda = true;
       return;
     }
-    p.obstacles?.forEach(([kind, x]) => this.obstacles.push({ id: this.nextId++, kind, x: at + x * stretch, stretch, broken: false }));
+    p.obstacles?.forEach(([kind, x, up]) => this.obstacles.push({ id: this.nextId++, kind, x: at + x * stretch, stretch, broken: false, up }));
     p.trails?.forEach((trail) => trailPoints(trail).forEach(({ x, h }) => {
       // 每 5 顆放 1 枚金幣，每 23 顆放 1 顆大軟糖
       const n = ++this.trailCount;

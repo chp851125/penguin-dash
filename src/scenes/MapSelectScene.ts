@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { C } from '../art/Pen';
 import { COVER, GAME_WIDTH } from '../config';
+import { medalOn } from '../core/medals';
 import { MAPS, type MapDef } from '../core/maps';
 import { progress } from '../progress';
 import { mapThumb } from './MapView';
@@ -9,6 +10,8 @@ import { ScrollList } from './ScrollList';
 import { Button, coinBadge, confirm, panel, text, toast } from './ui';
 
 const CARD = { w: 164, h: 196, gap: 12 };
+/** 沒拿到、銅、銀、金 */
+const MEDAL_COLOR = [0xd3d6ea, 0xd98a4e, 0xaebbd8, 0xffcf3a];
 const TOP = 78;
 const BACKGROUND = 0xbfe9fb;
 
@@ -49,15 +52,23 @@ export class MapSelectScene extends Phaser.Scene {
     });
   }
 
+  /** 銅、銀、金三面獎牌，拿到的才上色 */
+  private medals(level: number): Phaser.GameObjects.Graphics {
+    const g = this.add.graphics();
+    [1, 2, 3].forEach((i) => g.fillStyle(0x2c2f63).fillCircle((i - 2) * 24, 81, 9.5).fillStyle(MEDAL_COLOR[level >= i ? i : 0]).fillCircle((i - 2) * 24, 81, 6.5));
+    return g;
+  }
+
   private card(list: ScrollList, map: MapDef, x: number, y: number): void {
     const open = progress.data.maps.includes(map.id);
     const prev = MAPS[MAPS.indexOf(map) - 1];
     const best = progress.data.best[map.id];
     const card = this.add.container(x, y, [
       panel(this, 0, 0, CARD.w, CARD.h),
-      text(this, 0, 28, map.name, { size: 21 }),
-      text(this, 0, 64, !open ? `${prev.name} ${map.goal / 1000}k 分` : best ? `最高 ${best.toLocaleString('en-US')}` : '還沒跑過', { size: 15, color: best ? C.ink : '#8f95c4' }),
-      ...(open ? [] : [text(this, 0, -44, '未解鎖', { size: 22, color: C.white, stroke: 8 })]),
+      text(this, 0, 19, map.name, { size: 20 }),
+      text(this, 0, 41, map.trial ? `難關：${map.trial.name}` : '', { size: 13, color: '#c0456a' }),
+      text(this, 0, 61, !open ? `${prev.name} ${map.goal / 1000}k 分` : best ? `最高 ${best.toLocaleString('en-US')}` : '還沒跑過', { size: 15, color: best ? C.ink : '#8f95c4' }),
+      ...(open ? [this.medals(medalOn(progress.data, map.id))] : [text(this, 0, -44, '未解鎖', { size: 22, color: C.white, stroke: 8 })]),
     ]);
     list.add(card, CARD.h, {
       // 縮圖等快捲到時才畫

@@ -4,6 +4,8 @@ import type { ArtDef } from '../bake';
 import { C, ellipse, path, rect, type Pen } from '../Pen';
 
 export const TILE = 1280;
+/** 星形的障礙一律用這個紅色加生氣的臉，才不會和黃色的獎勵星星搞混 */
+export const ANGRY = '#ff4d5e';
 const GROUND_DEPTH = 116;
 const GROUND_TILE = 320;
 
@@ -19,6 +21,9 @@ export interface Layer {
   top?: number;
 }
 
+/** 每張地圖都有、只換配色與形狀的機關 */
+export type HazardKind = 'ceil' | 'dart' | 'arrow' | 'roll' | 'pop';
+
 export interface MapArt {
   sky: ArtDef;
   layers: Layer[];
@@ -26,8 +31,8 @@ export interface MapArt {
   /** 坑洞的上下顏色 */
   pit: [string, string];
   platform: { base: string; top: string; dot: string };
-  /** 會動的敵人（walk、fly）統一放在 enemies.ts */
-  looks: Record<Exclude<ObstacleKind, 'walk' | 'fly'>, Look[]>;
+  /** 會動的敵人（walk、fly）放在 enemies.ts 或各自的地圖檔；飛來的、滾來的等共用造型在 hazards.ts */
+  looks: Record<Exclude<ObstacleKind, 'walk' | 'fly' | HazardKind>, Look[]> & Partial<Record<'walk' | 'fly', Look[]>>;
   /** 這張地圖專屬的吃的東西；沒有就用共用軟糖 */
   treats?: ArtDef[];
   bigTreat?: ArtDef;
@@ -221,6 +226,50 @@ export function enrich(art: MapArt, x: Extra): MapArt {
   const near = layers.findIndex((l) => l.top === undefined && l.speed >= 0.3);
   layers.splice(near, 0, { speed: 0.23, alpha: 0.85, art: scenery(260, x.mid) });
   layers.push({ speed: 0.62, alpha: 0.88, art: scenery(100, x.road) });
-  const looks = Object.fromEntries((Object.keys(art.looks) as (keyof MapArt['looks'])[]).map((k) => [k, [...art.looks[k], ...(x.looks[k] ?? [])]])) as MapArt['looks'];
+  const looks = Object.fromEntries((Object.keys(art.looks) as (keyof MapArt['looks'])[]).map((k) => [k, [...(art.looks[k] ?? []), ...(x.looks[k] ?? [])]])) as MapArt['looks'];
   return { ...art, layers, looks, treats: x.treats, bigTreat: x.bigTreat, ambient: x.ambient };
 }
+
+type Draw = (p: Pen) => void;
+/** 把幾個圖案平均排成一整圈，大小略有變化 */
+const row = (draws: readonly Draw[], { n, y = 4, s = 1, from = 90 }: { n: number; y?: number; s?: number; from?: number }): Spot[] =>
+  Array.from({ length: n }, (_, i) => [from + (i * TILE) / n, y - (i % 2) * 5, s * (i % 2 ? 0.88 : 1), draws[i % draws.length]] as const);
+
+export interface Theme {
+  sky: ArtDef;
+  /** 雲的顏色與陰影；null 是沒有雲 */
+  clouds: [string, string] | null;
+  hills: [back: string, front: string];
+  /** 由遠到近的四層景物；road 是路邊的小東西 */
+  far: Draw[];
+  mid: Draw[];
+  near: Draw[];
+  road: Draw[];
+  ground: GroundStyle;
+  pit: [string, string];
+  platform: [base: string, top: string, dot: string];
+  looks: Record<Exclude<ObstacleKind, HazardKind>, Look[]>;
+  treats: Draw[];
+  big: Draw;
+  motes: Draw[];
+}
+
+/** 用一份簡短的資料組出整張地圖（第 17 張起） */
+export const theme = (t: Theme): MapArt => ({
+  sky: t.sky,
+  layers: [
+    ...(t.clouds ? [clouds(...t.clouds)] : []),
+    { speed: 0.09, alpha: 0.7, art: scenery(330, row(t.far, { n: 4, y: -60, from: 200 })) },
+    hills(...t.hills),
+    { speed: 0.23, alpha: 0.82, art: scenery(260, row(t.mid, { n: 5, y: -8, from: 60 })) },
+    { speed: 0.34, alpha: 0.88, art: scenery(230, row(t.near, { n: 4, from: 170 })) },
+    { speed: 0.62, alpha: 0.9, art: scenery(100, row(t.road, { n: 7, s: 0.8, from: 40 })) },
+  ],
+  ground: ground(t.ground),
+  pit: t.pit,
+  platform: { base: t.platform[0], top: t.platform[1], dot: t.platform[2] },
+  looks: t.looks,
+  treats: t.treats.map(treat),
+  bigTreat: feast(t.big),
+  ambient: t.motes.map(mote),
+});

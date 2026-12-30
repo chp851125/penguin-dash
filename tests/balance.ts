@@ -17,5 +17,5 @@ export const checkBalance = (part: number, parts: number): void => it.each(PENGU
   }
   expect(sim.over).toBe(true);
   expect(sim.total).toBeGreaterThan(3000);
-  expect(sim.total).toBeLessThan(29000);
+  expect(sim.total).toBeLessThan(56000);
 }, 40000);

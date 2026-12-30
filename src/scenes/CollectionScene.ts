@@ -8,10 +8,12 @@ import { bakePortrait, SKINS } from '../art/skins';
 import { TREASURE_ART } from '../art/treasures';
 import { PAIR_BONUS } from '../core/loadout';
 import { COVER } from '../config';
+import { BASIC_IDS, BASIC_NAME, basicsOf, petTotalOf, talentOf, totalOf, type Basics } from '../core/basics';
 import { exchange, TICKETS, type Machine } from '../core/gacha';
 import { PENGUIN_IDS, levelPower, PENGUINS, type PenguinId, type Perk, type Rarity } from '../core/penguins';
 import { PETS, type PetId } from '../core/pets';
 import { TREASURE_IDS, TREASURES, type TreasureId } from '../core/treasures';
+import { MAX_LEVEL } from '../core/save';
 import { buyTreasure, levelOf, toggleTreasure, upgrade, upgradeCost, type Kind } from '../core/upgrade';
 import { progress } from '../progress';
 import { petKey } from './PetView';
@@ -124,12 +126,13 @@ export class CollectionScene extends Phaser.Scene {
     const owned = levelOf(progress.data, this.tab, id) > 0;
     const box = this.add.graphics();
     const tag = text(this, 0, 70, '', { size: 14, color: C.white });
-    const card = this.add.container(x, y, [box, text(this, 0, 46, perk.name, { size: 18, color: owned ? C.ink : '#8f95c4' }), tag]);
+    const power = this.tab === 'treasure' ? '' : `素質 ${this.score(this.tab, basicsOf(this.tab, id as PetId, levelOf(progress.data, this.tab, id) || 1))}`;
+    const card = this.add.container(x, y, [box, text(this, 0, 46, perk.name, { size: 18, color: owned ? C.ink : '#8f95c4' }), tag, text(this, 0, -74, power, { size: 13, color: owned ? '#c46a10' : '#8f95c4' })]);
     this.cards.set(id, { box, tag, perk });
     this.list.add(card, CELL.h, {
       // 圖等快捲到時才畫，角色再多也不會卡在開啟畫面
       reveal: () => {
-        const picture = image(this, 0, -26, 1);
+        const picture = image(this, 0, this.tab === 'treasure' ? -26 : -18, this.tab === 'treasure' ? 1 : 0.92);
         if (!owned) picture.setTint(0x59608f).setTintMode(Phaser.TintModes.FILL).setAlpha(0.35);
         card.addAt(picture, 1);
       },
@@ -174,13 +177,40 @@ export class CollectionScene extends Phaser.Scene {
     if (note.height > 50) note.setFontSize(14); // 說明太長會壓到上下的字
     this.detail.add([
       panel(this, DETAIL_X, 292, 312, 456),
-      entry.image(this, DETAIL_X, 128, 1.35),
+      ...(this.tab === 'treasure' ? [entry.image(this, DETAIL_X, 128, 1.35)] : [entry.image(this, DETAIL_X - 90, 136, 1.15), ...this.basics(this.tab, id as PetId, level)]),
       text(this, DETAIL_X, 226, perk.name, { size: 26 }),
       text(this, DETAIL_X, 253, level ? `${perk.rarity}　等級 ${level}` : perk.rarity, { size: 17, color: `#${RARITY_COLOR[perk.rarity].toString(16).padStart(6, '0')}` }),
       note,
       ...this.partner(id),
       ...(level ? [this.upgradeButton(id), ...this.roleButtons(id)] : this.missing(id)),
     ]);
+  }
+
+  private readonly score = (side: 'penguin' | 'pet', b: Basics): string => (side === 'pet' ? `+${petTotalOf(b)}` : `${totalOf(b)}`);
+
+  /** 基礎素質：總分與三項數值，已擁有的顯示升級後會變多少 */
+  private basics(side: 'penguin' | 'pet', id: PetId, level: number): Phaser.GameObjects.GameObject[] {
+    const [x, w] = [DETAIL_X - 22, 164];
+    const now = basicsOf(side, id, level || 1);
+    const next = level && level < MAX_LEVEL ? basicsOf(side, id, level + 1) : null;
+    const plus = side === 'pet' ? '+' : '';
+    const g = this.add.graphics();
+    const line = (y: number, name: string, value: string, size: number, color: string): Phaser.GameObjects.Text[] => [
+      text(this, x, y, name, { size, align: 'left', color }), text(this, x + w, y, value, { size, align: 'right', color })];
+    const total = line(88, '素質', `${this.score(side, now)}${next ? ` ▸ ${this.score(side, next)}` : ''}`, 18, '#c46a10');
+    const rows = BASIC_IDS.flatMap((key, i) => {
+      const y = 116 + i * 33;
+      const unit = key === 'hp' ? '' : '%';
+      const show = (v: number): string => (key === 'hp' && !plus ? `${Math.round(v)}` : v.toFixed(1).replace('.0', ''));
+      const top = Math.max(...PENGUIN_IDS.map((p) => basicsOf(side, p, MAX_LEVEL)[key]));
+      const bar = (v: number, color: number): void => { if (v > 0) g.fillStyle(color).fillRoundedRect(x, y + 11, Math.max(8, (w * v) / top), 8, 4); };
+      bar(top, 0xe4e6f2);
+      if (next) bar(next[key], 0xffcf3a);
+      bar(now[key], 0x35cdb0);
+      const talent = talentOf(id) === key;
+      return line(y, BASIC_NAME[key] + (talent ? '專長' : ''), `${plus}${show(now[key])}${next ? ` ▸ ${show(next[key])}` : ''}${unit}`, 14, talent ? '#e0457a' : C.ink);
+    });
+    return [g, ...total, ...rows];
   }
 
   /** 專屬搭檔的說明 */

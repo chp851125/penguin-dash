@@ -33,7 +33,7 @@ const flies = (id: ClassicId): void => {
 
 const EFFECT: Record<ClassicId, () => void> = {
   bobo: () => {
-    expect(emptySim(buildStats({ penguin: 'bobo' })).hp).toBeCloseTo(115);
+    expect(emptySim(buildStats({ penguin: 'bobo' })).hp).toBeCloseTo(106 * 1.15);
     const sim = arena('bobo');
     wait(sim, 'bobo');
     block(sim, 'low');

@@ -46,7 +46,7 @@ export async function sheet(game: Phaser.Game, D: Drive, maps: MapId[], mode: 'v
       continue;
     }
     Object.values(art.looks).flat().forEach((look, n) => {
-      const hang = art.looks.hang.includes(look);
+      const hang = art.looks.hang.includes(look) || art.looks.roll.includes(look);
       ctx.save();
       ctx.beginPath();
       ctx.rect((n % 8) * 167, y + Math.floor(n / 8) * 290, 165, 286);

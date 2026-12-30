@@ -1,18 +1,17 @@
 import type { MapId } from '../../core/maps';
-import type { ObstacleKind } from '../../core/obstacles';
 import { C, ellipse, path, rect, star, type Face, type Pen } from '../Pen';
 import { form, standing, wings, type Look } from './kit';
 
 const W = C.white;
 
 /** 迎面走來的敵人：身體約 54x54，加上兩隻腳。原點在腳底中央 */
-const walker = (feet: string, body: (p: Pen) => void): Look => standing(84, 72, (p) => {
+export const walker = (feet: string, body: (p: Pen) => void): Look => standing(84, 72, (p) => {
   [-13, 13].forEach((x) => p.shape(ellipse(x - 3, -5, 21, 12), feet, 6));
   p.at(0, -7, 0, 1, () => body(p));
 });
 
 /** 俯衝的敵人：約 60x52，原點在底部中央 */
-const diver = (body: (p: Pen) => void): Look => ({ art: { w: 124, h: 92, ox: 62, oy: 80, draw: body } });
+export const diver = (body: (p: Pen) => void): Look => ({ art: { w: 124, h: 92, ox: 62, oy: 80, draw: body } });
 
 const blob = (color: string, mood: Face = 'mad') => (p: Pen): void => {
   p.shape(ellipse(0, -25, 54, 50), color, 7);
@@ -20,8 +19,8 @@ const blob = (color: string, mood: Face = 'mad') => (p: Pen): void => {
   p.face(-4, -24, 0.85, mood);
 };
 
-/** 每張地圖會動的敵人：一種走路、一種俯衝 */
-export const ENEMIES: Record<MapId, Record<'walk' | 'fly', Look[]>> = {
+/** 前 16 張地圖會動的敵人：一種走路、一種俯衝；之後的寫在各自的地圖檔 */
+export const ENEMIES: Partial<Record<MapId, Record<'walk' | 'fly', Look[]>>> = {
   cupcake: {
     // 巧克力豆餅乾
     walk: [walker('#8a5230', (p) => {
@@ -291,4 +290,4 @@ export const ENEMIES: Record<MapId, Record<'walk' | 'fly', Look[]>> = {
       p.face(0, -28, 0.82, 'mad');
     })],
   },
-} satisfies Record<MapId, Partial<Record<ObstacleKind, Look[]>>>;
+};

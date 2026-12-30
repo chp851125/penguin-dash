@@ -111,6 +111,7 @@ export class Hud {
   private readonly score: Digits;
   private readonly coinImage: Phaser.GameObjects.Image;
   private readonly coins: Digits;
+  private readonly rate: Phaser.GameObjects.Text;
 
   constructor(private readonly scene: Phaser.Scene, depth = 0) {
     bake(scene, 'hud-frame', frame);
@@ -128,7 +129,8 @@ export class Hud {
     this.powerBars = scene.add.graphics();
     this.skillBar = scene.add.graphics();
     this.root.add([frameImage, this.gauge, heartImage, this.powerBars, this.skillBar]);
-    this.corner.add([this.score, this.coins, this.coinImage]);
+    this.rate = scene.add.text(GAME_WIDTH - 40, 86, '', { fontFamily: FONT_FAMILY, fontSize: '19px', fontStyle: 'bold', color: C.yellow, stroke: C.ink, strokeThickness: 6, resolution: ART_SCALE }).setOrigin(0.5);
+    this.corner.add([this.score, this.coins, this.coinImage, this.rate]);
     this.layout();
     this.setCoins(0);
   }
@@ -183,6 +185,11 @@ export class Hud {
   setHp(ratio: number): void {
     const r = Phaser.Math.Clamp(ratio, 0, 1);
     this.gauge.setCrop(0, 0, this.gauge.width * r, this.gauge.height);
+  }
+
+  /** 金幣倍率，跑越遠越高；1 倍時不顯示 */
+  setRate(rate: number): void {
+    this.rate.setText(rate > 1 ? `×${rate.toFixed(1)}` : '');
   }
 
   setScore(value: number): void {

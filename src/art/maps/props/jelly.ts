@@ -62,7 +62,7 @@ export const jellyExtra: Extra = {
     }),
     // 海星軟糖
     treat((p) => {
-      p.shape(star(0, 1, 5, 24, 13), '#ff86a6', 6);
+      p.shape(star(0, 1, 5, 24, 13), '#c3b0ff', 6);
       eyes(p, 0, 5);
       [[0, -14], [-14, -3], [14, -3]].forEach(([x, y]) => p.fill(ellipse(x, y, 4, 4), '#ffd6e2'));
     }),

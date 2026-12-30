@@ -3,7 +3,7 @@ import { ITEM, POWERS, type ItemKind } from './items';
 import { mapSeed, type MapDef } from './maps';
 import type { PenguinId } from './penguins';
 import { obstacleBox, obstacleShift, type ObstacleKind } from './obstacles';
-import { PATTERNS, REST, trailPoints, type Pattern } from './patterns';
+import { FIRST_STACK, PATTERNS, REST, trailPoints, type Pattern } from './patterns';
 import { makeRng, pick, pickWeighted, type Rng } from './rng';
 import { Skills } from './skills';
 import { BASE_STATS, type Stats } from './stats';
@@ -32,7 +32,7 @@ const HEART_SCORE = 400;
 const WALK_GAP = 5000;
 /** 每跑這麼遠，路上金幣的價值就再加一級 */
 const RICH_GAP = 3000;
-const RICH_STEP = 0.2;
+const RICH_STEP = 0.1;
 export const RICH_MAX = 3;
 /** 體力每秒減少的量，以及每過一秒再多減多少 */
 const DRAIN = 1.9;
@@ -126,10 +126,13 @@ export class Sim {
   private nextId = 1;
   private cursor = 700;
   private lastPattern = '';
+  private metStack = false;
   private carry = 0;
   /** 最後一步的位移，給畫面補間用 */
   private readonly last = { dx: 0, dh: 0 };
   private trailCount = 0;
+  /** 上一段點心排到哪裡。片段接得很近時，後一段不會疊上去 */
+  private trailEnd = 0;
   /** 最近排好的難路段（還在排時 to 是預定的終點），以及下一段的位置 */
   private trials: { from: number; to: number }[] = [];
   private trialAt: number;
@@ -553,6 +556,11 @@ export class Sim {
     // 每張地圖難度相同，只看跑了多遠：難的片段陸續加入，簡單的越來越少，喘息段也漸漸消失
     const far = Math.min(1, this.cursor / FULL_DIFFICULTY);
     const warm = this.cursor < WARM_UP;
+    if (!warm && !this.metStack && this.map.weights.stack) {
+      this.metStack = true;
+      this.lastPattern = FIRST_STACK;
+      return PATTERNS.find((p) => p.id === FIRST_STACK)!;
+    }
     const cap = warm ? 1 : 2 + far * 3;
     const pool = PATTERNS.filter((p) => p.level <= cap && !(warm && p.pits) && p.id !== this.lastPattern && this.map.weights[p.tag]);
     if (!pool.length || (this.lastPattern && this.lastPattern !== REST.id && this.rng() < 0.08 * (1 - far))) {
@@ -581,11 +589,15 @@ export class Sim {
       return;
     }
     p.obstacles?.forEach(([kind, x, up]) => this.obstacles.push({ id: this.nextId++, kind, x: at + x * stretch, stretch, broken: false, up }));
+    const from = this.trailEnd + 30;
     p.trails?.forEach((trail) => trailPoints(trail).forEach(({ x, h }) => {
       // 每 5 顆放 1 枚金幣，每 23 顆放 1 顆大軟糖
       const n = ++this.trailCount;
       const kind: ItemKind = n % 23 === 0 ? 'bigJelly' : n % 61 === 0 ? 'bigCoin' : n % 5 === 0 ? 'coin' : this.skills.id === 'strawberry' ? 'special' : 'jelly';
-      this.addItem(kind, at + x * stretch, h);
+      const px = at + x * stretch;
+      if (px < from) return;
+      this.trailEnd = Math.max(this.trailEnd, px);
+      this.addItem(kind, px, h);
     }));
     if (p.slot) {
       const kind = this.slotItem(at);

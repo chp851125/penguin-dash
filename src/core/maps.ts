@@ -28,7 +28,10 @@ export type MapId = 'cupcake' | 'matcha' | 'beach' | 'maple' | 'snow' | 'night' 
   | 'meadow' | 'desert' | 'onsen' | 'mushroom' | 'toybox' | 'castle' | 'bakery' | 'harbor' | 'jungle' | 'crystal'
   | 'circus' | 'rainy' | 'orchard' | 'clock' | 'pumpkin' | 'lab' | 'music' | 'rail' | 'storm' | 'wish';
 
-export const MAPS: readonly MapDef[] = [
+/** 雙層障礙每張地圖都有，出現的權重相同 */
+const STACK_WEIGHT = 3;
+
+const LIST: readonly MapDef[] = [
   { id: 'cupcake', name: '杯子蛋糕丘', note: '跳、滑和小斷層輪流來', goal: 0, price: 0, weights: { jump: 5, slide: 3, pit: 2, foe: 3, mix: 1 },
     trial: { tags: ['jump', 'foe'], first: 700, every: 900, seconds: 10 } },
   { id: 'matcha', name: '抹茶森林', note: '樹幹平台很多，跳上去吃軟糖', goal: 3000, price: 500, weights: { platform: 8, foe: 2, pit: 1, jump: 1, slide: 1 },
@@ -90,6 +93,8 @@ export const MAPS: readonly MapDef[] = [
   { id: 'wish', name: '星願之塔', note: '學過的障礙全部一起來', goal: 7500, price: 14000, weights: { gap: 3, swarm: 3, roll: 3, pop: 3, mix: 2, pit: 2, foe: 2, tall: 1, platform: 1 },
     trial: { tags: ['gap', 'swarm', 'roll', 'pop'], first: 900, every: 700, seconds: 16 } },
 ];
+
+export const MAPS: readonly MapDef[] = LIST.map((m) => ({ ...m, weights: { ...m.weights, stack: STACK_WEIGHT } }));
 
 export const mapById = (id: string): MapDef => MAPS.find((m) => m.id === id) ?? MAPS[0];
 

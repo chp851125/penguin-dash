@@ -7,12 +7,12 @@ const DT = STEP;
 const HOLD = 8;
 /** 呼叫端以 1/60 秒為一格取用操作 */
 const FRAMES = HOLD / 2;
-const LOOK = 24;
+const LOOK = 30;
 const COMMIT = 3;
 type Action = 'run' | 'jump' | 'slide';
 interface Node { body: Body; plan: Action[]; cost: number }
 
-/** 會往前看 1.6 秒、找出不受傷走法的測試機器人 */
+/** 會往前看 2 秒、找出不受傷走法的測試機器人 */
 export class Bot {
   private queue: Input[] = [];
 
@@ -32,7 +32,7 @@ export class Bot {
     const reach = sim.x + sim.speed * DT * HOLD * LOOK;
     const near = (p: { x: number; w?: number }): boolean => p.x < reach + 100 && p.x + (p.w ?? 0) > sim.x - 100;
     const obstacles = sim.obstacles.filter((o) => !o.broken && near(o));
-    const terrain = { platforms: sim.platforms.filter(near), pits: sim.pits.filter(near).map((p) => ({ x: p.x - 24 * margin, w: p.w + 42 * margin })), ignorePits: sim.ignorePits && !(sim.grace > 0 && !overPit(sim.x, sim.pits)) };
+    const terrain = { platforms: sim.platforms.filter(near).map((p) => ({ ...p, x: p.x + 10 * margin, w: p.w - 20 * margin })), pits: sim.pits.filter(near).map((p) => ({ x: p.x - 24 * margin, w: p.w + 42 * margin })), ignorePits: sim.ignorePits && !(sim.grace > 0 && !overPit(sim.x, sim.pits)) };
     for (let step = 0; step < LOOK; step++) {
       const next = new Map<number, Node>();
       // 同一段時間裡每條路線的位置都一樣，障礙範圍與附近地形先算好共用
@@ -43,6 +43,8 @@ export class Bot {
       const local = { ...terrain, platforms: terrain.platforms.filter(here), pits: terrain.pits.filter(here) };
       for (const node of nodes) {
         for (const action of ['run', 'jump', 'slide'] as const) {
+          // 兩段都用完還按，只會讓落地時多跳一下
+          if (action === 'jump' && node.body.jumps >= 2) continue;
           const body = { ...node.body };
           let ok = true;
           for (let i = 0; i < HOLD && ok; i++) {

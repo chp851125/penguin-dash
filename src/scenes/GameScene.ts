@@ -11,7 +11,7 @@ import { COVER, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
 import { pace, view } from '../screen';
 import { statsFor } from '../core/loadout';
 import { claimable, RunLog } from '../core/achievements';
-import { MEDALS, medalLevel, nextMedal } from '../core/medals';
+import { MEDALS, medalLevel } from '../core/medals';
 import { effectHeight } from '../core/obstacles';
 import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/maps';
 import type { ItemKind } from '../core/items';
@@ -357,9 +357,10 @@ export class GameScene extends Phaser.Scene {
       this.log.save(d, this.sim);
     });
     const done = claimable(progress.data).length;
-    const [medal, next] = [medalLevel(Math.max(old, total)), nextMedal(Math.max(old, total))];
+    // 這一場的分數拿到的獎牌
+    const medal = medalLevel(total);
     const won = medal > medalLevel(old);
-    const nMedal = medal ? MEDALS[medal - 1].name : '還沒有';
+    const nMedal = medal ? MEDALS[medal - 1].name : '沒有';
     sound.play('over');
     this.collapse();
     this.time.delayedCall(fallen ? 1000 : 1500, () => {
@@ -375,7 +376,7 @@ export class GameScene extends Phaser.Scene {
         ...row(cy - 66, '最高分', n(Math.max(old, total))),
         ...row(cy - 30, '距離', `${n(meters)} 公尺`),
         ...row(cy + 6, '獲得金幣', `+${n(reward)}`),
-        ...row(cy + 42, '獎牌', next ? `${nMedal}（${next.name} ${n(next.score)}）` : nMedal),
+        ...row(cy + 42, '獎牌', nMedal),
         text(this, cx, cy + 76, opened ? `${won ? `拿到${nMedal}，` : ''}解鎖新地圖：${opened.name}！` : won ? `拿到「${this.mapDef.name}」${nMedal}！` : nextGoal(map), { size: 17, color: opened || won ? C.pink : '#6a6fa8' }),
         ...(done ? [text(this, cx, cy + 106, done > before ? `達成 ${done - before} 個新成就！到主選單領獎` : `有 ${done} 個成就獎勵可以領`, { size: 17, color: '#c46a10' })] : []),
         new Button(this, cx - 104, cy + 164, '再跑一次', () => this.scene.restart(), { w: 190 }),

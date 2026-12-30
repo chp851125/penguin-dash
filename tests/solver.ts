@@ -40,7 +40,8 @@ export function solvable(patterns: readonly Pattern[], speedRatio: number): bool
         ok = body.h > -PIT_DEPTH && !obstacles.some((o) => Math.abs(o.x - x) < 90 && overlaps(box, obstacleBox(o.kind, o.x, x, stretch, o.up)));
       }
       if (!ok) continue;
-      const key = `${node.step}|${Math.round(body.h / 6)}|${Math.round(body.v / 60)}|${body.jumps}|${body.grounded}`;
+      // 還記著的按鍵會讓落地後自動再跳，要當成不同狀態
+      const key = `${node.step}|${Math.round(body.h / 6)}|${Math.round(body.v / 60)}|${body.jumps}|${body.grounded}|${Math.ceil(body.buffer * 60)}`;
       if (seen.has(key)) continue;
       seen.add(key);
       stack.push({ step: node.step + 1, body });

@@ -18,12 +18,6 @@ export function guardBack(game: Phaser.Game): void {
     if (!leaving) push();
   };
   for (const type of ['pointerup', 'keydown']) window.addEventListener(type, touched, { passive: true });
-  // 直接關掉分頁、重新整理時由瀏覽器跳出確認；瀏覽器規定要先操作過畫面才會問
-  window.addEventListener('beforeunload', (e) => {
-    if (leaving) return;
-    e.preventDefault();
-    e.returnValue = true;
-  });
 
   const leave = (scene: Phaser.Scene): void => {
     leaving = true;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../src/core/maps';
-import { medalCount, medalLevel, nextMedal } from '../src/core/medals';
+import { medalCount, medalLevel } from '../src/core/medals';
 import { PATTERNS } from '../src/core/patterns';
 import { newSave } from '../src/core/save';
 import { RICH_MAX, coinRateAt, Sim } from '../src/core/sim';
@@ -50,7 +50,7 @@ describe('地圖', () => {
   });
 
   it('跑越遠金幣越值錢，有上限', () => {
-    expect([coinRateAt(0), coinRateAt(3000), coinRateAt(1e9)]).toEqual([1, 1.2, RICH_MAX]);
+    expect([coinRateAt(0), coinRateAt(3000), coinRateAt(1e9)]).toEqual([1, 1.1, RICH_MAX]);
     const sim = emptySim();
     give(sim, 'coin');
     expect(sim.coins).toBe(1);
@@ -58,13 +58,11 @@ describe('地圖', () => {
     sim.hp = 1000;
     sim.coins = 0;
     give(sim, 'bigCoin');
-    expect(sim.coins).toBeCloseTo(14);
+    expect(sim.coins).toBeCloseTo(12);
   });
 
   it('獎牌依最高分給', () => {
     expect([9999, 10000, 25000, 99999].map(medalLevel)).toEqual([0, 1, 2, 3]);
-    expect(nextMedal(10000)?.name).toBe('銀牌');
-    expect(nextMedal(45000)).toBeUndefined();
     const save = newSave();
     Object.assign(save.best, { cupcake: 26000, matcha: 11000 });
     expect([1, 2, 3].map((l) => medalCount(save, l))).toEqual([2, 1, 0]);
@@ -72,6 +70,31 @@ describe('地圖', () => {
 });
 
 describe('新的障礙', () => {
+  it('雙層障礙：跳一次一定撞到，二段跳才過得去', () => {
+    // 單跳換各種起跳時機都過不了
+    for (let ahead = 20; ahead < 360; ahead += 5) {
+      const sim = emptySim();
+      block(sim, 'stack', ahead);
+      expect(has([...run(sim, 1 / 60, { jump: true }), ...run(sim, 1.5)], 'hit'), String(ahead)).toBe(true);
+    }
+    const sim = emptySim();
+    block(sim, 'stack', 200);
+    expect(has([...run(sim, 1 / 60, { jump: true }), ...run(sim, 0.2), ...run(sim, 1 / 60, { jump: true }), ...run(sim, 1.2)], 'hit')).toBe(false);
+  });
+
+  it('每張地圖 500 公尺內都會遇到雙層障礙', () => {
+    for (const map of MAPS) {
+      const sim = new Sim({ map });
+      let found = false;
+      while (!found && sim.x < 5000) {
+        Object.assign(sim, { hp: 100, stars: 0, grace: 1 });
+        sim.advance(1 / 60, { jump: false, slide: false });
+        found = sim.obstacles.some((o) => o.kind === 'stack');
+      }
+      expect(found, map.name).toBe(true);
+    }
+  });
+
   it('尖刺：小跳沒事，二段跳會撞到', () => {
     for (const twice of [false, true]) {
       const sim = emptySim();

@@ -10,8 +10,6 @@ export const MEDALS: readonly Medal[] = [
 
 /** 這個分數拿到第幾面獎牌：0 沒有、1 銅、2 銀、3 金 */
 export const medalLevel = (score: number): number => MEDALS.filter((m) => score >= m.score).length;
-/** 下一面獎牌；已經是金牌就沒有 */
-export const nextMedal = (score: number): Medal | undefined => MEDALS[medalLevel(score)];
 
 type Best = { best: Record<string, number> };
 export const medalOn = (save: Best, map: MapId): number => medalLevel(save.best[map] ?? 0);

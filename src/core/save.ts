@@ -1,6 +1,8 @@
+import { isAchievement } from './achievements';
 import { MAPS, type MapId } from './maps';
 import { isPenguin, type PenguinId } from './penguins';
 import { isPet, type PetId } from './pets';
+import { RECORD_IDS, type RecordId } from './records';
 import { isTreasure, MAX_EQUIPPED, type TreasureId } from './treasures';
 
 /** 存檔：全部放在 penguin-dash: 開頭的 key，不碰同網域其他網站的資料 */
@@ -10,6 +12,7 @@ const SWITCH_KEY = `${PREFIX}storage`;
 export const SAVE_VERSION = 3;
 export const MAX_LEVEL = 10;
 const START_COINS = 300;
+export const DEFAULT_VOL = 0.7;
 
 export interface SaveData {
   version: typeof SAVE_VERSION;
@@ -33,15 +36,18 @@ export interface SaveData {
   /** 寶物等級與目前攜帶的寶物 */
   treasures: Partial<Record<TreasureId, number>>;
   equipped: TreasureId[];
-  /** 音樂、音效開關 */
-  sound: { music: boolean; sfx: boolean };
+  /** 音樂、音效的開關與音量（0～1） */
+  sound: { music: boolean; sfx: boolean; musicVol: number; sfxVol: number };
+  /** 累計紀錄與已領獎的成就 */
+  records: Partial<Record<RecordId, number>>;
+  claimed: string[];
   /** 兩台扭蛋機距離上次 SR 以上的抽數 */
   pity: { penguin: number; pet: number };
 }
 
 export const newSave = (): SaveData => ({
   version: SAVE_VERSION, coins: START_COINS, crumbs: 0, tickets: 0, best: {}, maps: ['cupcake'], map: 'cupcake',
-  penguins: { bobo: 1 }, pets: { bobo: 1 }, penguin: 'bobo', relay: null, pet: 'bobo', treasures: {}, equipped: [], sound: { music: true, sfx: true }, pity: { penguin: 0, pet: 0 },
+  penguins: { bobo: 1 }, pets: { bobo: 1 }, penguin: 'bobo', relay: null, pet: 'bobo', treasures: {}, equipped: [], sound: { music: true, sfx: true, musicVol: DEFAULT_VOL, sfxVol: DEFAULT_VOL }, records: {}, claimed: [], pity: { penguin: 0, pet: 0 },
 });
 
 type Raw = Record<string, unknown>;
@@ -84,6 +90,8 @@ function levels<T extends string>(raw: unknown, known: (id: unknown) => id is T,
   return out;
 }
 
+const volume = (v: unknown): number => (typeof v === 'number' && v >= 0 && v <= 1 ? v : DEFAULT_VOL);
+
 /** 驗證並整理存檔內容，舊版會自動轉換；格式不符時丟出錯誤 */
 export function parseSave(input: unknown): SaveData {
   need(isRecord(input), '存檔格式不正確');
@@ -104,6 +112,12 @@ export function parseSave(input: unknown): SaveData {
   const treasures = levels(raw.treasures ?? {}, isTreasure);
   need(Array.isArray(raw.equipped ?? []), '寶物資料不正確');
   const equipped = [...new Set((raw.equipped ?? []) as unknown[])].filter(isTreasure).filter((id) => treasures[id]).slice(0, MAX_EQUIPPED);
+  // 成就是後來加的，舊存檔從零開始累計
+  need(isRecord(raw.records ?? {}) && Array.isArray(raw.claimed ?? []), '成就資料不正確');
+  const old = (raw.records ?? {}) as Raw;
+  need(RECORD_IDS.every((id) => isCount(old[id] ?? 0)), '成就資料不正確');
+  const records = Object.fromEntries(RECORD_IDS.filter((id) => old[id]).map((id) => [id, old[id]])) as SaveData['records'];
+  const claimed = [...new Set((raw.claimed ?? []) as unknown[])].filter(isAchievement);
   const sound = isRecord(raw.sound) ? raw.sound : {};
   const pity = raw.pity as SaveData['pity'];
   const penguin = isPenguin(raw.penguin) && penguins[raw.penguin] ? raw.penguin : 'bobo';
@@ -122,7 +136,9 @@ export function parseSave(input: unknown): SaveData {
     pet: isPet(raw.pet) && pets[raw.pet] ? raw.pet : null,
     treasures,
     equipped,
-    sound: { music: sound.music !== false, sfx: sound.sfx !== false },
+    sound: { music: sound.music !== false, sfx: sound.sfx !== false, musicVol: volume(sound.musicVol), sfxVol: volume(sound.sfxVol) },
+    records,
+    claimed,
     pity: { penguin: pity.penguin, pet: pity.pet },
   };
 }

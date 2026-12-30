@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { ACHIEVEMENTS, claim, claimable, RunLog } from '../src/core/achievements';
+import { newSave, parseSave } from '../src/core/save';
+import { block, emptySim } from './arena';
+
+const get = (id: string) => ACHIEVEMENTS.find((a) => a.id === id)!;
+
+describe('成就', () => {
+  it('編號、名稱不重複，每個都有獎勵，新玩家一個都還沒達成', () => {
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.name)).size).toBe(ACHIEVEMENTS.length);
+    for (const a of ACHIEVEMENTS) expect(Object.values(a.reward).some((v) => v > 0), a.id).toBe(true);
+    expect(claimable(newSave())).toEqual([]);
+  });
+
+  it('達成才能領，只能領一次，獎勵真的入帳', () => {
+    const save = newSave();
+    const a = get('maps-3');
+    expect(claim(save, a)).toBe(false);
+    save.maps = Array(a.goal).fill('cupcake') as typeof save.maps;
+    const { coins, tickets } = save;
+    expect(claim(save, a)).toBe(true);
+    expect([save.coins - coins, save.tickets - tickets]).toEqual([4000, 20]);
+    expect(claim(save, a)).toBe(false);
+  });
+
+  it('跑一場會累計次數，受傷前的距離算進零失誤', () => {
+    const save = newSave();
+    const sim = emptySim();
+    const log = new RunLog();
+    for (let i = 0; i < 240; i++) {
+      if (i === 120) block(sim, 'low');
+      sim.advance(1 / 60, { jump: i === 10, slide: false });
+      log.watch(sim);
+    }
+    log.save(save, sim);
+    expect([save.records.runs, save.records.jumps, save.records.far, save.records.meters]).toEqual([1, 1, sim.meters, sim.meters]);
+    expect(save.records.flawless).toBeLessThan(sim.meters);
+    expect(claimable(save)).toContain(get('runs-1'));
+  });
+
+  it('紀錄會存進存檔，舊存檔沒有這些欄位也能讀，亂改的會被擋', () => {
+    const save = { ...newSave(), records: { runs: 3 }, claimed: ['runs-1', 'nope'] };
+    const data = parseSave(JSON.parse(JSON.stringify(save)));
+    expect([data.records, data.claimed]).toEqual([{ runs: 3 }, ['runs-1']]);
+    const { records: _r, claimed: _c, ...old } = newSave();
+    expect(parseSave(old)).toEqual(newSave());
+    expect(() => parseSave({ ...newSave(), records: { runs: -1 } })).toThrow();
+  });
+});

@@ -90,9 +90,12 @@ export class TouchPad {
     requestAnimationFrame(() => {
       const box = this.canvas.getBoundingClientRect();
       // 手機用拇指按，要大很多；電腦只是提示按鍵
-      const size = TOUCH.matches ? Math.max(104, Math.min(170, box.height * 0.32)) : Math.max(68, Math.min(130, box.height * 0.2));
-      const side = Math.max(10, box.left - size * 0.75);
+      const size = TOUCH.matches ? Math.max(70, Math.min(120, box.height * 0.22)) : Math.max(54, Math.min(96, box.height * 0.14));
+      // 橢圓形：高度壓低、左右加寬，拇指不用對準
+      const wide = TOUCH.matches ? Math.min(size * 2.7, window.innerWidth * 0.3) : size * 1.9;
+      const side = Math.max(10, box.left - wide * 0.75);
       this.root.style.setProperty('--size', `${size}px`);
+      this.root.style.setProperty('--wide', `${wide}px`);
       this.root.style.setProperty('--side', `${side}px`);
       this.root.style.setProperty('--bottom', `${window.innerHeight - box.bottom + 8}px`);
     });

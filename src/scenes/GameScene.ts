@@ -10,6 +10,7 @@ import { bakeFaint, bakeSkin, releaseSkins, SKINS, type Skin } from '../art/skin
 import { COVER, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
 import { pace, view } from '../screen';
 import { statsFor } from '../core/loadout';
+import { claimable, RunLog } from '../core/achievements';
 import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/maps';
 import type { ItemKind } from '../core/items';
 import type { ClassicId, PenguinId } from '../core/penguins';
@@ -20,7 +21,7 @@ import { progress } from '../progress';
 import { Controls } from './Controls';
 import { MapView } from './MapView';
 import { PetView } from './PetView';
-import { Button, dialog, soundButton, text } from './ui';
+import { Button, dialog, text, volumeRow } from './ui';
 import { DEPTH, WorldView } from './WorldView';
 
 /** 提示下一張地圖的解鎖條件 */
@@ -57,6 +58,7 @@ export class GameScene extends Phaser.Scene {
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private pauseBox: Phaser.GameObjects.Container | null = null;
   private ended = false;
+  private log = new RunLog();
   private pet: PetView | null = null;
   private relaySkin: Skin | null = null;
   private ride: Phaser.GameObjects.Image | null = null;
@@ -108,6 +110,7 @@ export class GameScene extends Phaser.Scene {
     this.pauseBox = null;
     this.ride = null;
     this.ended = false;
+    this.log = new RunLog();
     this.pops = 0;
     this.chain = 0;
     this.lastPickup = 0;
@@ -136,6 +139,7 @@ export class GameScene extends Phaser.Scene {
     if (this.pauseBox || this.ended) return;
     pace(this.game.loop.rawDelta);
     this.sim.advance(dt, this.controls.take());
+    this.log.watch(this.sim);
     this.sim.events.forEach((e) => this.react(e));
     this.spin = Math.max(0, this.spin - dt);
     this.map.scrollTo(this.sim.viewX);
@@ -235,6 +239,7 @@ export class GameScene extends Phaser.Scene {
       case 'fall':
         sound.play(e.type);
         this.shake(160, 0.008);
+        if (e.type === 'fall' && !this.sim.over) this.pop('小雨傘！', GROUND_Y - 40, '#8fe3ff');
         break;
       case 'pickup': {
         const y = GROUND_Y - e.h;
@@ -298,14 +303,20 @@ export class GameScene extends Phaser.Scene {
     this.controls.reset();
     this.controls.setVisible(false);
     sound.duck(true);
-    this.pauseBox = dialog(this, 380, 410, (cx, cy) => [
-      text(this, cx, cy - 158, '暫停', { size: 34 }),
-      new Button(this, cx, cy - 92, '繼續', () => this.resume(), { w: 250 }),
-      new Button(this, cx, cy - 24, '重新開始', () => this.scene.restart(), { w: 250, color: 0x35cdb0 }),
-      new Button(this, cx, cy + 44, '選擇地圖', () => this.scene.start('MapSelect'), { w: 250, color: 0x8f95c4 }),
-      soundButton(this, cx - 66, cy + 124, 'music', 118),
-      soundButton(this, cx + 66, cy + 124, 'sfx', 118),
+    this.pauseBox = dialog(this, 400, 430, (cx, cy) => [
+      text(this, cx, cy - 172, '暫停', { size: 34 }),
+      new Button(this, cx, cy - 108, '繼續', () => this.resume(), { w: 250 }),
+      new Button(this, cx, cy - 42, '重新開始', () => this.scene.restart(), { w: 250, color: 0x35cdb0 }),
+      new Button(this, cx, cy + 24, '選擇地圖', () => this.scene.start('MapSelect'), { w: 250, color: 0x8f95c4 }),
+      ...volumeRow(this, cx - 170, cy + 100, 'music', 340),
+      ...volumeRow(this, cx - 170, cy + 158, 'sfx', 340),
     ]);
+  }
+
+  /** 瀏覽器的上一頁：先暫停，已暫停或結束就回到選地圖 */
+  back(): void {
+    if (this.pauseBox || this.ended) this.scene.start('MapSelect');
+    else this.pause();
   }
 
   private resume(): void {
@@ -320,44 +331,55 @@ export class GameScene extends Phaser.Scene {
     this.ended = true;
     this.controls.setVisible(false);
     sound.music(null);
-    const { total, reward, meters } = this.sim;
+    const { total, reward, meters, fallen } = this.sim;
     const map = this.mapDef.id;
     const old = progress.data.best[map] ?? 0;
+    const before = claimable(progress.data).length;
     let opened: MapDef | null = null as MapDef | null;
     progress.update((d) => {
       d.coins += reward;
       d.best[map] = Math.max(old, total);
       opened = unlockByScore(d, map);
+      this.log.save(d, this.sim);
     });
+    const done = claimable(progress.data).length;
     sound.play('over');
     this.collapse();
-    this.time.delayedCall(1500, () => {
+    this.time.delayedCall(fallen ? 1000 : 1500, () => {
       if (opened || total > old) sound.play('record');
       const row = (y: number, name: string, value: string): Phaser.GameObjects.Text[] => [
-        text(this, GAME_WIDTH / 2 + 76 - 150, y, name, { size: 21, align: 'left' }),
-        text(this, GAME_WIDTH / 2 + 76 + 150, y, value, { size: 23, align: 'right' }),
+        text(this, GAME_WIDTH / 2 - 150, y, name, { size: 21, align: 'left' }),
+        text(this, GAME_WIDTH / 2 + 150, y, value, { size: 23, align: 'right' }),
       ];
       const n = (v: number): string => v.toLocaleString('en-US');
-      dialog(this, 460, 420, (cx, cy) => [
-        text(this, cx, cy - 172, total > old ? '新紀錄！' : '跑步結束', { size: 32, color: total > old ? C.pink : C.ink }),
-        text(this, cx, cy - 108, n(total), { size: 56, color: C.yellow, stroke: 10 }),
-        ...row(cy - 46, '最高分', n(Math.max(old, total))),
-        ...row(cy - 10, '距離', `${n(meters)} 公尺`),
-        ...row(cy + 26, '獲得金幣', `+${n(reward)}`),
-        ...row(cy + 62, '持有金幣', n(progress.data.coins)),
-        text(this, cx, cy + 98, opened ? `解鎖新地圖：${opened.name}！` : nextGoal(map), { size: 17, color: opened ? C.pink : '#6a6fa8' }),
-        new Button(this, cx - 104, cy + 150, '再跑一次', () => this.scene.restart(), { w: 190 }),
-        new Button(this, cx + 104, cy + 150, '選擇地圖', () => this.scene.start('MapSelect'), { w: 190, color: 0x8f95c4 }),
-      // 往右讓一點，才看得到趴倒的企鵝
-      ], 76);
+      dialog(this, 460, 450, (cx, cy) => [
+        text(this, cx, cy - 188, total > old ? '新紀錄！' : fallen ? '掉進斷層了' : '跑步結束', { size: 32, color: total > old ? C.pink : C.ink }),
+        text(this, cx, cy - 126, n(total), { size: 56, color: C.yellow, stroke: 10 }),
+        ...row(cy - 66, '最高分', n(Math.max(old, total))),
+        ...row(cy - 30, '距離', `${n(meters)} 公尺`),
+        ...row(cy + 6, '獲得金幣', `+${n(reward)}`),
+        ...row(cy + 42, '持有金幣', n(progress.data.coins)),
+        text(this, cx, cy + 76, opened ? `解鎖新地圖：${opened.name}！` : nextGoal(map), { size: 17, color: opened ? C.pink : '#6a6fa8' }),
+        ...(done ? [text(this, cx, cy + 106, done > before ? `達成 ${done - before} 個新成就！到主選單領獎` : `有 ${done} 個成就獎勵可以領`, { size: 17, color: '#c46a10' })] : []),
+        new Button(this, cx - 104, cy + 164, '再跑一次', () => this.scene.restart(), { w: 190 }),
+        new Button(this, cx + 104, cy + 164, '選擇地圖', () => this.scene.start('MapSelect'), { w: 190, color: 0x8f95c4 }),
+      ]);
       // 晚一點才接受空白鍵，避免連按時跳過結算
       this.time.delayedCall(700, () => this.input.keyboard?.once('keydown-SPACE', () => this.scene.restart()));
     });
   }
 
-  /** 體力歸零：落到地面後力竭趴下。倒在斷層上時先滑到對岸 */
+  /** 掉進斷層就直接往下掉出畫面。體力歸零：落到地面後力竭趴下。倒在斷層上時先滑到對岸 */
   private collapse(): void {
     const { sim } = this;
+    if (sim.fallen) {
+      this.ride?.setVisible(false);
+      this.bubble.setVisible(false);
+      this.shadow.setVisible(false);
+      this.penguin.setPose('hurt').setAlpha(1);
+      this.tweens.add({ targets: this.penguin, y: GROUND_Y + view.height, duration: 700, ease: 'Quad.easeIn' });
+      return;
+    }
     const { x, body } = sim;
     const pit = sim.pits.find((p) => x > p.x - 70 && x < p.x + p.w + 150);
     const floor = Math.max(0, ...sim.platforms.filter((p) => x > p.x && x < p.x + p.w && p.h <= body.h + 1).map((p) => p.h));

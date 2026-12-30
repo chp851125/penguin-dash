@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { GAME_HEIGHT } from '../config';
 import { view } from '../screen';
+import { dialogOpen } from './ui';
 
 interface Area { left: number; right: number; top: number; /** 內容總高度 */ content: number }
 interface Row {
@@ -28,7 +29,8 @@ export class ScrollList {
     const { input, events } = scene;
     const inside = (p: Phaser.Input.Pointer): boolean => p.worldX > area.left && p.worldX < area.right && p.worldY > area.top;
     input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (this.drag || !inside(p)) return;
+      // 有彈出視窗時不要點到後面的清單
+      if (this.drag || !inside(p) || dialogOpen(scene)) return;
       // 滑行中按下只是停住，不要誤選卡片
       this.drag = { id: p.id, from: p.worldY, last: p.worldY, at: p.time, moved: Math.abs(this.speed) > 60 };
       this.speed = 0;

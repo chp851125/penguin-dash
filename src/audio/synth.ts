@@ -91,8 +91,9 @@ export class Player {
   }
 }
 
-export const MUSIC_VOL = 0.42;
-export const SFX_VOL = 0.7;
+/** 音量 100% 時的大小；預設 70% */
+export const MUSIC_VOL = 0.6;
+export const SFX_VOL = 1;
 
 /** 最後一關：壓縮器避免多個聲音疊在一起時破音 */
 export function master(ctx: BaseAudioContext): AudioNode {

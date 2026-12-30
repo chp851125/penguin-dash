@@ -5,8 +5,8 @@ const ICON: Record<PadAction, string> = {
   slide: '<path d="M12 19l7-8h-4V5H9v6H5z"/>',
 };
 const LABEL: Record<PadAction, string> = { slide: '蹲下', jump: '跳' };
-/** 電腦上顯示的對應按鍵 */
-const KEYS: Record<PadAction, readonly string[]> = { jump: ['空白鍵', '↑'], slide: ['↓', 'S'] };
+/** 電腦上顯示在按鈕裡的按鍵，左右各一，沒有方向鍵的小鍵盤也能用 */
+const KEY: Record<PadAction, string> = { jump: 'Z', slide: '/' };
 
 /**
  * 畫面左右下角的操作按鈕。用網頁元素而不是畫在畫布裡，
@@ -25,7 +25,7 @@ export class TouchPad {
       button.tabIndex = -1;
       button.className = `pad-${action}`;
       button.setAttribute('aria-label', LABEL[action]);
-      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[action]}</svg><span>${LABEL[action]}</span><i class="keys" aria-hidden="true">${KEYS[action].map((k) => `<kbd>${k}</kbd>`).join('')}</i>`;
+      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[action]}</svg><span>${LABEL[action]}</span><kbd aria-hidden="true">${KEY[action]}</kbd>`;
       const ids = this.held.get(action)!;
       button.addEventListener('pointerdown', (e) => {
         // 不讓按鈕取得焦點，否則空白鍵會變成按按鈕

@@ -12,13 +12,13 @@ export class Controls {
   private readonly pad: TouchPad;
 
   constructor(scene: Phaser.Scene) {
-    const { SPACE, UP, W, DOWN, S } = Phaser.Input.Keyboard.KeyCodes;
+    const { Z, SPACE, UP, W, FORWARD_SLASH, DOWN, S } = Phaser.Input.Keyboard.KeyCodes;
     const add = (code: number): Phaser.Input.Keyboard.Key[] => {
       const key = scene.input.keyboard?.addKey(code);
       return key ? [key] : [];
     };
-    this.jumpKeys = [SPACE, UP, W].flatMap(add);
-    this.slideKeys = [DOWN, S].flatMap(add);
+    this.jumpKeys = [Z, SPACE, UP, W].flatMap(add);
+    this.slideKeys = [FORWARD_SLASH, DOWN, S].flatMap(add);
     this.jumpKeys.forEach((key) => key.on('down', (_k: unknown, e: KeyboardEvent) => {
       if (!e.repeat) this.jumpQueued = true;
     }));

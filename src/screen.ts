@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from './config';
+import { Quality } from './core/quality';
 
 /** 畫布解析度上限（相對 960x540），避免 4K 螢幕太吃力 */
 const MAX_SCALE = 3;
@@ -23,6 +24,13 @@ const MAX_VIEW = { w: 1920, h: 960 };
  */
 export const view = { left: 0, right: GAME_WIDTH, width: GAME_WIDTH, height: GAME_HEIGHT, inset: 0 };
 
+const quality = new Quality();
+
+/** 遊戲中每幀回報實際花的毫秒數，太慢就自動降低畫布解析度（整個網頁共用，重新整理後重來） */
+export function pace(ms: number): void {
+  if (quality.feed(ms)) window.dispatchEvent(new Event('resize'));
+}
+
 /** 依視窗大小更新 view，回傳畫布像素大小 */
 export function measure(): { width: number; height: number } {
   const [w, h] = [Math.max(1, window.innerWidth), Math.max(1, window.innerHeight)];
@@ -34,8 +42,8 @@ export function measure(): { width: number; height: number } {
   // 手機瀏海：資訊列往內縮
   const css = getComputedStyle(document.documentElement);
   view.inset = Math.max(0, ...['--safe-left', '--safe-right'].map((name) => parseFloat(css.getPropertyValue(name)) || 0)) / k;
-  // 畫布像素與螢幕像素一對一
-  const scale = clamp(k * window.devicePixelRatio);
+  // 畫布像素與螢幕像素一對一，跑不動時再打折
+  const scale = clamp(clamp(k * window.devicePixelRatio) * quality.scale);
   return { width: Math.round(view.width * scale), height: Math.round(view.height * scale) };
 }
 

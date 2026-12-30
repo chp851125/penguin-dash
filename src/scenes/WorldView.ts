@@ -111,7 +111,8 @@ export class WorldView {
 
   sync(sim: Sim): void {
     const seen = new Set<number>();
-    const screenX = (x: number): number => PLAYER_X + x - sim.x;
+    const now = sim.viewX;
+    const screenX = (x: number): number => PLAYER_X + x - now;
     const near = (x: number, margin = 160): boolean => screenX(x) < view.right + margin;
     for (const p of sim.pits) {
       if (!near(p.x)) continue;
@@ -136,9 +137,9 @@ export class WorldView {
         image.setScale((1 / ART_SCALE) * (look.scale ?? 1));
         this.sprites.set(o.id, image);
       }
-      const lift = obstacleLift(o.kind, o.x - sim.x, o.stretch);
+      const lift = obstacleLift(o.kind, o.x - now, o.stretch);
       const base = o.kind === 'hang' ? this.hangBase[n] : o.kind === 'fly' ? HANG_CLEARANCE : 0;
-      const x = screenX(o.x) + obstacleShift(o.kind, o.x - sim.x, o.stretch);
+      const x = screenX(o.x) + obstacleShift(o.kind, o.x - now, o.stretch);
       image.setPosition(x, GROUND_Y - base - lift + (o.kind === 'hang' ? 0 : look.dy ?? 0));
       if (o.kind === 'hang') image.setRotation(swingAngle(x - screenX(o.x)));
       if (o.kind === 'drop') this.warn(o.id, x, lift);
@@ -161,7 +162,8 @@ export class WorldView {
         this.sprites.set(it.id, image);
         if (float) this.halos.set(it.id, placeArt(this.scene, 'halo', HALO, 0, 0).setDepth(DEPTH.item - 0.5));
       }
-      image.setPosition(screenX(it.x), GROUND_Y - it.h + (float ? Math.sin(sim.time * 5 + it.id) * 6 : 0));
+      const at = sim.viewItem(it);
+      image.setPosition(screenX(at.x), GROUND_Y - at.h + (float ? Math.sin(sim.time * 5 + it.id) * 6 : 0));
       this.halos.get(it.id)?.setPosition(image.x, image.y).setRotation(sim.time * 0.9);
     }
     for (const [id, sprite] of this.sprites) {

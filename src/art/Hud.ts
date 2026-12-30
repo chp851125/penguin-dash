@@ -7,6 +7,8 @@ import { ITEMS, type PropKey } from './props';
 
 export interface PowerGauge { key: PropKey; left: number }
 
+/** 數字外框的粗細 */
+const STROKE = 8;
 const BAR = { x: 70, y: 28, w: 300, h: 26 };
 
 const frame: ArtDef = {
@@ -31,6 +33,71 @@ const heart: ArtDef = {
   },
 };
 
+const GLYPHS = '0123456789,';
+
+/** 靠右對齊的數字。字形只畫一次，之後換圖片就好；分數每幀都在變，用一般文字會每幀重畫並重傳貼圖 */
+class Digits extends Phaser.GameObjects.Container {
+  /** 每個字兩張圖：外框全部墊在下面，才不會蓋到隔壁的字（逗號很窄，會整個被蓋掉） */
+  private readonly glyphs: { edge: Phaser.GameObjects.Image; face: Phaser.GameObjects.Image }[] = [];
+  private readonly key: string;
+  private shown = '';
+  /** 目前整串數字的寬度 */
+  span = 0;
+
+  constructor(scene: Phaser.Scene, x: number, y: number, private readonly size: number) {
+    super(scene, x, y);
+    this.key = `digits-${size}`;
+    if (!scene.textures.exists(this.key)) this.draw();
+    scene.add.existing(this);
+  }
+
+  setValue(value: number): this {
+    const label = value.toLocaleString('en-US');
+    if (label === this.shown) return this;
+    this.shown = label;
+    let x = 0;
+    for (let i = 0; i < Math.max(label.length, this.glyphs.length); i++) {
+      let glyph = this.glyphs[i];
+      if (!glyph) {
+        const image = (): Phaser.GameObjects.Image => this.scene.add.image(0, 0, this.key).setScale(1 / ART_SCALE);
+        glyph = { edge: image(), face: image() };
+        this.glyphs.push(glyph);
+        this.addAt(glyph.edge, 0);
+        this.add(glyph.face);
+      }
+      const { edge, face } = glyph;
+      const char = label[label.length - 1 - i];
+      edge.setVisible(Boolean(char));
+      face.setVisible(Boolean(char));
+      if (!char) continue;
+      edge.setFrame(`edge${char}`).setOrigin(1, 0.5).setX(x);
+      face.setFrame(`face${char}`).setOrigin(1, 0.5).setX(x);
+      x -= face.frame.width / ART_SCALE - STROKE;
+    }
+    this.span = -x + STROKE;
+    return this;
+  }
+
+  private draw(): void {
+    const [cell, h] = [this.size + STROKE * 2, this.size * 1.4 + STROKE];
+    const tex = this.scene.textures.createCanvas(this.key, Math.ceil(cell * GLYPHS.length * ART_SCALE), Math.ceil(h * ART_SCALE) * 2);
+    if (!tex) throw new Error('無法建立數字貼圖');
+    const row = tex.height / 2;
+    const ctx = tex.getContext();
+    ctx.scale(ART_SCALE, ART_SCALE);
+    Object.assign(ctx, { font: `bold ${this.size}px ${FONT_FAMILY}`, textBaseline: 'middle', lineJoin: 'round', lineWidth: STROKE, strokeStyle: C.ink, fillStyle: C.white });
+    [...GLYPHS].forEach((char, i) => {
+      const x = i * cell;
+      ctx.strokeText(char, x + STROKE / 2, h / 2);
+      ctx.fillText(char, x + STROKE / 2, h / 2 + row / ART_SCALE);
+      const [left, width] = [Math.round(x * ART_SCALE), Math.ceil((ctx.measureText(char).width + STROKE) * ART_SCALE)];
+      tex.add(`edge${char}`, 0, left, 0, width, row);
+      tex.add(`face${char}`, 0, left, row, width, row);
+    });
+    tex.refresh();
+  }
+}
+
 /** 上方資訊列：體力條、分數、金幣 */
 export class Hud {
   private readonly root: Phaser.GameObjects.Container;
@@ -41,9 +108,9 @@ export class Hud {
   private readonly starIcons: Phaser.GameObjects.Image[] = [];
   private readonly powerIcons = new Map<PropKey, Phaser.GameObjects.Image>();
   private readonly gauge: Phaser.GameObjects.Image;
-  private readonly score: Phaser.GameObjects.Text;
+  private readonly score: Digits;
   private readonly coinImage: Phaser.GameObjects.Image;
-  private readonly coins: Phaser.GameObjects.Text;
+  private readonly coins: Digits;
 
   constructor(private readonly scene: Phaser.Scene, depth = 0) {
     bake(scene, 'hud-frame', frame);
@@ -55,15 +122,8 @@ export class Hud {
     const frameImage = placeArt(scene, 'hud-frame', frame, BAR.x, BAR.y);
     this.gauge = placeArt(scene, 'hud-gauge', gauge, BAR.x + 4, BAR.y + 4);
     const heartImage = placeArt(scene, 'hud-heart', heart, BAR.x - 16, BAR.y + 14);
-    const text = (y: number, size: number): Phaser.GameObjects.Text =>
-      scene.add
-        .text(GAME_WIDTH - 82, y, '0', {
-          fontFamily: FONT_FAMILY, fontSize: `${size}px`, fontStyle: 'bold', color: C.white,
-          stroke: C.ink, strokeThickness: 8, resolution: ART_SCALE,
-        })
-        .setOrigin(1, 0.5);
-    this.score = text(40, 34);
-    this.coins = text(86, 28);
+    this.score = new Digits(scene, GAME_WIDTH - 82, 40, 34);
+    this.coins = new Digits(scene, GAME_WIDTH - 82, 86, 28);
     this.coinImage = placeArt(scene, 'coin', ITEMS.coin, 0, 86).setScale(0.9 / ART_SCALE);
     this.powerBars = scene.add.graphics();
     this.skillBar = scene.add.graphics();
@@ -126,11 +186,11 @@ export class Hud {
   }
 
   setScore(value: number): void {
-    this.score.setText(value.toLocaleString('en-US'));
+    this.score.setValue(value);
   }
 
   setCoins(value: number): void {
-    this.coins.setText(value.toLocaleString('en-US'));
-    this.coinImage.setX(this.coins.x - this.coins.width - 18);
+    this.coins.setValue(value);
+    this.coinImage.setX(this.coins.x - this.coins.span - 18);
   }
 }

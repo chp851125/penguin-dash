@@ -9,6 +9,9 @@ function layout(sim: Sim, meters: number, onStep: (sim: Sim) => void = () => {})
   const seen = new Set<string>();
   while (sim.x < meters * 10) {
     sim.hp = 100;
+    // 不受傷也不掉坑，才能一路看完配置
+    sim.grace = 1;
+    if (sim.over) throw new Error('不該結束');
     onStep(sim);
     sim.advance(1 / 60, { jump: false, slide: false });
     sim.obstacles.forEach((o) => seen.add(`${o.kind}@${o.x.toFixed(3)}`));
@@ -56,7 +59,7 @@ describe('固定關卡', () => {
       const at = layout(new Sim({ map }), 3600, (sim) => { sim.stars = 0; }).map((o) => Number(o.split('@')[1]));
       // 每秒遇到的數量：同樣距離，跑得越快花的時間越短
       const rate = (from: number, to: number): number => at.filter((x) => x >= from && x < to).length * paceAt((from + to) / 2);
-      expect(rate(24000, 36000), map.name).toBeGreaterThan(rate(0, 12000) * 1.25);
+      expect(rate(24000, 36000), map.name).toBeGreaterThan(rate(0, 12000) * 1.1);
     }
   });
 

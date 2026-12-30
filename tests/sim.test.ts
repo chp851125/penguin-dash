@@ -3,9 +3,11 @@ import { MAPS } from '../src/core/maps';
 import { Sim } from '../src/core/sim';
 import { Bot } from './bot';
 
-const run = (sim: Sim, seconds: number, immortal = false): void => {
+/** floating：不掉進斷層（掉進去會直接結束） */
+const run = (sim: Sim, seconds: number, immortal = false, floating = immortal): void => {
   for (let t = 0; t < seconds; t += 1 / 60) {
     if (immortal) sim.hp = 100;
+    if (floating) sim.pits = [];
     sim.advance(1 / 60, { jump: false, slide: false });
   }
 };
@@ -56,6 +58,7 @@ describe('跑酷核心', () => {
     let last = -9;
     for (let t = 0; t < 40; t += 1 / 60) {
       sim.hp = 100;
+      sim.pits = [];
       sim.advance(1 / 60, { jump: false, slide: false });
       if (sim.events.some((e) => e.type === 'hit')) {
         expect(sim.time - last).toBeGreaterThan(1.5);
@@ -75,7 +78,7 @@ describe('跑酷核心', () => {
 
   it('體力會遞減到歸零並結束', () => {
     const sim = new Sim({ map: MAPS[0], seed: 1 });
-    run(sim, 90);
+    run(sim, 90, false, true);
     expect(sim.over).toBe(true);
     expect(sim.hp).toBe(0);
     expect(sim.time).toBeLessThan(50);

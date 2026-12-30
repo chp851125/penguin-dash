@@ -56,8 +56,25 @@ class Sound {
     return progress.data.sound[kind];
   }
 
+  /** 調整音量（0～1）；拉到 0 等於關閉，往上拉會自動打開 */
+  setVolume(kind: 'music' | 'sfx', value: number): void {
+    const was = progress.data.sound[kind];
+    progress.update(({ sound: s }) => {
+      s[kind] = value > 0;
+      if (value > 0) s[kind === 'music' ? 'musicVol' : 'sfxVol'] = value;
+    });
+    if (kind === 'sfx') {
+      if (this.ctx) this.sfx.gain.value = this.sfxVolume;
+    } else if (was === value > 0) this.fade(this.volume, 0.03);
+    else this.restart();
+  }
+
+  private get sfxVolume(): number {
+    return SFX_VOL * progress.data.sound.sfxVol;
+  }
+
   private get volume(): number {
-    return MUSIC_VOL * (this.ducked ? 0.35 : 1);
+    return MUSIC_VOL * progress.data.sound.musicVol * (this.ducked ? 0.35 : 1);
   }
 
   private unlock(): void {
@@ -69,7 +86,7 @@ class Sound {
       }
       this.out = master(this.ctx);
       this.sfx = this.ctx.createGain();
-      this.sfx.gain.value = SFX_VOL;
+      this.sfx.gain.value = this.sfxVolume;
       this.sfx.connect(this.out);
       this.restart();
     }

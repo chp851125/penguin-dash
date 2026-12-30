@@ -4,7 +4,7 @@ import { bake, placeArt, type ArtDef } from '../art/bake';
 import { C, ellipse, path, rect } from '../art/Pen';
 import { PenguinView } from '../art/PenguinView';
 import { COVER, GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { draw, ODDS, PITY, PRICE, type Machine, type Prize } from '../core/gacha';
+import { draw, ODDS, PITY, PRICE, TEN_DRAWS, type Machine, type Prize } from '../core/gacha';
 import type { Rarity } from '../core/penguins';
 import { progress } from '../progress';
 import { ENTRIES, RARITY_COLOR } from './CollectionScene';
@@ -92,11 +92,11 @@ export class GachaScene extends Phaser.Scene {
       text(this, x, 164, r, { size: 24, color: hex(RARITY_COLOR[r]) });
       text(this, x, 196, `${Math.round(ODDS[r] * 100)}%`, { size: 20 });
     });
-    text(this, 690, 246, '十連至少一個 R 以上。重複的會換成糖屑，用來升級。', { size: 16, wrap: 340, color: '#6a6fa8' });
+    text(this, 690, 246, `抽 10 次再送 ${TEN_DRAWS - 10} 次，至少一個 R 以上。重複的會換成糖屑，用來升級。`, { size: 16, wrap: 340, color: '#6a6fa8' });
     this.pityText = text(this, 690, 296, '', { size: 16, color: '#ff5f8a' });
     const n = (v: number): string => v.toLocaleString('en-US');
     new Button(this, 690, 386, `抽 1 次　${n(PRICE.one)} 金幣`, () => this.pull(1), { w: 320, h: 58, size: 23 });
-    new Button(this, 690, 464, `抽 10 次　${n(PRICE.ten)} 金幣`, () => this.pull(10), { w: 320, h: 58, size: 23, color: 0xffa032 });
+    new Button(this, 690, 464, `抽 10 送 ${TEN_DRAWS - 10}　${n(PRICE.ten)} 金幣`, () => this.pull(10), { w: 320, h: 58, size: 23, color: 0xffa032 });
     this.refresh();
   }
 
@@ -126,20 +126,27 @@ export class GachaScene extends Phaser.Scene {
 
   private reveal(prizes: Prize[]): void {
     const box = this.add.container(0, 0).setDepth(DIALOG_DEPTH);
+    let close: (() => void) | null = null;
+    box.setData('back', () => close?.());
     const shade = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, COVER.w * 1.1, COVER.h * 1.1, 0x2c2f63, 0.92).setInteractive();
-    const title = text(this, GAME_WIDTH / 2, 48, '恭喜獲得', { size: 32, color: C.white });
+    const title = text(this, GAME_WIDTH / 2, 40, '恭喜獲得', { size: 32, color: C.white });
     box.add([shade, title]);
     const single = prizes.length === 1;
     prizes.forEach((prize, i) => {
-      const x = single ? GAME_WIDTH / 2 : 172 + (i % 5) * 154;
-      const y = single ? 250 : 168 + Math.floor(i / 5) * 184;
+      // 上排 6 個、下排 5 個，各自置中
+      const top = Math.ceil(prizes.length / 2);
+      const [row, column] = i < top ? [0, i] : [1, i - top];
+      const size = row ? prizes.length - top : top;
+      const x = single ? GAME_WIDTH / 2 : GAME_WIDTH / 2 + (column - (size - 1) / 2) * 150;
+      const y = single ? 262 : 174 + row * 188;
       this.time.delayedCall(i * 140, () => this.openCapsule(box, prize, x, y, single ? 1.7 : 1));
     });
     this.time.delayedCall(prizes.length * 140 + 700, () => {
-      box.add(new Button(this, GAME_WIDTH / 2, 494, '太棒了', () => {
+      close = () => {
         box.destroy();
         this.busy = false;
-      }, { w: 200 }));
+      };
+      box.add(new Button(this, GAME_WIDTH / 2, 498, '太棒了', close, { w: 200 }));
     });
   }
 
@@ -154,11 +161,22 @@ export class GachaScene extends Phaser.Scene {
       const image = entry.image(this, x, y - 4, scale);
       const label = text(this, x, y + 62 * scale, entry.perk.name, { size: single(scale) ? 28 : 18, color: C.white });
       const note = text(this, x, y + 62 * scale + (single(scale) ? 32 : 22), prize.isNew ? '新夥伴！' : `重複　糖屑 +${prize.crumbs}`, { size: single(scale) ? 20 : 14, color: prize.isNew ? '#ffe27a' : '#c9cdf0' });
-      box.add([glow, image, label, note]);
+      box.add([glow, image, label, note, this.rank(prize.rarity, x, y - 62 * scale, single(scale) ? 1.5 : 1)]);
       ball.destroy();
       this.tweens.add({ targets: glow, angle: 360, duration: 9000, repeat: -1 });
       this.tweens.add({ targets: image, scale: { from: image.scale * 0.3, to: image.scale }, duration: 260, ease: 'Back.easeOut' });
     } });
+  }
+
+  /** 階級標籤；SR 以上會一閃一閃 */
+  private rank(rarity: Rarity, x: number, y: number, scale: number): Phaser.GameObjects.Container {
+    const [w, h] = [rarity === 'SSR' ? 66 : 54, 27];
+    const g = this.add.graphics();
+    g.fillStyle(0xffffff).fillRoundedRect(-w / 2 - 3, -h / 2 - 3, w + 6, h + 6, h / 2 + 3);
+    g.fillStyle(RARITY_COLOR[rarity]).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    const tag = this.add.container(x, y, [g, text(this, 0, 0, rarity, { size: 19, color: C.white, stroke: 4 })]).setScale(scale);
+    if (rarity === 'SR' || rarity === 'SSR') this.tweens.add({ targets: tag, scale: scale * 1.14, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    return tag;
   }
 }
 

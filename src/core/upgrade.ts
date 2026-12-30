@@ -23,6 +23,7 @@ export function upgrade(save: SaveData, kind: Kind, id: string): boolean {
   save.coins -= cost.coins;
   save.crumbs -= cost.crumbs;
   shelf(save, kind)[id] = levelOf(save, kind, id) + 1;
+  save.records.upgrades = (save.records.upgrades ?? 0) + 1;
   return true;
 }
 

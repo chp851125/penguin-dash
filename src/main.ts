@@ -1,5 +1,7 @@
 import * as Phaser from 'phaser';
+import { AchievementScene } from './scenes/AchievementScene';
 import { ArtPreviewScene } from './scenes/ArtPreviewScene';
+import { guardBack } from './scenes/back';
 import { CollectionScene } from './scenes/CollectionScene';
 import { GachaScene } from './scenes/GachaScene';
 import { GameScene } from './scenes/GameScene';
@@ -22,10 +24,11 @@ const game = new Phaser.Game({
     // 畫布鋪滿視窗並用螢幕的實際像素，場景座標仍以 960x540 為準（見 screen.ts）
     ...measure(),
   },
-  scene: new URLSearchParams(location.search).has('art') ? [ArtPreviewScene] : [TitleScene, MapSelectScene, CollectionScene, GachaScene, GameScene, SettingsScene],
+  scene: new URLSearchParams(location.search).has('art') ? [ArtPreviewScene] : [TitleScene, MapSelectScene, CollectionScene, GachaScene, GameScene, SettingsScene, AchievementScene],
 });
 
 sharpen(game);
+guardBack(game);
 
 // 開發時方便從主控台檢查狀態
 if (import.meta.env.DEV) Object.assign(window, { game, progress });

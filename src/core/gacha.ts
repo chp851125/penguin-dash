@@ -4,7 +4,9 @@ import { pick, type Rng } from './rng';
 import type { SaveData } from './save';
 
 export type Machine = 'penguin' | 'pet';
-export const PRICE = { one: 300, ten: 2700 } as const;
+export const PRICE = { one: 100, ten: 1000 } as const;
+/** 十連多送 1 抽 */
+export const TEN_DRAWS = 11;
 export const ODDS: Record<Rarity, number> = { N: 0.6, R: 0.27, SR: 0.1, SSR: 0.03 };
 /** 重複時換成的糖屑 */
 export const CRUMBS: Record<Rarity, number> = { N: 5, R: 15, SR: 40, SSR: 100 };
@@ -37,13 +39,15 @@ export function draw(save: SaveData, machine: Machine, count: 1 | 10, rng: Rng):
   const cost = count === 10 ? PRICE.ten : PRICE.one;
   if (save.coins < cost) return null;
   save.coins -= cost;
-  save.tickets += count;
+  const draws = count === 10 ? TEN_DRAWS : 1;
+  save.tickets += draws;
+  save.records.draws = (save.records.draws ?? 0) + draws;
   const owned: Record<string, number | undefined> = machine === 'penguin' ? save.penguins : save.pets;
   const prizes: Prize[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < draws; i++) {
     save.pity[machine] += 1;
     const lucky = prizes.some((p) => p.rarity !== 'N');
-    const floor: Rarity = save.pity[machine] >= PITY ? 'SR' : count === 10 && i === 9 && !lucky ? 'R' : 'N';
+    const floor: Rarity = save.pity[machine] >= PITY ? 'SR' : count === 10 && i === draws - 1 && !lucky ? 'R' : 'N';
     const rarity = rollRarity(rng, floor);
     if (rarity === 'SR' || rarity === 'SSR') save.pity[machine] = 0;
     const [id] = pick(rng, POOL[machine].filter(([, perk]) => perk.rarity === rarity));

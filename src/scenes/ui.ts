@@ -5,6 +5,7 @@ import { ITEMS } from '../art/props';
 import { sound } from '../audio/sound';
 import { COVER, FONT_FAMILY, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { progress } from '../progress';
+import { view } from '../screen';
 
 export interface TextOptions { size?: number; color?: string; stroke?: number; strokeColor?: string; wrap?: number; align?: 'left' | 'center' | 'right' }
 
@@ -96,11 +97,17 @@ export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: n
   return g;
 }
 
-/** 蓋住整個畫面的彈出視窗，底下的按鈕會被擋住；dx 是往右偏多少 */
-export function dialog(scene: Phaser.Scene, w: number, h: number, parts: (cx: number, cy: number) => Phaser.GameObjects.GameObject[], dx = 0): Phaser.GameObjects.Container {
-  const [cx, cy] = [GAME_WIDTH / 2 + dx, GAME_HEIGHT / 2];
+/** 蓋住整個畫面的彈出視窗，底下的按鈕會被擋住。永遠在看得到的範圍正中央 */
+export function dialog(scene: Phaser.Scene, w: number, h: number, parts: (cx: number, cy: number) => Phaser.GameObjects.GameObject[]): Phaser.GameObjects.Container {
+  const [cx, cy] = [GAME_WIDTH / 2, GAME_HEIGHT / 2];
   const shade = scene.add.rectangle(GAME_WIDTH / 2, cy, COVER.w * 1.1, COVER.h * 2, 0x2c2f63, 0.55).setInteractive();
-  return scene.add.container(0, 0, [shade, panel(scene, cx, cy, w, h), ...parts(cx, cy)]).setDepth(DIALOG_DEPTH);
+  const box = scene.add.container(0, 0, [shade, panel(scene, cx, cy, w, h), ...parts(cx, cy)]).setDepth(DIALOG_DEPTH);
+  // 遊戲畫面貼齊上緣，視窗比較高時正中央會往下移
+  const place = (): void => { box.setY(scene.cameras.main.scrollY + view.height / 2 - GAME_HEIGHT / 2); };
+  place();
+  scene.events.on(Phaser.Scenes.Events.UPDATE, place);
+  box.once('destroy', () => scene.events.off(Phaser.Scenes.Events.UPDATE, place));
+  return box;
 }
 export const DIALOG_DEPTH = 30;
 
@@ -115,12 +122,20 @@ export function confirm(scene: Phaser.Scene, title: string, body: string, yes: s
       onYes();
     }, { w: 200 }),
   ]);
+  box.setData('back', () => box.destroy());
 }
 
 /** 畫面下方短暫出現的訊息 */
 export function toast(scene: Phaser.Scene, message: string): void {
   const t = text(scene, GAME_WIDTH / 2, GAME_HEIGHT - 60, message, { size: 22, color: C.white, stroke: 8 }).setDepth(DIALOG_DEPTH + 1);
   scene.tweens.add({ targets: t, alpha: 0, y: t.y - 24, delay: 1500, duration: 400, onComplete: () => t.destroy() });
+}
+
+/** 按上一頁時先關掉可以取消的視窗；有關到就回傳 true */
+export function closeDialog(scene: Phaser.Scene): boolean {
+  const box = scene.children.list.filter((o) => 'depth' in o && o.depth === DIALOG_DEPTH && o.getData('back')).pop();
+  box?.getData('back')();
+  return Boolean(box);
 }
 
 /** 是否有彈出視窗開著 */
@@ -172,14 +187,55 @@ export function recordSwitch(scene: Phaser.Scene, x: number, y: number): Phaser.
   return box;
 }
 
-/** 音樂或音效的開關按鈕 */
-export function soundButton(scene: Phaser.Scene, x: number, y: number, kind: 'music' | 'sfx', w = 130): Button {
-  const paint = (on: boolean): void => {
-    button.setLabel(`${kind === 'music' ? '音樂' : '音效'}：${on ? '開' : '關'}`).setColor(on ? 0x35cdb0 : 0x8f95c4);
+/** 音樂或音效的一列控制：左邊開關、中間拉桿、右邊百分比。x 是左緣，w 是總寬 */
+export function volumeRow(scene: Phaser.Scene, x: number, y: number, kind: 'music' | 'sfx', w: number): Phaser.GameObjects.GameObject[] {
+  const [from, length] = [x + 112, w - 112 - 74];
+  const g = scene.add.graphics();
+  const percent = text(scene, x + w, y, '', { size: 18, align: 'right' });
+  const level = (): number => (progress.data.sound[kind] ? progress.data.sound[kind === 'music' ? 'musicVol' : 'sfxVol'] : 0);
+  const paint = (): void => {
+    const v = level();
+    button.setColor(v ? 0x35cdb0 : 0x8f95c4);
+    percent.setText(v ? `${Math.round(v * 100)}%` : '關');
+    g.clear();
+    g.fillStyle(0x2c2f63).fillRoundedRect(from - 10, y - 10, length + 20, 20, 10);
+    g.fillStyle(0xd3d6ea).fillRoundedRect(from - 6, y - 6, length + 12, 12, 6);
+    if (v) g.fillStyle(0x35cdb0).fillRoundedRect(from - 6, y - 6, length * v + 12, 12, 6);
+    g.fillStyle(0x2c2f63).fillCircle(from + length * v, y, 17).fillStyle(0xffffff).fillCircle(from + length * v, y, 13);
   };
-  const button = new Button(scene, x, y, '', () => paint(sound.toggle(kind)), { w, h: 46, size: 20 });
-  paint(progress.data.sound[kind]);
-  return button;
+  const button = new Button(scene, x + 40, y, kind === 'music' ? '音樂' : '音效', () => {
+    sound.toggle(kind);
+    paint();
+  }, { w: 80, h: 42, size: 19 });
+  let held: number | null = null;
+  const drag = (p: Phaser.Input.Pointer): void => {
+    // 以 5% 為一格
+    const v = Math.round(Phaser.Math.Clamp((p.worldX - from) / length, 0, 1) * 20) / 20;
+    if (v === level()) return;
+    sound.setVolume(kind, v);
+    paint();
+  };
+  const zone = scene.add.zone(from + length / 2, y, length + 48, 46).setInteractive({ useHandCursor: true });
+  zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    held = p.id;
+    drag(p);
+  });
+  const move = (p: Phaser.Input.Pointer): void => {
+    if (p.id === held) drag(p);
+  };
+  const up = (p: Phaser.Input.Pointer): void => {
+    if (p.id !== held) return;
+    held = null;
+    if (kind === 'sfx') sound.play('coin');
+  };
+  scene.input.on('pointermove', move);
+  for (const type of ['pointerup', 'pointerupoutside']) scene.input.on(type, up);
+  zone.once('destroy', () => {
+    scene.input?.off('pointermove', move);
+    for (const type of ['pointerup', 'pointerupoutside']) scene.input?.off(type, up);
+  });
+  paint();
+  return [g, zone, button, percent];
 }
 
 /** 右上角的持有金幣；回傳更新函式 */

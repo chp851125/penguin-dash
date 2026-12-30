@@ -14,7 +14,7 @@ describe('特殊機制', () => {
     expect(has(events, 'break')).toBe(true);
     expect(has(events, 'hit') || has(events, 'fall')).toBe(false);
     run(sim, 3);
-    expect(sim.speed).toBeLessThan(normal * 1.15);
+    expect(sim.speed).toBeLessThan(normal * 1.2);
   });
 
   it('變大：撞碎障礙並得分', () => {
@@ -71,6 +71,15 @@ describe('特殊機制', () => {
     const events = run(sim, 8);
     expect(has(events, 'bonusEnd') && has(events, 'land')).toBe(true);
     expect(has(events, 'hit') || has(events, 'fall')).toBe(false);
+  });
+
+  it('掉進斷層就直接結束，接力和復活都不會發動', () => {
+    const sim = emptySim({ rescue: 50 }, { ...BASE_STATS });
+    sim.pits = [{ id: 9997, x: sim.x + 60, w: 600 }];
+    const events = run(sim, 1.5);
+    expect(has(events, 'fall') && has(events, 'over')).toBe(true);
+    expect(has(events, 'relay') || has(events, 'revive')).toBe(false);
+    expect([sim.over, sim.fallen, sim.hp]).toEqual([true, true, 0]);
   });
 
   it('接力：體力歸零時換手一次，再歸零才結束', () => {

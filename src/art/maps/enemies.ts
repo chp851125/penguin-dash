@@ -184,4 +184,111 @@ export const ENEMIES: Record<MapId, Record<'walk' | 'fly', Look[]>> = {
       [-26, 0, 26].forEach((x) => p.fill(ellipse(x, -13, 9, 8), '#ffe15a'));
     })],
   },
+  meadow: {
+    // 小雞
+    walk: [walker('#ff9a3c', (p) => {
+      form(p, 'M20-30Q42-40 34-14Z', '#ffd23d', 6);
+      p.shape(ellipse(0, -26, 54, 52), '#ffe15a', 7);
+      p.line(path('M-3-51Q-8-62-1-64M2-51Q4-60 11-60'), 5);
+      form(p, 'M-24-24L-38-18L-24-13Z', '#ff9a3c', 4);
+      p.face(-5, -28, 0.75, 'mad');
+    })],
+    // 瓢蟲
+    fly: [diver((p) => {
+      wings('#fff4f4')(p);
+      p.shape(ellipse(6, -26, 54, 46), '#ff5f6f', 7);
+      [[4, -38], [20, -30], [10, -14], [24, -15]].forEach(([x, y]) => p.fill(ellipse(x, y, 9, 9), '#4a3050'));
+      p.shape(ellipse(-20, -24, 32, 34), '#6a5080', 6);
+      p.fill(ellipse(-21, -22, 25, 22), '#ffe3d0');
+      p.face(-21, -23, 0.55, 'mad');
+    })],
+  },
+  desert: {
+    // 蠍子
+    walk: [walker('#b8683f', (p) => {
+      p.line(path('M22-18Q48-22 42-46Q36-62 20-56'), 15);
+      p.line(path('M22-18Q48-22 42-46Q36-62 20-56'), 8, '#e8945a');
+      form(p, 'M22-64L8-56L22-49Z', '#ff5f6f', 4);
+      p.shape(ellipse(0, -21, 58, 40), '#f0a064', 7);
+      p.shape(ellipse(-32, -24, 19, 17), '#e8945a', 6);
+      p.face(-6, -21, 0.78, 'mad');
+    })],
+    // 沙漠隼
+    fly: [diver((p) => {
+      [-1, 1].forEach((s) => form(p, `M${s * 14}-34Q${s * 34}-64 ${s * 54}-50Q${s * 46}-28 ${s * 14}-16Z`, '#c98a5a', 6));
+      p.shape(ellipse(0, -26, 48, 48), '#e8b07a', 7);
+      p.fill(ellipse(0, -14, 32, 20), '#fff1dc');
+      form(p, 'M-6-24H6L0-13Z', '#ffc23d', 4);
+      p.face(0, -31, 0.75, 'mad');
+    })],
+  },
+  onsen: {
+    // 不倒翁
+    walk: [walker('#8a4a3f', (p) => {
+      p.shape(ellipse(0, -28, 58, 56), '#e8503f', 7);
+      p.fill(ellipse(-3, -28, 42, 34), '#ffe9d6');
+      p.line(path('M-13-9Q0-3 13-9'), 4, '#ffd36a');
+      p.face(-3, -28, 0.8, 'mad');
+    })],
+    // 蒸氣小鬼
+    fly: [diver((p) => {
+      form(p, 'M-26-22Q-30-52-4-52Q0-64 14-60Q30-54 24-40Q44-34 40-14Q30-20 24-6Q10-12 2 0Q-22 2-26-22Z', '#eaf6fa', 7);
+      p.shape(rect(-19, -56, 34, 12, 5), '#7fb8e8', 5);
+      p.face(-2, -27, 0.85, 'mad');
+    })],
+  },
+  mushroom: {
+    // 毛毛蟲
+    walk: [walker('#4f8f6a', (p) => {
+      p.shape(ellipse(28, -16, 30, 30), '#6fc48a', 6);
+      p.shape(ellipse(12, -20, 34, 36), '#8fdca0', 6);
+      p.line(path('M-18-46L-23-59M-6-47L-3-60'), 5);
+      p.shape(ellipse(-11, -27, 46, 46), '#a8ecb0', 7);
+      p.face(-12, -26, 0.8, 'mad');
+    })],
+    // 夜蛾
+    fly: [diver((p) => {
+      [-1, 1].forEach((s) => { form(p, `M${s * 6}-32Q${s * 26}-66 ${s * 52}-50Q${s * 50}-24 ${s * 6}-18Z`, '#8f7fe0', 6); p.fill(ellipse(s * 34, -42, 14, 14), '#ffe27a'); });
+      p.shape(ellipse(0, -24, 38, 44), '#e4dcff', 7);
+      p.line(path('M-6-45Q-10-57-19-58M6-45Q10-57 19-58'), 5);
+      p.face(0, -25, 0.68, 'mad');
+    })],
+  },
+  toybox: {
+    // 發條機器人
+    walk: [walker('#5f6fb8', (p) => {
+      p.line(path('M0-50V-60'), 5);
+      p.shape(ellipse(0, -63, 11, 11), '#ff6f82', 4);
+      p.shape(rect(-28, -50, 56, 50, 10), '#8fb8e8', 7);
+      p.fill(rect(-22, -40, 44, 30, 7), '#eaf4ff');
+      p.line(path('M28-26H40M40-36V-16'), 7);
+      p.face(-1, -26, 0.8, 'mad');
+    })],
+    // 風箏
+    fly: [diver((p) => {
+      p.line(path('M20-14Q38-18 40-4Q48 4 56-6'), 5);
+      form(p, 'M-40-28L-2-60L34-32L2 2Z', '#ffd36a', 7);
+      p.fill(path('M-2-57L31-32L0-28Z'), '#ff8f9f');
+      p.fill(path('M-37-28L0-28L2-1Z'), '#8fd3f7');
+      p.fill(ellipse(-2, -29, 38, 28), '#fff8e4');
+      p.face(-3, -30, 0.7, 'mad');
+    })],
+  },
+  castle: {
+    // 西洋棋士兵
+    walk: [walker('#8f6a9c', (p) => {
+      form(p, 'M-26 0Q-24-18-12-26H12Q24-18 26 0Q0 5-26 0Z', '#c9a8e0', 7);
+      p.shape(ellipse(0, -40, 46, 42), '#dcc4f0', 7);
+      p.shape(ellipse(0, -62, 13, 11), '#ffc93d', 4);
+      p.face(-2, -39, 0.78, 'mad');
+    })],
+    // 小飛龍
+    fly: [diver((p) => {
+      [-1, 1].forEach((s) => form(p, `M${s * 10}-32L${s * 34}-62L${s * 54}-42L${s * 42}-36L${s * 40}-22L${s * 12}-16Z`, '#ff9fb4', 6));
+      form(p, 'M-19-42L-22-60L-7-50ZM19-42L22-60L7-50Z', '#ffe08a', 5);
+      p.shape(ellipse(0, -26, 52, 50), '#b06fd0', 7);
+      p.fill(ellipse(0, -12, 34, 20), '#f0d4ff');
+      p.face(0, -28, 0.82, 'mad');
+    })],
+  },
 } satisfies Record<MapId, Partial<Record<ObstacleKind, Look[]>>>;

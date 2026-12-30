@@ -29,15 +29,16 @@ describe('抽角色', () => {
     expect(save.coins).toBe(1e9 - total * PRICE.one);
   });
 
-  it('十連至少一個 R 以上，且比單抽便宜', () => {
+  it('十連至少一個 R 以上，且多送一抽', () => {
     const save = rich();
     const rng = makeRng(9);
     for (let i = 0; i < 500; i++) {
       const prizes = draw(save, 'pet', 10, rng)!;
-      expect(prizes).toHaveLength(10);
+      expect(prizes).toHaveLength(11);
       expect(prizes.some((p) => p.rarity !== 'N')).toBe(true);
     }
-    expect(PRICE.ten).toBeLessThan(PRICE.one * 10);
+    expect([PRICE.one, PRICE.ten]).toEqual([100, 1000]);
+    expect(save.records.draws).toBe(5500);
   });
 
   it(`最多 ${PITY} 抽必出 SR 以上，兩台分開計算`, () => {
@@ -56,7 +57,7 @@ describe('抽角色', () => {
     const save = rich();
     draw(save, 'penguin', 10, makeRng(2));
     draw(save, 'pet', 1, makeRng(2));
-    expect(save.tickets).toBe(11);
+    expect(save.tickets).toBe(12);
     save.penguins = { bobo: 1 };
     expect(exchange(save, 'penguin', 'dragon')).toBe(false);
     save.tickets = TICKETS.SSR + 3;
@@ -91,7 +92,8 @@ describe('解鎖地圖', () => {
     expect(unlockByScore(save, 'cupcake')?.id).toBe('matcha');
     expect(unlockByScore(save, 'cupcake')).toBeNull();
     expect(save.maps).toEqual(['cupcake', 'matcha']);
-    save.best.galaxy = 1e6;
-    expect(unlockByScore(save, 'galaxy')).toBeNull();
+    const last = MAPS[MAPS.length - 1].id;
+    save.best[last] = 1e6;
+    expect(unlockByScore(save, last)).toBeNull();
   });
 });

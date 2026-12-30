@@ -35,10 +35,11 @@ describe('音樂與音效', () => {
 
   it('聲音開關會記住，刪除紀錄和匯入都不影響', () => {
     const { sound: _s, ...old } = newSave();
-    expect(parseSave(old).sound).toEqual({ music: true, sfx: true });
+    expect(parseSave(old).sound).toEqual({ music: true, sfx: true, musicVol: 0.7, sfxVol: 0.7 });
     const store = new SaveStore(null);
-    store.update((d) => { d.sound.music = false; });
-    expect(parseSave(JSON.parse(store.export())).sound).toEqual({ music: false, sfx: true });
+    store.update((d) => { Object.assign(d.sound, { music: false, sfxVol: 0.3 }); });
+    expect(parseSave(JSON.parse(store.export())).sound).toEqual({ music: false, sfx: true, musicVol: 0.7, sfxVol: 0.3 });
+    expect(parseSave({ ...newSave(), sound: { musicVol: 9, sfxVol: 'x' } }).sound).toEqual(newSave().sound);
     store.import(JSON.stringify(newSave()));
     expect(store.data.sound.music).toBe(false);
     store.reset();

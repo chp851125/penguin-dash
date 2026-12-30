@@ -24,12 +24,15 @@ const DETAIL_X = 780;
 const COLUMNS = 5;
 const GAP = { x: 10, y: 22 };
 /** 清單的可視範圍：上緣在分頁按鈕下方，往下一路到畫面底 */
-const LIST = { left: 18, right: 612, top: 80 };
+const LIST = { left: 18, right: 612, top: 128 };
 const FIRST_ROW = LIST.top + 14 + CELL.h / 2;
 
 const BACKGROUND = 0xbfe9fb;
 
 type Tab = Kind;
+type Owned = 'all' | 'yes' | 'no';
+/** say：重新整理畫面後要顯示的訊息 */
+interface Open { tab?: Tab; owned?: Owned; rarity?: Rarity | null; selected?: string; say?: string }
 const TABS: [Tab, string][] = [['penguin', '企鵝'], ['pet', '搭檔'], ['treasure', '寶物']];
 
 interface Entry { id: string; perk: Perk; image: (scene: Phaser.Scene, x: number, y: number, scale: number) => Phaser.GameObjects.Image }
@@ -53,6 +56,8 @@ export const ENTRIES: Record<Tab, Entry[]> = {
 export class CollectionScene extends Phaser.Scene {
   private tab: Tab = 'penguin';
   private selected = '';
+  private owned: Owned = 'all';
+  private rarity: Rarity | null = null;
   private refreshCoins!: () => void;
   private crumbs!: Phaser.GameObjects.Text;
   private detail!: Phaser.GameObjects.Container;
@@ -67,26 +72,52 @@ export class CollectionScene extends Phaser.Scene {
     PenguinView.preload(this);
   }
 
-  create(data: { tab?: Tab }): void {
+  create(data: Open): void {
     sound.music('title');
     this.cameras.main.setBackgroundColor(BACKGROUND);
     this.tab = data.tab ?? 'penguin';
-    const entries = ENTRIES[this.tab];
+    this.owned = data.owned ?? 'all';
+    this.rarity = data.rarity ?? null;
+    const has = (id: string): boolean => levelOf(progress.data, this.tab, id) > 0;
+    const pool = ENTRIES[this.tab];
+    const entries = pool.filter((e) => (this.owned === 'all' || has(e.id) === (this.owned === 'yes')) && (!this.rarity || e.perk.rarity === this.rarity));
     const { penguin, pet, equipped } = progress.data;
-    this.selected = { penguin, pet, treasure: equipped[0] }[this.tab] ?? entries[0].id;
+    const wanted = data.selected ?? { penguin, pet, treasure: equipped[0] }[this.tab];
+    this.selected = entries.find((e) => e.id === wanted)?.id ?? entries[0]?.id ?? '';
     this.cards.clear();
     const rowOf = (i: number): number => Math.floor(i / COLUMNS) * (CELL.h + GAP.y);
-    this.list = new ScrollList(this, { ...LIST, content: rowOf(entries.length - 1) + CELL.h + 40 });
+    this.list = new ScrollList(this, { ...LIST, content: rowOf(Math.max(0, entries.length - 1)) + CELL.h + 40 });
     entries.forEach((entry, i) => this.card(entry, 82 + (i % COLUMNS) * (CELL.w + GAP.x), FIRST_ROW + rowOf(i)));
     // 蓋住捲到分頁按鈕後面的卡片，也擋住點擊
     this.add.rectangle(COVER.x, -COVER.h, COVER.w, COVER.h + LIST.top, BACKGROUND).setOrigin(0).setInteractive();
-    this.list.show(rowOf(entries.findIndex((e) => e.id === this.selected)));
+    this.list.show(rowOf(Math.max(0, entries.findIndex((e) => e.id === this.selected))));
+    if (!entries.length) text(this, (LIST.left + LIST.right) / 2, 300, '沒有符合條件的', { size: 22, color: '#6a6fa8' });
+    this.filters(pool.filter((e) => has(e.id)).length, pool.length);
     new Button(this, 74, 42, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
-    TABS.forEach(([tab, name], i) => new Button(this, 220 + i * 130, 42, name, () => this.scene.restart({ tab }), { w: 116, h: 44, size: 20, color: tab === this.tab ? 0xff5f8a : 0x8f95c4 }));
+    TABS.forEach(([tab, name], i) => new Button(this, 220 + i * 130, 42, name, () => this.reopen({ tab, selected: undefined }), { w: 116, h: 44, size: 20, color: tab === this.tab ? 0xff5f8a : 0x8f95c4 }));
     this.refreshCoins = coinBadge(this, 34);
     this.crumbs = text(this, 632, 38, '', { size: 16, align: 'left' });
     this.detail = this.add.container(0, 0);
     this.refresh();
+    if (data.say) toast(this, data.say);
+    // 場景會記住上次的參數，用過就清掉
+    delete data.say;
+    delete data.selected;
+  }
+
+  /** 換條件或收藏有變動時重開畫面，保留目前的篩選 */
+  private reopen(change: Open = {}): void {
+    this.scene.restart({ tab: this.tab, owned: this.owned, rarity: this.rarity, selected: this.selected, ...change });
+  }
+
+  /** 篩選列：已有／未有、稀有度；再點一次稀有度就取消 */
+  private filters(have: number, total: number): void {
+    const chip = (x: number, w: number, label: string, on: boolean, color: number, change: Open): Button =>
+      new Button(this, x, 98, label, () => this.reopen(change), { w, h: 34, size: 16, color: on ? color : 0xb9bfdc });
+    ([['all', '全部'], ['yes', `已有 ${have}`], ['no', `未有 ${total - have}`]] as const).forEach(([owned, label], i) =>
+      chip(68 + i * 98, 86, label, this.owned === owned, 0xff5f8a, { owned }));
+    (Object.keys(RARITY_COLOR) as Rarity[]).forEach((rarity, i) =>
+      chip(362 + i * 72, 60, rarity, this.rarity === rarity, RARITY_COLOR[rarity], { rarity: this.rarity === rarity ? null : rarity }));
   }
 
   private card({ id, perk, image }: Entry, x: number, y: number): void {
@@ -169,7 +200,8 @@ export class CollectionScene extends Phaser.Scene {
         let ok = false;
         progress.update((d) => { ok = buyTreasure(d, treasure); });
         sound.play(ok ? 'upgrade' : 'error');
-        toast(this, ok ? `獲得${name}！` : '金幣不夠，再去跑幾場吧！');
+        if (ok) this.reopen({ say: `獲得${name}！` });
+        else toast(this, '金幣不夠，再去跑幾場吧！');
       })];
     }
     const machine = this.tab;
@@ -193,8 +225,7 @@ export class CollectionScene extends Phaser.Scene {
       let ok = false;
       progress.update((d) => { ok = exchange(d, machine, id); });
       sound.play(ok ? 'rare' : 'error');
-      if (ok) toast(this, `獲得${name}！`);
-      this.refresh();
+      if (ok) this.reopen({ say: `獲得${name}！` });
     });
   }
 

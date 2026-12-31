@@ -7,8 +7,9 @@ import type { SfxId } from '../audio/sfx';
 import { sound } from '../audio/sound';
 import { C, ellipse } from '../art/Pen';
 import { bakeFaint, bakeSkin, releaseSkins, SKINS, type Skin } from '../art/skins';
-import { COVER, GAME_WIDTH, GROUND_Y, PLAYER_X } from '../config';
-import { pace, view } from '../screen';
+import { GAME_WIDTH, GROUND_Y, PLAYER_X, STAGE } from '../config';
+import { aimStage, followHead, onScreen, pace, resetStage, stage, view } from '../screen';
+import { GRAVITY, STAND_BOX } from '../core/body';
 import { statsFor } from '../core/loadout';
 import { claimable, RunLog } from '../core/achievements';
 import { MEDALS, medalLevel } from '../core/medals';
@@ -79,6 +80,8 @@ export class GameScene extends Phaser.Scene {
   private dark: Phaser.GameObjects.Image | null = null;
   /** 目前畫出來的大小，會平滑追上模擬的大小 */
   private shown = 1;
+  /** 最後一次站著的高度 */
+  private floor = 0;
 
   constructor() {
     super('Game');
@@ -99,7 +102,18 @@ export class GameScene extends Phaser.Scene {
     releaseSkins(this, [SKINS[penguin], ...(this.relaySkin ? [this.relaySkin] : [])]);
     bake(this, 'spark', { w: 16, h: 16, ox: 8, oy: 8, draw: (p) => p.fill(ellipse(0, 0, 14, 14), C.white) });
     this.prepare([penguin, relay, pet]);
-    this.map = new MapView(this, this.mapDef.id);
+    resetStage();
+    const ui = this.cameras.add();
+    aimStage(this.game, this.cameras.main, ui);
+    // 畫面每次要畫之前才對準鏡頭，暫停時改變視窗大小也不會跑掉
+    const frame = (): void => {
+      const { main } = this.cameras;
+      aimStage(this.game, main, ui);
+      // 資訊列和視窗只給 ui 鏡頭拍，其餘只給主鏡頭拍
+      this.children.list.forEach((o) => { o.cameraFilter = (o as unknown as { depth: number }).depth >= DEPTH.hud ? main.id : ui.id; });
+    };
+    this.events.on(Phaser.Scenes.Events.PRE_RENDER, frame);
+    this.map = new MapView(this, this.mapDef.id, stage);
     this.world = new WorldView(this, this.mapDef.id);
     this.shift = new SceneShift(this, this.map, this.world, this.mapDef);
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 8, 88, 13, 0x2c2f63, 0.16).setDepth(DEPTH.shadow);
@@ -115,7 +129,7 @@ export class GameScene extends Phaser.Scene {
       tint: [0xff5f8a, 0xffcf3a, 0x35cdb0, 0xa98bff], emitting: false,
     }).setDepth(DEPTH.fx);
     this.lines = this.add.graphics().setDepth(DEPTH.fx);
-    this.bonusSky = this.add.rectangle(COVER.x, COVER.y, COVER.w, COVER.h * 2, 0x7a5cff, 0).setOrigin(0).setDepth(DEPTH.pit - 1);
+    this.bonusSky = this.add.rectangle(STAGE.x, STAGE.y, STAGE.w, STAGE.h * 2, 0x7a5cff, 0).setOrigin(0).setDepth(DEPTH.pit - 1);
     this.dark = this.mapDef.trial?.dark ? this.darkness() : null;
     this.shown = 1;
     this.pauseButton = new Button(this, GAME_WIDTH - 40, 40, 'II', () => this.pause(), { w: 46, h: 42, size: 20, color: 0x6fc8f2 }).setDepth(DEPTH.hud);
@@ -135,6 +149,7 @@ export class GameScene extends Phaser.Scene {
     const portrait = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
     portrait.addEventListener('change', pause);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.PRE_RENDER, frame);
       this.game.events.off(Phaser.Core.Events.BLUR, pause);
       this.game.events.off(Phaser.Core.Events.HIDDEN, pause);
       portrait.removeEventListener('change', pause);
@@ -142,17 +157,23 @@ export class GameScene extends Phaser.Scene {
     this.controls = new Controls(this);
     this.controls.hint();
     this.spin = 0;
+    this.floor = 0;
   }
 
   update(_time: number, delta: number): void {
     const dt = Math.min(delta, 100) / 1000;
-    if (this.ended) this.pet?.rest(this.penguin.y, dt);
+    if (this.ended) {
+      this.pet?.rest(this.penguin.y, dt);
+      followHead(0, dt);
+      this.map.scrollTo(this.sim.viewX);
+    }
     if (this.pauseBox || this.ended) return;
     pace(this.game.loop.rawDelta);
     this.sim.advance(dt, this.controls.take());
     this.log.watch(this.sim);
     this.sim.events.forEach((e) => this.react(e));
     this.spin = Math.max(0, this.spin - dt);
+    this.look(dt);
     this.map.scrollTo(this.sim.viewX, dt);
     this.shift.update(this.sim);
     this.world.sync(this.sim);
@@ -167,6 +188,15 @@ export class GameScene extends Phaser.Scene {
     this.hud.setStars(this.sim.stars, STARS_NEEDED);
     this.hud.setSkill(this.sim.skills.progress, this.sim.skills.active > 0);
     this.hud.setPowers(this.powers());
+  }
+
+  /** 鏡頭跟著企鵝往上：看這一跳最高會到哪裡，站在高處時也先留好下一跳的空間 */
+  private look(dt: number): void {
+    const { body, bonus, size } = this.sim;
+    if (body.grounded) this.floor = body.h;
+    const peak = body.h + (body.v > 0 && bonus <= 0 ? body.v ** 2 / (2 * GRAVITY) : 0);
+    followHead(Math.max(peak, bonus > 0 ? 0 : this.floor + 110) + STAND_BOX.height * size, dt);
+    this.hud.fade(onScreen(GROUND_Y - body.h - STAND_BOX.height * size) < 125, dt);
   }
 
   /** 這場會用到的造型先畫好。跑到一半才畫（換手、發動技能、倒下）會頓一下 */
@@ -304,7 +334,7 @@ export class GameScene extends Phaser.Scene {
 
   /** 企鵝旁邊往上飄的字 */
   private pop(message: string, y: number, color: string, x = PLAYER_X + 30): void {
-    const t = text(this, x, y - 30 - this.pops * 26, message, { size: 22, color, stroke: 5 }).setDepth(DEPTH.fx);
+    const t = text(this, x, y - 30 - this.pops * 26, message, { size: 25, color, stroke: 6 }).setDepth(DEPTH.fx);
     this.pops += 1;
     this.tweens.add({ targets: t, y: t.y - 60, alpha: { from: 1, to: 0 }, duration: 900, ease: 'Quad.easeOut', onComplete: () => {
       this.pops -= 1;
@@ -429,7 +459,7 @@ export class GameScene extends Phaser.Scene {
       this.bubble.setVisible(false);
       this.shadow.setVisible(false);
       this.penguin.setPose('hurt').setAlpha(1);
-      this.tweens.add({ targets: this.penguin, y: GROUND_Y + view.height, duration: 700, ease: 'Quad.easeIn' });
+      this.tweens.add({ targets: this.penguin, y: GROUND_Y + stage.height, duration: 700, ease: 'Quad.easeIn' });
       return;
     }
     const { x, body } = sim;
@@ -496,10 +526,10 @@ export class GameScene extends Phaser.Scene {
   private darkness(): Phaser.GameObjects.Image {
     const shrink = 4;
     if (!this.textures.exists('darkness')) {
-      const tex = this.textures.createCanvas('darkness', COVER.w / shrink, (COVER.h * 1.5) / shrink);
+      const tex = this.textures.createCanvas('darkness', STAGE.w / shrink, (STAGE.h * 1.5) / shrink);
       if (!tex) throw new Error('無法建立黑幕貼圖');
       const ctx = tex.getContext();
-      const [x, y] = [(PLAYER_X + 130 - COVER.x) / shrink, (GROUND_Y - 80 - COVER.y) / shrink];
+      const [x, y] = [(PLAYER_X + 130 - STAGE.x) / shrink, (GROUND_Y - 80 - STAGE.y) / shrink];
       const g = ctx.createRadialGradient(x, y, 230 / shrink, x, y, 560 / shrink);
       g.addColorStop(0, 'rgba(20,18,56,0)');
       g.addColorStop(1, 'rgba(20,18,56,0.9)');
@@ -507,7 +537,7 @@ export class GameScene extends Phaser.Scene {
       ctx.fillRect(0, 0, tex.width, tex.height);
       tex.refresh();
     }
-    return this.add.image(COVER.x, COVER.y, 'darkness').setOrigin(0).setScale(shrink).setDepth(DEPTH.fx + 1).setAlpha(0);
+    return this.add.image(STAGE.x, STAGE.y, 'darkness').setOrigin(0).setScale(shrink).setDepth(DEPTH.fx + 1).setAlpha(0);
   }
 
   /** 衝刺速度線、磁鐵光圈、獎勵時間的天空、暗關 */
@@ -518,7 +548,7 @@ export class GameScene extends Phaser.Scene {
     if (dash > 0 || bonus > 0) {
       g.lineStyle(4, 0xffffff, 0.7);
       for (let i = 0; i < 9; i++) {
-        const px = view.right + 200 - ((x * 1.6 + i * 317) % (view.width + 400));
+        const px = stage.right + 200 - ((x * 1.6 + i * 317) % (stage.width + 400));
         const py = 90 + ((i * 83) % 320);
         g.lineBetween(px, py, px + 90, py);
       }

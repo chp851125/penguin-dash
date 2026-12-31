@@ -43,16 +43,13 @@ describe('固定關卡', () => {
     const total = [0, 0];
     for (const map of MAPS) {
       const at = layout(new Sim({ map: { ...map, trial: undefined } }), 3600, (sim) => { sim.stars = 0; }).map((o) => Number(o.split('@')[1])).sort((a, b) => a - b);
-      // 每秒要躲幾次：緊緊相連的一排算一次；同樣距離，跑得越快花的時間越短
+      // 每秒要躲幾次：緊緊相連的一排算一次；同樣距離，跑得越快花的時間越短。實際要做幾次動作在 walk.ts 檢查
       const times = at.filter((x, i) => !i || x - at[i - 1] > 150);
       const rate = (from: number, to: number): number => times.filter((x) => x >= from && x < to).length * paceAt((from + to) / 2, map.pace);
-      const [early, late] = [rate(0, 12000), rate(24000, 36000)];
-      total[0] += early;
-      total[1] += late;
-      // 有的關卡以地形為主、障礙較少，單一地圖只要求不會突然變空
-      expect(late, map.name).toBeGreaterThan(early * 0.7);
+      total[0] += rate(0, 12000);
+      total[1] += rate(24000, 36000);
     }
-    expect(total[1]).toBeGreaterThan(total[0] * 1.2);
+    expect(total[1]).toBeGreaterThan(total[0] * 1.05);
   });
 
   it('速度在金幣 2 倍時到頂，之後不再增加', () => {

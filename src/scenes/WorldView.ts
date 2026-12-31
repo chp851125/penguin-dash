@@ -6,7 +6,7 @@ import { ellipse, path, rect, star } from '../art/Pen';
 import { PROPS, type PropKey } from '../art/props';
 import { SKILL_TREATS } from '../art/skillArt';
 import { GAME_HEIGHT, GROUND_Y, PLAYER_X } from '../config';
-import { view } from '../screen';
+import { stage } from '../screen';
 import type { MapId } from '../core/maps';
 import { obstacleLift, obstacleShift, OBSTACLE_BOX, platformLift, POP_DEPTH, swingAngle, type ObstacleKind } from '../core/obstacles';
 import type { ItemKind } from '../core/items';
@@ -138,13 +138,13 @@ export class WorldView {
     const seen = new Set<number>();
     const now = sim.viewX;
     const screenX = (x: number): number => PLAYER_X + x - now;
-    const near = (x: number, margin = 160): boolean => screenX(x) < view.right + margin;
+    const near = (x: number, margin = 160): boolean => screenX(x) < stage.right + margin;
     for (const p of sim.pits) {
       if (!near(p.x)) continue;
       seen.add(p.id);
       const id = sim.sceneAt(p.x);
       const { pit } = this.kit(id);
-      this.slice(p.id, mapKey(id, 'pit'), pit, p.w + 12, PIT_EDGE, DEPTH.pit, pit.h + Math.max(0, view.height - GAME_HEIGHT)).setPosition(screenX(p.x) - 6, GROUND_Y - 8);
+      this.slice(p.id, mapKey(id, 'pit'), pit, p.w + 12, PIT_EDGE, DEPTH.pit, pit.h + Math.max(0, stage.top + stage.height - GAME_HEIGHT)).setPosition(screenX(p.x) - 6, GROUND_Y - 8);
     }
     for (const p of sim.platforms) {
       if (!near(p.x)) continue;

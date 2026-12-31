@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MAPS } from '../src/core/maps';
+import { MAPS, zoneAt } from '../src/core/maps';
 import { medalCount, medalLevel } from '../src/core/medals';
 import { PATTERNS } from '../src/core/patterns';
 import { newSave } from '../src/core/save';
 import { RICH_MAX, coinRateAt, Sim } from '../src/core/sim';
 import { block, emptySim, give, has, run } from './arena';
+import { skipRoutes } from './layout';
 
 describe('地圖', () => {
   it('共 30 張，名稱、片段偏好、難的路段都不同', () => {
@@ -15,11 +16,13 @@ describe('地圖', () => {
     expect(new Set(MAPS.map(({ trial: t }) => JSON.stringify([t!.tags, t!.first, t!.every, t!.seconds]))).size).toBe(30);
   });
 
-  it('段落順序每張都不同，整片食物、多條路、浮動平台、道具牆都會出現；越後面起跑越快', () => {
-    expect(new Set(MAPS.map((m) => m.flow)).size).toBe(30);
+  it('一趟會換好幾個場景，相鄰兩關的場景和地形都不同；越後面起跑越快', () => {
+    expect(new Set(MAPS.map((m) => JSON.stringify([m.styles, m.via]))).size).toBe(30);
     MAPS.forEach((m, i) => {
-      expect(m.flow, m.name).toMatch(/^[rflig]+$/);
-      expect([...new Set(m.flow)].length, m.name).toBeGreaterThan(3);
+      const zones = Array.from({ length: 14 }, (_, n) => zoneAt(m, n));
+      expect(zones[0].scene).toBe(m.id);
+      expect(new Set(zones.slice(0, 6).map((z) => z.scene)).size, m.name).toBe(5);
+      zones.slice(1).forEach((z, n) => expect(z.scene !== zones[n].scene && z.style !== zones[n].style, `${m.name} ${n + 1}`).toBe(true));
       const sim = new Sim({ map: m });
       if (i) expect(sim.speed, m.name).toBeGreaterThan(new Sim({ map: MAPS[i - 1] }).speed);
     });
@@ -43,7 +46,7 @@ describe('地圖', () => {
       const prepare = sim['prepare'].bind(sim);
       let late = 0;
       sim['prepare'] = (tries) => {
-        if (tries === Infinity && sim.x > 0 && !sim['plan']?.route) late += 1;
+        if (tries === Infinity && sim.x > 0 && !sim['plan']?.routes) late += 1;
         prepare(tries);
       };
       while (sim.x < 45000) {
@@ -64,7 +67,7 @@ describe('地圖', () => {
 
   it('難的路段每次至少跑 10 秒，中間有平常的路段，沒有提示也沒有獎勵', () => {
     for (const map of MAPS) {
-      const sim = new Sim({ map });
+      const sim = skipRoutes(new Sim({ map }));
       const spans: number[] = [];
       const gaps: number[] = [];
       let since = 0;

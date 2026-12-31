@@ -22,6 +22,7 @@ import { isSnack } from '../core/skills';
 import { progress } from '../progress';
 import { Controls } from './Controls';
 import { MapView } from './MapView';
+import { SceneShift } from './SceneShift';
 import { PetView } from './PetView';
 import { Button, dialog, text, volumeRow } from './ui';
 import { DEPTH, WorldView } from './WorldView';
@@ -51,6 +52,7 @@ export class GameScene extends Phaser.Scene {
   private map!: MapView;
   private mapDef!: MapDef;
   private world!: WorldView;
+  private shift!: SceneShift;
   private controls!: Controls;
   private penguin!: PenguinView;
   private shadow!: Phaser.GameObjects.Ellipse;
@@ -99,6 +101,7 @@ export class GameScene extends Phaser.Scene {
     this.prepare([penguin, relay, pet]);
     this.map = new MapView(this, this.mapDef.id);
     this.world = new WorldView(this, this.mapDef.id);
+    this.shift = new SceneShift(this, this.map, this.world, this.mapDef);
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 8, 88, 13, 0x2c2f63, 0.16).setDepth(DEPTH.shadow);
     this.penguin = this.addPenguin(SKINS[penguin]);
     this.pet = pet && new PetView(this, pet, PLAYER_X - 92, GROUND_Y, DEPTH.shadow);
@@ -150,7 +153,8 @@ export class GameScene extends Phaser.Scene {
     this.log.watch(this.sim);
     this.sim.events.forEach((e) => this.react(e));
     this.spin = Math.max(0, this.spin - dt);
-    this.map.scrollTo(this.sim.viewX);
+    this.map.scrollTo(this.sim.viewX, dt);
+    this.shift.update(this.sim);
     this.world.sync(this.sim);
     this.syncPenguin(dt);
     this.syncEffects(dt);

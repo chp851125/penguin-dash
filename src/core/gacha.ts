@@ -10,8 +10,6 @@ export const ODDS: Record<Rarity, number> = { N: 0.6, R: 0.27, SR: 0.1, SSR: 0.0
 export const CRUMBS: Record<Rarity, number> = { N: 5, R: 15, SR: 40, SSR: 100 };
 /** 用票券換一個指定的夥伴要幾張 */
 export const TICKETS: Record<Rarity, number> = { N: 8, R: 20, SR: 50, SSR: 100 };
-/** 連續這麼多抽沒有 SR 以上，最後一抽必為 SR 以上 */
-export const PITY = 30;
 /** 連續這麼多抽沒有 SSR，最後一抽必為 SSR */
 export const SSR_PITY = 100;
 
@@ -23,15 +21,14 @@ const POOL: Record<Machine, [string, Perk][]> = {
 
 export interface Prize { id: string; rarity: Rarity; isNew: boolean; crumbs: number }
 
-/** 依機率抽稀有度；floor 為保底的最低稀有度 */
-function rollRarity(rng: Rng, floor: Rarity): Rarity {
-  const list = ORDER.slice(ORDER.indexOf(floor));
-  let r = rng() * list.reduce((sum, rarity) => sum + ODDS[rarity], 0);
-  for (const rarity of list) {
+/** 依機率抽稀有度 */
+function rollRarity(rng: Rng): Rarity {
+  let r = rng();
+  for (const rarity of ORDER) {
     r -= ODDS[rarity];
     if (r < 0) return rarity;
   }
-  return list[list.length - 1];
+  return 'SSR';
 }
 
 /** 扣金幣並抽獎，直接改寫存檔。金幣不足時回傳 null 且不更動 */
@@ -44,13 +41,9 @@ export function draw(save: SaveData, machine: Machine, count: 1 | 10, rng: Rng):
   const owned: Record<string, number | undefined> = machine === 'penguin' ? save.penguins : save.pets;
   const prizes: Prize[] = [];
   for (let i = 0; i < count; i++) {
-    save.pity[machine] += 1;
     save.ssrPity[machine] += 1;
-    // 十連到最後一抽還沒有 SR 以上，就由它保底
-    const due = count === 10 && i === count - 1 && !prizes.some((p) => p.rarity === 'SR' || p.rarity === 'SSR');
-    const floor: Rarity = save.ssrPity[machine] >= SSR_PITY ? 'SSR' : due || save.pity[machine] >= PITY ? 'SR' : 'N';
-    const rarity = rollRarity(rng, floor);
-    if (rarity === 'SR' || rarity === 'SSR') save.pity[machine] = 0;
+    const rolled = rollRarity(rng);
+    const rarity = save.ssrPity[machine] >= SSR_PITY ? 'SSR' : rolled;
     if (rarity === 'SSR') save.ssrPity[machine] = 0;
     const [id] = pick(rng, POOL[machine].filter(([, perk]) => perk.rarity === rarity));
     const isNew = !owned[id];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CRUMBS, draw, exchange, ODDS, PITY, PRICE, SSR_PITY, TICKETS } from '../src/core/gacha';
+import { CRUMBS, draw, exchange, ODDS, PRICE, SSR_PITY, TICKETS } from '../src/core/gacha';
 import { MAPS, unlockByScore } from '../src/core/maps';
 import { PENGUIN_IDS } from '../src/core/penguins';
 import { makeRng } from '../src/core/rng';
@@ -22,7 +22,6 @@ describe('抽角色', () => {
     const count = { N: 0, R: 0, SR: 0, SSR: 0 };
     const total = 20000;
     for (let i = 0; i < total; i++) {
-      save.pity.penguin = 0;
       save.ssrPity.penguin = 0;
       count[draw(save, 'penguin', 1, rng)![0].rarity] += 1;
     }
@@ -30,14 +29,20 @@ describe('抽角色', () => {
     expect(save.coins).toBe(1e9 - total * PRICE.one);
   });
 
-  it('十連固定 10 抽，至少一個 SR 以上', () => {
+  it('十連固定 10 抽，沒有 SR 保底，SR 以上的比例和單抽相同', () => {
     const save = rich();
     const rng = makeRng(9);
+    let good = 0;
+    let dry = 0;
     for (let i = 0; i < 500; i++) {
       const prizes = draw(save, 'pet', 10, rng)!;
       expect(prizes).toHaveLength(10);
-      expect(prizes.some((p) => p.rarity === 'SR' || p.rarity === 'SSR')).toBe(true);
+      good += prizes.filter((p) => p.rarity === 'SR' || p.rarity === 'SSR').length;
+      if (!prizes.some((p) => p.rarity === 'SR' || p.rarity === 'SSR')) dry += 1;
     }
+    expect(dry).toBeGreaterThan(0);
+    // SSR 保底會讓比例略高於公告
+    expect(good / 5000).toBeCloseTo(ODDS.SR + ODDS.SSR, 1);
     expect([PRICE.one, PRICE.ten]).toEqual([100, 1000]);
     expect(save.records.draws).toBe(5000);
   });
@@ -75,18 +80,6 @@ describe('抽角色', () => {
     const { ssrPity: _p, ...old } = newSave();
     expect(parseSave(old).ssrPity).toEqual({ penguin: 0, pet: 0 });
     expect(() => parseSave({ ...newSave(), ssrPity: { penguin: -1, pet: 0 } })).toThrow();
-  });
-
-  it(`最多 ${PITY} 抽必出 SR 以上，兩台分開計算`, () => {
-    const save = rich();
-    const rng = makeRng(3);
-    let dry = 0;
-    for (let i = 0; i < 5000; i++) {
-      const [p] = draw(save, 'penguin', 1, rng)!;
-      dry = p.rarity === 'SR' || p.rarity === 'SSR' ? 0 : dry + 1;
-      expect(dry).toBeLessThan(PITY);
-    }
-    expect(save.pity.pet).toBe(0);
   });
 
   it('每抽一次得一張票券，可以換指定的夥伴', () => {

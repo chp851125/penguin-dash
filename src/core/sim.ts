@@ -3,8 +3,9 @@ import { ITEM, POWERS, type ItemKind } from './items';
 import { mapSeed, type MapDef } from './maps';
 import type { PenguinId } from './penguins';
 import { obstacleBox, obstacleShift, type ObstacleKind } from './obstacles';
-import { FIRST_STACK, PATTERNS, REST, trailPoints, type Pattern } from './patterns';
+import { FIRST_STACK, PATTERNS, REST, type Pattern } from './patterns';
 import { makeRng, pick, pickWeighted, type Rng } from './rng';
+import { findRoute, routeHeight, snackLine } from './route';
 import { Skills } from './skills';
 import { BASE_STATS, type Stats } from './stats';
 
@@ -30,10 +31,15 @@ const MINI_HEAL = 8;
 const HEART_SCORE = 400;
 /** 里程回復的間隔（px） */
 const WALK_GAP = 5000;
+/** 點心的間距，以及跳躍、滑行前後多鋪多長（基礎速度下的 px） */
+const SNACK_GAP = 44;
+const SNACK_LEAD = 30;
+/** 特殊道具比同一處的點心高多少 */
+const SLOT_RISE = 24;
 /** 每跑這麼遠，路上金幣的價值就再加一級 */
 const RICH_GAP = 3000;
 const RICH_STEP = 0.1;
-export const RICH_MAX = 3;
+export const RICH_MAX = 2;
 /** 體力每秒減少的量，以及每過一秒再多減多少 */
 const DRAIN = 1.9;
 const DRAIN_GROW = 0.024;
@@ -131,8 +137,6 @@ export class Sim {
   /** 最後一步的位移，給畫面補間用 */
   private readonly last = { dx: 0, dh: 0 };
   private trailCount = 0;
-  /** 上一段點心排到哪裡。片段接得很近時，後一段不會疊上去 */
-  private trailEnd = 0;
   /** 最近排好的難路段（還在排時 to 是預定的終點），以及下一段的位置 */
   private trials: { from: number; to: number }[] = [];
   private trialAt: number;
@@ -587,28 +591,30 @@ export class Sim {
   }
 
   private place(p: Pattern, at: number, stretch: number, skip: boolean): void {
+    const obstacles = p.obstacles?.map(([kind, x, up]) => ({ kind, x: at + x * stretch, up })) ?? [];
+    const pits = p.pits?.map(([x, w]) => ({ x: at + x * stretch, w: w * stretch })) ?? [];
+    const platforms = p.platforms?.map(([x, h, w]) => ({ x: at + x * stretch, h, w: w * stretch })) ?? [];
+    const route = findRoute({ from: at, to: at + p.len * stretch, stretch, obstacles, pits, platforms }) ?? [];
+    const snacks = snackLine(route, SNACK_GAP * stretch, SNACK_LEAD * stretch);
     if (skip) {
-      this.trailCount += p.trails?.reduce((n, t) => n + t[3], 0) ?? 0;
+      this.trailCount += snacks.length;
       if (p.slot && this.slotItem(at) === 'soda') this.skippedSoda = true;
       return;
     }
-    p.obstacles?.forEach(([kind, x, up]) => this.obstacles.push({ id: this.nextId++, kind, x: at + x * stretch, stretch, broken: false, up }));
-    const from = this.trailEnd + 30;
-    p.trails?.forEach((trail) => trailPoints(trail).forEach(({ x, h }) => {
+    obstacles.forEach((o) => this.obstacles.push({ ...o, id: this.nextId++, stretch, broken: false }));
+    snacks.forEach(({ x, h }) => {
       // 每 5 顆放 1 枚金幣，每 23 顆放 1 顆大軟糖
       const n = ++this.trailCount;
       const kind: ItemKind = n % 23 === 0 ? 'bigJelly' : n % 61 === 0 ? 'bigCoin' : n % 5 === 0 ? 'coin' : this.skills.id === 'strawberry' ? 'special' : 'jelly';
-      const px = at + x * stretch;
-      if (px < from) return;
-      this.trailEnd = Math.max(this.trailEnd, px);
-      this.addItem(kind, px, h);
-    }));
+      this.addItem(kind, x, h);
+    });
     if (p.slot) {
       const kind = this.slotItem(at);
-      if (kind) this.addItem(kind, at + p.slot[0] * stretch, p.slot[1]);
+      const x = at + p.slot * stretch;
+      if (kind) this.addItem(kind, x, routeHeight(route, x) + SLOT_RISE);
     }
-    p.pits?.forEach(([x, w]) => this.pits.push({ id: this.nextId++, x: at + x * stretch, w: w * stretch }));
-    p.platforms?.forEach(([x, h, w]) => this.platforms.push({ id: this.nextId++, x: at + x * stretch, h, w: w * stretch }));
+    pits.forEach((pit) => this.pits.push({ ...pit, id: this.nextId++ }));
+    platforms.forEach((platform) => this.platforms.push({ ...platform, id: this.nextId++ }));
   }
 
   /** 決定片段的特殊道具位置要放什麼。間隔以秒計，換算成當時速度下的距離 */

@@ -45,7 +45,7 @@ export class TitleScene extends Phaser.Scene {
       this.scene.start('MapSelect');
     };
     new Button(this, GAME_WIDTH / 2, 484, '開始遊戲', start, { w: 220, h: 56, size: 26 });
-    new Button(this, GAME_WIDTH / 2 - 230, 484, '收藏與升級', () => this.scene.start('Collection'), { w: 170, h: 52, color: 0x35cdb0 });
+    new Button(this, GAME_WIDTH / 2 - 230, 484, '收藏與升級', () => this.scene.start('Collection', {}), { w: 170, h: 52, color: 0x35cdb0 });
     new Button(this, GAME_WIDTH / 2 + 230, 484, '扭蛋機', () => this.scene.start('Gacha'), { w: 170, h: 52, color: 0xffa032 });
     new Button(this, GAME_WIDTH - 70, 40, '設定', () => this.scene.start('Settings'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
     new Button(this, GAME_WIDTH - 194, 40, '成就', () => this.scene.start('Achievement'), { w: 118, h: 44, size: 19, color: 0xa98bff });

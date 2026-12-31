@@ -39,13 +39,20 @@ describe('固定關卡', () => {
     }
   });
 
-  it('每張地圖的平常路段都是越後面障礙越密', () => {
+  it('越後面要躲的越多', () => {
+    const total = [0, 0];
     for (const map of MAPS) {
-      const at = layout(new Sim({ map: { ...map, trial: undefined } }), 3600, (sim) => { sim.stars = 0; }).map((o) => Number(o.split('@')[1]));
-      // 每秒遇到的數量：同樣距離，跑得越快花的時間越短
-      const rate = (from: number, to: number): number => at.filter((x) => x >= from && x < to).length * paceAt((from + to) / 2);
-      expect(rate(24000, 36000), map.name).toBeGreaterThan(rate(0, 6000) * 1.1);
+      const at = layout(new Sim({ map: { ...map, trial: undefined } }), 3600, (sim) => { sim.stars = 0; }).map((o) => Number(o.split('@')[1])).sort((a, b) => a - b);
+      // 每秒要躲幾次：緊緊相連的一排算一次；同樣距離，跑得越快花的時間越短
+      const times = at.filter((x, i) => !i || x - at[i - 1] > 150);
+      const rate = (from: number, to: number): number => times.filter((x) => x >= from && x < to).length * paceAt((from + to) / 2, map.pace);
+      const [early, late] = [rate(0, 12000), rate(24000, 36000)];
+      total[0] += early;
+      total[1] += late;
+      // 有的關卡以地形為主、障礙較少，單一地圖只要求不會突然變空
+      expect(late, map.name).toBeGreaterThan(early * 0.7);
     }
+    expect(total[1]).toBeGreaterThan(total[0] * 1.2);
   });
 
   it('速度在金幣 2 倍時到頂，之後不再增加', () => {

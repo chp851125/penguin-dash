@@ -32,7 +32,7 @@ export class Controls {
     if (scene.input.manager.pointersTotal < 4) scene.input.addPointer(4 - scene.input.manager.pointersTotal);
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer, over: unknown[]) => {
       if (over.length) return;
-      if (p.worldX > GAME_WIDTH / 2) this.slidePointers.add(p.id);
+      if (p.x > scene.scale.width / 2) this.slidePointers.add(p.id);
       else {
         this.jumpQueued = true;
         this.jumpPointers.add(p.id);

@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from './config';
+import { GAME_HEIGHT, GAME_WIDTH, GROUND_Y } from './config';
 import { Quality } from './core/quality';
 
 /** 畫布解析度上限（相對 960x540），避免 4K 螢幕太吃力 */
@@ -22,7 +22,50 @@ const MAX_VIEW = { w: 1920, h: 960 };
  * 目前看得到的範圍（場景座標）。960x540 是一定看得到的部分，
  * 視窗比 16:9 寬時往左右多看一點，比 16:9 高時往下多看一點，畫面就能鋪滿。
  */
-export const view = { left: 0, right: GAME_WIDTH, width: GAME_WIDTH, height: GAME_HEIGHT, inset: 0 };
+export const view = { left: 0, right: GAME_WIDTH, top: 0, width: GAME_WIDTH, height: GAME_HEIGHT, inset: 0 };
+
+/** 跑步時鏡頭拉遠到這個倍率：看得到更前面，也放得下高處的平台。介面不縮小 */
+const STAGE_ZOOM = 0.85;
+/** 鏡頭最多往上移多少，再多就看不到地面 */
+const MAX_LIFT = 110;
+/** 企鵝頭頂和畫面上緣至少留這麼多，才不會被資訊列蓋住 */
+const HEAD_ROOM = 150;
+
+/** 跑步場景看得到的範圍（場景座標），會跟著企鵝上下移動 */
+export const stage = { left: 0, right: GAME_WIDTH, top: 0, width: GAME_WIDTH, height: GAME_HEIGHT };
+/** 鏡頭目前往上移多少，以及移動速度 */
+const lift = { now: 0, speed: 0 };
+
+export function resetStage(): void {
+  Object.assign(lift, { now: 0, speed: 0 });
+}
+
+/** head：企鵝頭頂接下來最高會到離地多高。鏡頭慢慢加速、慢慢停下，畫面不會一跳就跟著晃 */
+export function followHead(head: number, dt: number): void {
+  const room = GROUND_Y - restTop();
+  const target = Math.min(MAX_LIFT, Math.max(0, head + HEAD_ROOM - room));
+  const [rate, step] = [7, Math.min(dt, 0.05)];
+  lift.speed += (rate * rate * (target - lift.now) - 2 * rate * lift.speed) * step;
+  lift.now += lift.speed * step;
+}
+
+/** 地面離畫面下緣和原本一樣；視窗比較高時，多出來的一半給天空 */
+const restTop = (): number => GAME_HEIGHT - GAME_HEIGHT / STAGE_ZOOM - (view.height - GAME_HEIGHT) / STAGE_ZOOM / 2;
+
+/** 兩個鏡頭：world 拍跑步的畫面，ui 拍資訊列和視窗 */
+export function aimStage(game: Phaser.Game, world: Phaser.Cameras.Scene2D.Camera, ui: Phaser.Cameras.Scene2D.Camera): void {
+  const { width, height } = game.scale.gameSize;
+  const k = width / view.width;
+  stage.left = view.left;
+  stage.width = view.width / STAGE_ZOOM;
+  stage.right = stage.left + stage.width;
+  stage.height = view.height / STAGE_ZOOM;
+  stage.top = restTop() - lift.now;
+  world.setOrigin(0, 0).setZoom(k * STAGE_ZOOM).setScroll(stage.left, stage.top);
+  ui.setSize(width, height).setOrigin(0, 0).setZoom(k).setScroll(view.left, 0);
+}
+/** 場景座標的 y 在畫面上（介面座標）的位置 */
+export const onScreen = (y: number): number => (y - stage.top) * STAGE_ZOOM;
 
 const quality = new Quality();
 
@@ -49,6 +92,7 @@ export function measure(): { width: number; height: number } {
 
 /** 有地面的場景貼齊上緣，多出來的高度是地底；選單則上下置中 */
 const GROUNDED = ['Title', 'Game', 'ArtPreview'];
+export const sceneTop = (scene: Phaser.Scene): number => (GROUNDED.includes(scene.sys.settings.key) ? 0 : (GAME_HEIGHT - view.height) / 2);
 
 /**
  * 場景仍用 960x540 的座標，由鏡頭放大到實際解析度並對準 view。
@@ -56,8 +100,7 @@ const GROUNDED = ['Title', 'Game', 'ArtPreview'];
  */
 export function sharpen(game: Phaser.Game): void {
   const aim = (scene: Phaser.Scene): void => {
-    const top = GROUNDED.includes(scene.sys.settings.key) ? 0 : (GAME_HEIGHT - view.height) / 2;
-    scene.cameras?.main?.setOrigin(0, 0).setZoom(game.scale.gameSize.width / view.width).setScroll(view.left, top);
+    scene.cameras?.main?.setOrigin(0, 0).setZoom(game.scale.gameSize.width / view.width).setScroll(view.left, sceneTop(scene));
   };
   const resize = (): void => {
     const { width, height } = measure();

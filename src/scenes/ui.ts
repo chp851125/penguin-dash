@@ -5,7 +5,7 @@ import { ITEMS } from '../art/props';
 import { sound } from '../audio/sound';
 import { COVER, FONT_FAMILY, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { progress } from '../progress';
-import { view } from '../screen';
+import { sceneTop, view } from '../screen';
 
 export interface TextOptions { size?: number; color?: string; stroke?: number; strokeColor?: string; wrap?: number; align?: 'left' | 'center' | 'right' }
 
@@ -122,7 +122,7 @@ export function dialog(scene: Phaser.Scene, w: number, h: number, parts: (cx: nu
   const shade = scene.add.rectangle(GAME_WIDTH / 2, cy, COVER.w * 1.1, COVER.h * 2, 0x2c2f63, 0.55).setInteractive();
   const box = scene.add.container(0, 0, [shade, panel(scene, cx, cy, w, h), ...parts(cx, cy)]).setDepth(DIALOG_DEPTH);
   // 遊戲畫面貼齊上緣，視窗比較高時正中央會往下移
-  const place = (): void => { box.setY(scene.cameras.main.scrollY + view.height / 2 - GAME_HEIGHT / 2); };
+  const place = (): void => { box.setY(sceneTop(scene) + view.height / 2 - GAME_HEIGHT / 2); };
   place();
   scene.events.on(Phaser.Scenes.Events.UPDATE, place);
   box.once('destroy', () => scene.events.off(Phaser.Scenes.Events.UPDATE, place));

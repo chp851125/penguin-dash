@@ -54,7 +54,7 @@ export function spread(food: Food, at: number, stretch: number): { kind: ItemKin
 }
 
 /** 一組連在一起的障礙，x 從這一組的左端算起 */
-interface Token { w: number; obstacles?: [ObstacleKind, number, number?][]; pit?: number; /** 前後多留的空間 */ room?: number }
+interface Token { w: number; obstacles?: [ObstacleKind, number, number?][]; pit?: number; /** 前後多留的空間 */ room?: number; /** 前面再多留的空間 */ lead?: number }
 const row = (kind: ObstacleKind, n: number, gap: number): Token => ({ w: (n - 1) * gap, obstacles: Array.from({ length: n }, (_, i) => [kind, i * gap]) });
 type Maker = (g: Rng, hard: number) => Token;
 const int = (g: Rng, a: number, b: number): number => Math.round(a + g() * (b - a));
@@ -64,7 +64,7 @@ const MAKE: Partial<Record<Tag, readonly Maker[]>> = {
   jump: [(g, k) => row('low', some(g, k, 3), 55)],
   slide: [(g, k) => row('hang', some(g, k, 4), int(g, 78, 120))],
   tall: [(g, k) => row('tall', g() < k * 0.4 ? 2 : 1, 62)],
-  stack: [() => ({ ...row('stack', 1, 0), room: 120 })],
+  stack: [() => ({ ...row('stack', 1, 0), room: 120, lead: 70 })],
   pit: [(g) => ({ w: 0, pit: int(g, 130, 185) }), (g) => ({ w: 0, pit: int(g, 280, 330), room: 20 })],
   bob: [() => row('bob', 1, 0)],
   drop: [(g, k) => row('drop', g() < k * 0.5 ? 2 : 1, 55)],
@@ -79,7 +79,7 @@ const MAKE: Partial<Record<Tag, readonly Maker[]>> = {
   mix: [(g) => row(g() < 0.5 ? 'low' : 'hang', 2, g() < 0.5 ? 55 : 85)],
 };
 /** 上面還有一層路時，下面只能放單跳或蹲就過得去的東西，才不會跳到上層去 */
-const UNDER: readonly Maker[] = [
+export const UNDER: readonly Maker[] = [
   ...MAKE.jump!, ...MAKE.foe!,
   (g, k) => row('pop', some(g, k, 2), 55),
   (g, k) => row('arrow', 1 + some(g, k, 3), 68),
@@ -88,22 +88,58 @@ const UNDER: readonly Maker[] = [
 ];
 const CROUCH: readonly ObstacleKind[] = ['arrow', 'fly', 'hang'];
 /** 上層很低時，下面只能蹲著過 */
-const CRAWL: readonly Maker[] = [(g, k) => row('arrow', 1 + some(g, k, 3), 68), () => row('fly', 1, 0)];
+export const CRAWL: readonly Maker[] = [(g, k) => row('arrow', 1 + some(g, k, 3), 68), () => row('fly', 1, 0)];
 
 export type Weights = Partial<Record<Tag, number>>;
 
+/** 0～1 之間固定的亂數，同樣的輸入永遠一樣 */
+const fixed = (seed: number, n: number): number => {
+  const h = Math.imul(seed ^ Math.imul(n + 1, 0x9e3779b1), 0x85ebca6b);
+  return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32;
+};
+
 /** 排路段用的草稿 */
-class Draft {
+export class Draft {
   obstacles: [ObstacleKind, number, number?][] = [];
   pits: [number, number][] = [];
   platforms: [number, number, number][] = [];
   food: Food[] = [];
   lanes: Lane[] = [{ via: [] }];
-  constructor(readonly g: Rng, readonly hard: number, readonly weights: Weights) {}
+  private asked = 0;
+  /** accent：這張地圖的習慣。共用的地形在每張地圖各有偏好的寬度、高度、數量，不給就平均抽 */
+  constructor(readonly g: Rng, readonly hard: number, readonly weights: Weights, private readonly accent = 0) {}
 
-  int(a: number, b: number): number { return int(this.g, a, b); }
+  int(a: number, b: number): number {
+    if (!this.accent) return int(this.g, a, b);
+    const t = fixed(this.accent, this.asked++) + (this.g() - 0.5) * 0.5;
+    return Math.round(a + Math.min(1, Math.max(0, t)) * (b - a));
+  }
   chance(p: number): boolean { return this.g() < p; }
-  of<T>(list: readonly T[]): T { return pick(this.g, list); }
+  of<T>(list: readonly T[]): T {
+    if (!this.accent || list.length < 4) return pick(this.g, list);
+    // 選項多時，每張地圖只用其中一部分
+    const mine = list.map((item, i) => ({ item, rank: fixed(this.accent + list.length, i) })).sort((a, b) => a.rank - b.rank).slice(0, Math.ceil(list.length * 0.45));
+    return pick(this.g, mine).item;
+  }
+  /** 數量：越難的地方上限越高 */
+  n(a: number, b: number): number { return this.int(a, b + Math.min(1.6, this.hard)); }
+
+  put(kind: ObstacleKind, x: number, up = 0): void { this.obstacles.push(up ? [kind, x, up] : [kind, x]); }
+  /** 一排同樣的障礙，回傳最後一個的位置 */
+  row(kind: ObstacleKind, x: number, n: number, gap: number, up = 0): number {
+    for (let i = 0; i < n; i++) this.put(kind, x + i * gap, up);
+    return x + (n - 1) * gap;
+  }
+  /** 從 x 開始接著放平台，每塊是 [和前一塊的距離, 高度, 寬度]；回傳放好的平台 */
+  boards(x: number, list: readonly (readonly [gap: number, h: number, w: number])[]): [number, number, number][] {
+    const placed = list.map(([gap, h, w]): [number, number, number] => {
+      const board: [number, number, number] = [x + gap, h, w];
+      x += gap + w;
+      return board;
+    });
+    this.platforms.push(...placed);
+    return placed;
+  }
 
   /** 從 a 排到 b，障礙之間留 room；回傳排到哪裡 */
   fill(a: number, b: number, menu: Weights | readonly Maker[], up = 0): number {
@@ -117,7 +153,8 @@ class Draft {
       const entry = pickWeighted(this.g, n && list.length > 1 ? list.filter((e) => e !== last) : list, (e) => e.weight);
       const t = this.of(entry.makers)(this.g, this.hard);
       const w = t.w + (t.pit ?? 0);
-      x += t.room ?? 0;
+      // 前一跳就算晚了一點，落地後也來得及二段跳
+      x += (t.room ?? 0) + (n ? t.lead ?? 0 : 0);
       if (x + w > b) break;
       last = entry;
       // 連成一長排的落地比較晚，後面多留一點
@@ -157,17 +194,19 @@ class Draft {
   }
 
   done(id: string, end: number, rest: Partial<Pattern> = {}): Pattern {
-    const len = Math.round(end + 150 - 25 * Math.min(1, this.hard));
     const { obstacles, pits, platforms, food, lanes } = this;
+    // 越高的平台掉回地面越久，要在這一段裡落地
+    const landed = Math.max(0, ...platforms.map(([x, h, w]) => x + w + 14 + 412 * Math.sqrt(h / 1300)));
+    const len = Math.round(Math.max(end + 150 - 25 * Math.min(1, this.hard), landed + 45));
     return { id, tag: 'stage', level: 3, len, obstacles, pits, platforms, food, lanes, slot: len - 55, ...rest };
   }
 }
 
-const ROWS = ['line', 'band', 'thick', 'dots', 'wave'] as const;
+export const ROWS = ['line', 'band', 'thick', 'dots', 'wave'] as const;
 const PICTURES = ['heart', 'fish', 'star', 'penguin', 'cake', 'house', 'ring', 'diamond', 'moon', 'mushroom', 'boat', 'flower', 'umbrella', 'gift', 'cloud', 'crown', 'snowflake', 'arrowhead'] as const;
 const BLOCKS = ['columns', 'checks', 'zigzag', 'slope', 'fall', 'bricks', 'chevron', 'rings'] as const;
 
-type Builder = (d: Draft) => Pattern;
+export type Builder = (d: Draft) => Pattern;
 
 export const BUILDERS = {
   /** 平地上連續換動作，障礙照這一關的特色抽 */
@@ -198,7 +237,7 @@ export const BUILDERS = {
   triple: (d) => {
     const h = d.int(166, 180);
     const w = d.int(760, 960);
-    const top: [number, number, number] = [d.int(620, 700), h + d.int(122, 134), d.int(330, 470)];
+    const top: [number, number, number] = [d.int(620, 700), h + d.int(105, 118), d.int(330, 470)];
     const mid: [number, number, number] = [400, h, w];
     d.platforms.push([225, d.int(70, 85), 130], mid, top);
     d.fill(470, 400 + w - 60, UNDER);
@@ -289,14 +328,14 @@ export const BUILDERS = {
     for (let i = 0; i < n; i++) {
       posts.push([x, h, d.int(135, 200)]);
       x += posts[i][2] + d.int(100, 150);
-      h = Math.max(25, Math.min(150, h + d.of([-60, -35, 35, 55, 70])));
+      h = Math.max(25, Math.min(115, h + d.of([-60, -35, 35, 55, 70])));
     }
     d.pits.push([255, x - 255 - 90]);
     d.platforms.push(...posts);
     if (n > 3 && d.chance(0.6)) {
       const a = posts[1];
       const b = posts[n - 2];
-      const sail: [number, number, number] = [a[0] + 60, Math.max(...posts.slice(1, n - 1).map((p) => p[1])) + 170, b[0] + b[2] - a[0] - 80];
+      const sail: [number, number, number] = [a[0] + 60, Math.max(...posts.slice(1, n - 1).map((p) => p[1])) + 160, b[0] + b[2] - a[0] - 80];
       d.platforms.push(sail);
       d.fork([d.under(sail)], [d.over(sail)], 'bigCoin');
     } else d.mass(posts[1][0], posts[n - 1][0], 250, ['line', 'band', 'wave']);
@@ -353,8 +392,8 @@ export const BUILDERS = {
     const boards: [number, number, number][] = [[x, d.int(95, 120), 170]];
     x += 170 + d.int(60, 120);
     for (let i = 0, n = d.int(3, 4); i < n; i++) {
-      boards.push([x, d.int(190, 255), d.int(170, 260)]);
-      x += boards[i + 1][2] + d.int(120, 190);
+      boards.push([x, d.int(185, 215), d.int(180, 260)]);
+      x += boards[i + 1][2] + d.int(110, 165);
     }
     d.platforms.push(...boards);
     d.fill(420, x - 200, UNDER);
@@ -394,7 +433,7 @@ export const BUILDERS = {
     for (let i = 0, n = d.int(2, 3); i < n; i++) {
       const count = d.int(3, 5);
       for (let k = 0; k < count; k++) d.obstacles.push(['bob', x + 40 + k * 66, 20 + (k % 2) * 22]);
-      boards.push([x - 10, d.int(212, 232), count * 66 + 60]);
+      boards.push([x - 10, d.int(208, 222), count * 66 + 60]);
       x += count * 66 + d.int(120, 170);
       if (i < n - 1 && d.chance(0.4 + d.hard * 0.4)) {
         d.obstacles.push(['pop', x + 60]);
@@ -529,4 +568,4 @@ export const FORKS: readonly BuilderId[] = ['deck', 'triple', 'hill', 'highroad'
 export const FEASTS: readonly BuilderId[] = ['gallery', 'buffet'];
 
 /** hard：0 剛開始、1 全部難度、再往上是後期 */
-export const makeStage = (id: BuilderId, rng: Rng, hard: number, weights: Weights): Pattern => (BUILDERS[id] as Builder)(new Draft(rng, hard, weights));
+export const makeStage = (id: BuilderId, rng: Rng, hard: number, weights: Weights, accent = 0): Pattern => (BUILDERS[id] as Builder)(new Draft(rng, hard, weights, accent));

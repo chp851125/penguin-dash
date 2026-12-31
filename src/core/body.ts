@@ -98,4 +98,7 @@ export const bodyBox = (b: Body, x: number, size = 1): Box => {
   return { left: x - s.half * size, right: x + s.half * size, bottom: b.h, top: b.h + s.height * size };
 };
 
+/** 吃得到食物的範圍比身體大一圈，差一點點也算吃到 */
+export const PICKUP = { x: 24, h: 24 } as const;
+
 export const overlaps = (a: Box, b: Box): boolean => a.left < b.right && a.right > b.left && a.bottom < b.top && a.top > b.bottom;

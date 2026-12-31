@@ -141,6 +141,11 @@ export class Hud {
     this.corner.setX(view.right - GAME_WIDTH - view.inset);
   }
 
+  /** 企鵝跳到資訊列後面時，把它變淡 */
+  fade(on: boolean, dt: number): void {
+    this.root.alpha += ((on ? 0.35 : 1) - this.root.alpha) * Math.min(1, dt * 10);
+  }
+
   /** 已收集的獎勵星星 */
   setStars(have: number, need: number): void {
     while (this.starIcons.length < need) {

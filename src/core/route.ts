@@ -1,4 +1,4 @@
-import { BASE_SPEED, bodyBox, newBody, overlaps, overPit, paceAt, PIT_DEPTH, stepBody, type Body, type Box, type Pit, type Platform } from './body';
+import { BASE_SPEED, bodyBox, newBody, overlaps, overPit, paceAt, PICKUP, PIT_DEPTH, STAND_BOX, stepBody, type Body, type Box, type Pit, type Platform, type Terrain } from './body';
 import { obstacleBox, type ObstacleKind } from './obstacles';
 
 /**
@@ -30,6 +30,8 @@ const ROOMY = 16;
 /** 離平台、坑洞邊緣多遠才算安全；先找寬鬆的，真的沒有才靠近一點 */
 const EDGE = [24, 10];
 const GRAZE = 24;
+/** 路線最高到這裡，再高就會跑出畫面 */
+const CEILING = 465;
 const JUMP_COST = 1;
 /** 比跳兩次還貴，所以單跳過得去就不會叫人二段跳 */
 const DOUBLE_COST = 2.1;
@@ -90,9 +92,9 @@ function* search(course: Course, double: boolean, edge: number): Generator<void,
       const high = body.h;
       stepBody(body, x, { jump, slide: false }, DT, { pits, platforms });
       flew ||= !body.grounded;
-      // 剛好擦過平台邊緣：早一點就會站上去、晚一點就掉下去，不採用
-      if (platforms.some((p) => high >= p.h && body.h < p.h && x > p.x - GRAZE && x < p.x + p.w + GRAZE)) return null;
-      if (body.h <= -PIT_DEPTH / 4 || (body.grounded && body.h === 0 && overPit(x, brink))) return null;
+      // 剛好擦過平台邊緣：早一點就會站上去、晚一點就掉下去，不採用。直接跑出邊緣往下掉每次都一樣，沒有這個問題
+      if (body.jumps && platforms.some((p) => high >= p.h && body.h < p.h && x > p.x - GRAZE && x < p.x + p.w + GRAZE)) return null;
+      if (body.h > CEILING || body.h <= -PIT_DEPTH / 4 || (body.grounded && body.h === 0 && overPit(x, brink))) return null;
       if (via.some((v) => before < v.x && x >= v.x && (body.h < (v.min ?? -Infinity) || body.h > (v.max ?? Infinity)))) return null;
       for (const o of obstacles) {
         if (Math.abs(o.x - x) > 130) continue;
@@ -167,20 +169,73 @@ export function routeHeight(route: readonly Step[], x: number): number {
   return step ? step.h + lift(step) : 36;
 }
 
+/** 真人按跳的誤差（步）：第一跳、第二跳各可能早或晚這麼多 */
+const SLIP = [7, 9];
+
+/**
+ * 每一步放食物的高度範圍：早一點、晚一點跳都碰得到。急速下墜時跳的時機差一點，位置就差很多，
+ * 不管怎麼跳都碰得到的地方才放食物；完全沒有交集的回傳 null。
+ */
+function safeBands(route: readonly Step[], terrain: Terrain): Map<number, [low: number, high: number] | null> {
+  const bands = new Map<number, [number, number] | null>();
+  for (let s = 1; s < route.length; s++) {
+    if (!route[s].jump || route[s - 1].move === 'air') continue;
+    let e = s;
+    let second = -1;
+    while (e < route.length - 1 && route[e].move === 'air') {
+      if (e > s && route[e].jump) second = e;
+      e++;
+    }
+    const from = Math.max(1, s - SLIP[0]);
+    let to = e;
+    while (to < route.length - 1 && to < e + SLIP[1] * 2 && !route[to + 1].jump) to++;
+    const tries: number[][] = [];
+    for (const a of [-SLIP[0], 0, SLIP[0]]) {
+      for (const b of second < 0 ? [0] : [-SLIP[1], 0, SLIP[1]]) {
+        const body: Body = { ...newBody(), h: route[from - 1].h };
+        const heights: number[] = [];
+        for (let k = from; k <= to; k++) {
+          stepBody(body, route[k].x, { jump: k === Math.max(from, s + a) || (second > 0 && k === second + b), slide: false }, DT, terrain);
+          heights.push(body.h);
+        }
+        // 沒落在同一個地方就是跳壞了，不必遷就
+        if (route[to].move === 'air' || Math.abs(body.h - route[to].h) < 4) tries.push(heights);
+      }
+    }
+    const span = Math.floor((STAND_BOX.half + PICKUP.x) / (route[s].x - route[s - 1].x)) - 1;
+    for (let k = from; k <= to; k++) {
+      let [low, high] = [-Infinity, Infinity];
+      for (const heights of tries) {
+        const near = heights.slice(Math.max(0, k - from - span), k - from + span + 1);
+        low = Math.max(low, Math.min(...near) - PICKUP.h + 6);
+        high = Math.min(high, Math.max(...near) + STAND_BOX.height + PICKUP.h - 6);
+      }
+      bands.set(k, low <= high ? [low, high] : null);
+    }
+  }
+  return bands;
+}
+
 /** 沿著路線等距排點心：從起跳連到落地、蹲下的整段；純跑步的路段只留短短的連接 */
-export function snackLine(route: readonly Step[], gap: number, lead: number): { x: number; h: number }[] {
+export function snackLine(route: readonly Step[], gap: number, lead: number, terrain: Terrain): { x: number; h: number }[] {
   if (!route.length) return [];
+  const bands = safeBands(route, terrain);
   const moves = route.filter((s) => s.move !== 'run' || s.h > 0);
   // 沒有障礙的喘息段就整段鋪
   const busy = (moves.length ? moves : route).map((s) => s.x);
   const points: { x: number; h: number }[] = [];
-  let next = route[0].x;
+  let last: { x: number; h: number } | null = null;
   let k = 0;
-  for (const step of route) {
+  route.forEach((step, i) => {
     while (k < busy.length && busy[k] < step.x - lead) k++;
-    if (step.x < next || k >= busy.length || busy[k] > step.x + lead) continue;
-    points.push({ x: step.x, h: step.h + lift(step) });
-    next = step.x + gap;
-  }
+    if (k >= busy.length || busy[k] > step.x + lead) return;
+    const band = bands.get(i);
+    if (band === null) return;
+    const own = step.h + lift(step);
+    const h = band ? Math.max(band[0], Math.min(band[1], own)) : own;
+    // 間距沿著路線量，急速下墜時才不會稀稀落落看不出要往哪裡掉
+    if (last && step.x < last.x + gap && Math.hypot(step.x - last.x, h - last.h) < gap * 1.3) return;
+    points.push(last = { x: step.x, h });
+  });
   return points;
 }

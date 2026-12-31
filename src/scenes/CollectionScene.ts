@@ -33,7 +33,7 @@ const BACKGROUND = 0xbfe9fb;
 type Tab = Kind;
 type Owned = 'all' | 'yes' | 'no';
 /** say：重新整理畫面後要顯示的訊息 */
-interface Open { tab?: Tab; owned?: Owned; rarity?: Rarity | null; selected?: string; say?: string }
+interface Open { from?: Machine | null; tab?: Tab; owned?: Owned; rarity?: Rarity | null; selected?: string; say?: string }
 const TABS: [Tab, string][] = [['penguin', '企鵝'], ['pet', '搭檔'], ['treasure', '寶物']];
 
 interface Entry { id: string; perk: Perk; image: (scene: Phaser.Scene, x: number, y: number, scale: number) => Phaser.GameObjects.Image }
@@ -57,6 +57,8 @@ export const ENTRIES: Record<Tab, Entry[]> = {
 export class CollectionScene extends Phaser.Scene {
   private tab: Tab = 'penguin';
   private selected = '';
+  /** 從哪一台扭蛋機過來兌換；返回時回到那裡 */
+  private from: Machine | null = null;
   private owned: Owned = 'all';
   private rarity: Rarity | null = null;
   private refreshCoins!: () => void;
@@ -77,6 +79,7 @@ export class CollectionScene extends Phaser.Scene {
     sound.music('title');
     this.cameras.main.setBackgroundColor(BACKGROUND);
     this.tab = data.tab ?? 'penguin';
+    this.from = data.from ?? null;
     this.owned = data.owned ?? 'all';
     this.rarity = data.rarity ?? null;
     const has = (id: string): boolean => levelOf(progress.data, this.tab, id) > 0;
@@ -94,7 +97,7 @@ export class CollectionScene extends Phaser.Scene {
     this.list.show(rowOf(Math.max(0, entries.findIndex((e) => e.id === this.selected))));
     if (!entries.length) text(this, (LIST.left + LIST.right) / 2, 300, '沒有符合條件的', { size: 22, color: '#6a6fa8' });
     this.filters(pool.filter((e) => has(e.id)).length, pool.length);
-    new Button(this, 74, 42, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
+    new Button(this, 74, 42, '返回', () => this.back(), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
     TABS.forEach(([tab, name], i) => new Button(this, 220 + i * 130, 42, name, () => this.reopen({ tab, selected: undefined }), { w: 116, h: 44, size: 20, color: tab === this.tab ? 0xff5f8a : 0x8f95c4 }));
     this.refreshCoins = coinBadge(this, 34);
     this.crumbs = text(this, 632, 38, '', { size: 16, align: 'left' });
@@ -106,9 +109,15 @@ export class CollectionScene extends Phaser.Scene {
     delete data.selected;
   }
 
+  /** 返回按鈕、ESC、瀏覽器上一頁共用 */
+  back(): void {
+    if (this.from) this.scene.start('Gacha', { machine: this.from });
+    else this.scene.start('Title');
+  }
+
   /** 換條件或收藏有變動時重開畫面，保留目前的篩選 */
   private reopen(change: Open = {}): void {
-    this.scene.restart({ tab: this.tab, owned: this.owned, rarity: this.rarity, selected: this.selected, ...change });
+    this.scene.restart({ from: this.from, tab: this.tab, owned: this.owned, rarity: this.rarity, selected: this.selected, ...change });
   }
 
   /** 篩選列：已有／未有、稀有度；再點一次稀有度就取消 */

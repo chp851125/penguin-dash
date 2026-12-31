@@ -3,7 +3,7 @@ export const BASE_SPEED = 340;
 /** 速度倍率只由距離決定：越跑越快，同一張地圖的同一處每次都一樣 */
 export const MIN_PACE = 1.15;
 const PACE_GAIN = 1 / 50000;
-/** 金幣倍率到 2 倍的地方（px），速度也在這裡到頂 */
+/** 金幣倍率和速度都在這裡（px）到頂，之後固定 */
 export const CAP_X = 30000;
 export const MAX_PACE = MIN_PACE + CAP_X * PACE_GAIN;
 export const paceAt = (x: number): number => Math.min(MAX_PACE, MIN_PACE + Math.max(0, x) * PACE_GAIN);

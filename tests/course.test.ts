@@ -65,7 +65,7 @@ describe('固定關卡', () => {
   });
 
   it('速度在金幣 2 倍時到頂，之後不再增加', () => {
-    expect([coinRateAt(CAP_X - 1) < 2, coinRateAt(CAP_X)]).toEqual([true, 2]);
+    expect([CAP_X - 1, CAP_X, CAP_X * 2, 1e9].map(coinRateAt)).toEqual([1.9, 2, 2, 2]);
     expect(paceAt(CAP_X - 1)).toBeLessThan(MAX_PACE);
     expect([CAP_X, CAP_X * 2, 1e9].map(paceAt)).toEqual([MAX_PACE, MAX_PACE, MAX_PACE]);
     const sim = new Sim({ map: MAPS[0] });

@@ -40,15 +40,13 @@ export interface SaveData {
   /** 累計紀錄與已領獎的成就 */
   records: Partial<Record<RecordId, number>>;
   claimed: string[];
-  /** 兩台扭蛋機距離上次 SR 以上的抽數 */
-  pity: { penguin: number; pet: number };
   /** 兩台扭蛋機距離上次 SSR 的抽數 */
   ssrPity: { penguin: number; pet: number };
 }
 
 export const newSave = (): SaveData => ({
   version: SAVE_VERSION, coins: START_COINS, crumbs: 0, tickets: 0, best: {}, maps: ['cupcake'], map: 'cupcake',
-  penguins: { bobo: 1 }, pets: { bobo: 1 }, penguin: 'bobo', relay: null, pet: 'bobo', treasures: {}, equipped: [], sound: { music: true, sfx: true, musicVol: DEFAULT_VOL, sfxVol: DEFAULT_VOL }, records: {}, claimed: [], pity: { penguin: 0, pet: 0 }, ssrPity: { penguin: 0, pet: 0 },
+  penguins: { bobo: 1 }, pets: { bobo: 1 }, penguin: 'bobo', relay: null, pet: 'bobo', treasures: {}, equipped: [], sound: { music: true, sfx: true, musicVol: DEFAULT_VOL, sfxVol: DEFAULT_VOL }, records: {}, claimed: [], ssrPity: { penguin: 0, pet: 0 },
 });
 
 type Raw = Record<string, unknown>;
@@ -103,7 +101,6 @@ export function parseSave(input: unknown): SaveData {
   need(isCount(raw.coins) && isCount(raw.crumbs), '金幣或糖屑數量不正確');
   need(isRecord(raw.best) && Object.values(raw.best).every(isCount), '最高分資料不正確');
   need(Array.isArray(raw.maps) && raw.maps.every(isMap), '地圖資料不正確');
-  need(isRecord(raw.pity) && isCount(raw.pity.penguin) && isCount(raw.pity.pet), '抽獎資料不正確');
   // SSR 保底是後來加的，舊存檔從零開始累計
   const ssrPity = (raw.ssrPity ?? newSave().ssrPity) as SaveData['ssrPity'];
   need(isRecord(ssrPity) && isCount(ssrPity.penguin) && isCount(ssrPity.pet), '抽獎資料不正確');
@@ -123,7 +120,6 @@ export function parseSave(input: unknown): SaveData {
   const records = Object.fromEntries(RECORD_IDS.filter((id) => old[id]).map((id) => [id, old[id]])) as SaveData['records'];
   const claimed = [...new Set((raw.claimed ?? []) as unknown[])].filter(isAchievement);
   const sound = isRecord(raw.sound) ? raw.sound : {};
-  const pity = raw.pity as SaveData['pity'];
   const penguin = isPenguin(raw.penguin) && penguins[raw.penguin] ? raw.penguin : 'bobo';
   return {
     version: SAVE_VERSION,
@@ -143,7 +139,6 @@ export function parseSave(input: unknown): SaveData {
     sound: { music: sound.music !== false, sfx: sound.sfx !== false, musicVol: volume(sound.musicVol), sfxVol: volume(sound.sfxVol) },
     records,
     claimed,
-    pity: { penguin: pity.penguin, pet: pity.pet },
     ssrPity: { penguin: ssrPity.penguin, pet: ssrPity.pet },
   };
 }

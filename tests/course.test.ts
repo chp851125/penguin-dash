@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { bodyBox, newBody, overlaps, paceAt, SLIDE_BOX, STAND_BOX } from '../src/core/body';
+import { BASE_SPEED, bodyBox, newBody, CAP_X, lateAt, MAX_PACE, overlaps, paceAt, SLIDE_BOX, STAND_BOX } from '../src/core/body';
 import { mapSeed, MAPS } from '../src/core/maps';
 import { obstacleBox } from '../src/core/obstacles';
-import { Sim } from '../src/core/sim';
+import { PATTERNS } from '../src/core/patterns';
+import { coinRateAt, Sim } from '../src/core/sim';
 
 /** 不死、什麼都不按地跑一段，記下經過的所有障礙與斷層位置 */
 function layout(sim: Sim, meters: number, onStep: (sim: Sim) => void = () => {}): string[] {
@@ -62,6 +63,33 @@ describe('固定關卡', () => {
       expect(rate(24000, 36000), map.name).toBeGreaterThan(rate(0, 6000) * 1.1);
     }
   });
+
+  it('速度在金幣 2 倍時到頂，之後不再增加', () => {
+    expect([coinRateAt(CAP_X - 1) < 2, coinRateAt(CAP_X)]).toEqual([true, 2]);
+    expect(paceAt(CAP_X - 1)).toBeLessThan(MAX_PACE);
+    expect([CAP_X, CAP_X * 2, 1e9].map(paceAt)).toEqual([MAX_PACE, MAX_PACE, MAX_PACE]);
+    const sim = new Sim({ map: MAPS[0] });
+    let top = 0;
+    layout(sim, 7000, (s) => {
+      Object.assign(s, { stars: 0, dash: 0, items: [] });
+      top = Math.max(top, s.speed);
+    });
+    expect(top).toBeCloseTo(BASE_SPEED * MAX_PACE);
+  });
+
+  it('速度到頂後，障礙還是越來越多、排列也更有變化', () => {
+    const hard = PATTERNS.filter((p) => p.level === 6);
+    expect(new Set(hard.map((p) => p.tag)).size).toBe(new Set(PATTERNS.map((p) => p.tag)).size);
+    expect([0, CAP_X, CAP_X * 1.5, CAP_X * 2, 1e9].map(lateAt)).toEqual([0, 0, 0.5, 1, 1]);
+    // 速度固定，所以只要比同樣距離內的數量。所有地圖合計
+    const count = [0, 0, 0];
+    for (const map of MAPS) {
+      const at = layout(new Sim({ map: { ...map, trial: undefined } }), 9000, (sim) => { sim.stars = 0; }).map((o) => Number(o.split('@')[1]));
+      [[15000, 30000], [35000, 50000], [70000, 85000]].forEach(([a, b], i) => { count[i] += at.filter((x) => x >= a && x < b).length; });
+    }
+    expect(count[1]).toBeGreaterThan(count[0] * 1.05);
+    expect(count[2]).toBeGreaterThan(count[1] * 1.05);
+  }, 30000);
 
   it('懸掛物和俯衝的敵人：站著會撞到，蹲下剛好過', () => {
     for (const kind of ['hang', 'fly'] as const) {

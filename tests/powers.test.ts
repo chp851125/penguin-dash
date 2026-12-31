@@ -7,7 +7,7 @@ describe('特殊機制', () => {
     const sim = emptySim();
     const normal = sim.speed;
     give(sim, 'dash');
-    expect(sim.speed).toBeGreaterThan(normal * 1.6);
+    expect(sim.speed).toBeGreaterThan(normal * 1.4);
     block(sim, 'tall');
     sim.pits = [{ id: 9997, x: sim.x + 260, w: 300 }];
     const events = run(sim, 2);

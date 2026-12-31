@@ -2,6 +2,8 @@
 export const ITEM = {
   jelly: { score: 10, coins: 0 },
   bigJelly: { score: 100, coins: 0 },
+  /** 整片排列的小糖豆，數量多所以分數低 */
+  bean: { score: 3, coins: 0 },
   coin: { score: 20, coins: 1 },
   bigCoin: { score: 100, coins: 10 },
   soda: { score: 50, coins: 0 },

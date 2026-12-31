@@ -15,6 +15,46 @@ describe('地圖', () => {
     expect(new Set(MAPS.map(({ trial: t }) => JSON.stringify([t!.tags, t!.first, t!.every, t!.seconds]))).size).toBe(30);
   });
 
+  it('段落順序每張都不同，整片食物、多條路、浮動平台、道具牆都會出現；越後面起跑越快', () => {
+    expect(new Set(MAPS.map((m) => m.flow)).size).toBe(30);
+    MAPS.forEach((m, i) => {
+      expect(m.flow, m.name).toMatch(/^[rflig]+$/);
+      expect([...new Set(m.flow)].length, m.name).toBeGreaterThan(3);
+      const sim = new Sim({ map: m });
+      if (i) expect(sim.speed, m.name).toBeGreaterThan(new Sim({ map: MAPS[i - 1] }).speed);
+    });
+  });
+
+  it('道具牆：沒吃到道具一定會撞到，吃到就能撞碎', () => {
+    for (const ready of [false, true]) {
+      for (const jumpAt of ready ? [0] : Array.from({ length: 30 }, (_, i) => i * 0.03)) {
+        const sim = emptySim();
+        sim.obstacles = (['stack', 'ceil'] as const).map((kind, id) => ({ id, kind, x: sim.x + 420, stretch: 1, broken: false, wall: true }));
+        if (ready) sim.giant = 5;
+        const events = [...run(sim, jumpAt), ...run(sim, 1 / 60, { jump: true }), ...run(sim, 0.28), ...run(sim, 1 / 60, { jump: true }), ...run(sim, 1.4)];
+        expect([has(events, 'hit'), has(events, 'break')], String(jumpAt)).toEqual([!ready, ready]);
+      }
+    }
+  });
+
+  it('下一段的路線會提早分散算完，不會拖到要用的時候才一次算', () => {
+    for (const map of [MAPS[0], MAPS[14], MAPS[29]]) {
+      const sim = new Sim({ map });
+      const prepare = sim['prepare'].bind(sim);
+      let late = 0;
+      sim['prepare'] = (tries) => {
+        if (tries === Infinity && sim.x > 0 && !sim['plan']?.route) late += 1;
+        prepare(tries);
+      };
+      while (sim.x < 45000) {
+        Object.assign(sim, { hp: 100, stars: 0, grace: 1, dash: 0 });
+        sim.advance(1 / 60, { jump: false, slide: false });
+      }
+      // 只有開場那一段需要當場算
+      expect(late, map.name).toBeLessThan(2);
+    }
+  });
+
   it('越後面的地圖解鎖條件不會變低，每個難路段都有夠多片段可以輪替', () => {
     MAPS.forEach((m, i) => {
       if (i) expect(m.price, m.name).toBeGreaterThan(MAPS[i - 1].price);

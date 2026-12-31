@@ -1,6 +1,6 @@
 import { bodyBox, overlaps, overPit, PIT_DEPTH, stepBody, type Body, type Box, type Input } from '../src/core/body';
 import { obstacleBox } from '../src/core/obstacles';
-import { STEP, type Sim } from '../src/core/sim';
+import { DASH_SPEED, STEP, type Sim } from '../src/core/sim';
 
 /** 與遊戲相同的步長，預測才會準 */
 const DT = STEP;
@@ -23,21 +23,26 @@ export class Bot {
     return this.queue.shift() ?? { jump: false, slide: false };
   }
 
-  /** 先留餘裕規劃；走不通再改用真正的碰撞範圍 */
+  /** 先留餘裕規劃；走不通就減半，最後才用真正的碰撞範圍 */
   private plan(sim: Sim, margin = 1): Action[] {
     let nodes: Node[] = [{ body: { ...sim.body }, plan: [], cost: 0 }];
     let x = sim.x;
+    // 衝刺會在途中結束，之後變回原本的速度
+    const speedAt = (n: number): number => (sim.dash > 0 && n * DT >= sim.dash ? sim.speed / DASH_SPEED : sim.speed);
     let best = nodes[0];
-    // 坑洞兩側都留一點餘裕，不踩極限起跳點與落點
+    // 坑洞兩側都留一點餘裕：不站在邊緣，但物理照真正的坑計算，預測的跳躍才會和實際一樣
+    const shy = sim.pits.map((p) => ({ x: p.x - 24 * margin, w: p.w + 42 * margin }));
     const reach = sim.x + sim.speed * DT * HOLD * LOOK;
     const near = (p: { x: number; w?: number }): boolean => p.x < reach + 100 && p.x + (p.w ?? 0) > sim.x - 100;
-    const obstacles = sim.obstacles.filter((o) => !o.broken && near(o));
-    const terrain = { platforms: sim.platforms.filter(near).map((p) => ({ ...p, x: p.x + 10 * margin, w: p.w - 20 * margin })), pits: sim.pits.filter(near).map((p) => ({ x: p.x - 24 * margin, w: p.w + 42 * margin })), ignorePits: sim.ignorePits && !(sim.grace > 0 && !overPit(sim.x, sim.pits)) };
+    const obstacles = sim.obstacles.filter((o) => !o.broken && !o.wall && near(o));
+    // 道具牆的鑰匙一定要吃到
+    const gate = sim.items.find((i) => i.key && near(i));
+    const terrain = { platforms: sim.platforms.filter(near).map((p) => ({ ...p, x: p.x + 10 * margin, w: p.w - 20 * margin })), pits: sim.pits.filter(near), ignorePits: sim.ignorePits && !(sim.grace > 0 && !overPit(sim.x, sim.pits)) };
     for (let step = 0; step < LOOK; step++) {
       const next = new Map<number, Node>();
       // 同一段時間裡每條路線的位置都一樣，障礙範圍與附近地形先算好共用
       const xs: number[] = [];
-      for (let i = 0, px = x; i < HOLD; i++) xs.push(px += sim.speed * DT);
+      for (let i = 0, px = x; i < HOLD; i++) xs.push(px += speedAt(step * HOLD + i) * DT);
       const boxes = xs.map((px) => obstacles.filter((o) => Math.abs(o.x - px) < 100).map((o) => grow(obstacleBox(o.kind, o.x, px, o.stretch, o.up), margin)));
       const here = (p: { x: number; w: number }): boolean => p.x < xs[HOLD - 1] + 20 && p.x + p.w > x - 20;
       const local = { ...terrain, platforms: terrain.platforms.filter(here), pits: terrain.pits.filter(here) };
@@ -50,7 +55,8 @@ export class Bot {
           for (let i = 0; i < HOLD && ok; i++) {
             const px = xs[i];
             stepBody(body, px, { jump: action === 'jump' && i === 0, slide: action === 'slide' }, DT, local);
-            ok = body.h > -PIT_DEPTH && (!boxes[i].length || !boxes[i].some((b) => overlaps(bodyBox(body, px), b)));
+            const passing = gate && px >= gate.x && px - speedAt(step * HOLD + i) * DT < gate.x;
+            ok = body.h > -PIT_DEPTH && !(body.grounded && body.h === 0 && !terrain.ignorePits && overPit(px, shy)) && (!passing || (gate.h > body.h + 4 && gate.h < body.h + 84)) && (!boxes[i].length || !boxes[i].some((b) => overlaps(bodyBox(body, px), b)));
           }
           if (!ok) continue;
           const cost = node.cost + (action === 'run' ? 0 : 1);
@@ -60,12 +66,12 @@ export class Bot {
         }
       }
       if (!next.size) {
-        if (margin) return this.plan(sim, 0);
+        if (margin) return this.plan(sim, margin > 0.5 ? 0.5 : 0);
         break;
       }
       nodes = [...next.values()];
       best = nodes.reduce((a, b) => (b.cost < a.cost ? b : a));
-      x += sim.speed * DT * HOLD;
+      x = xs[HOLD - 1];
     }
     return best.plan.length ? best.plan.slice(0, COMMIT) : ['run'];
   }

@@ -8,7 +8,7 @@ import { SKILL_TREATS } from '../art/skillArt';
 import { GAME_HEIGHT, GROUND_Y, PLAYER_X } from '../config';
 import { view } from '../screen';
 import type { MapId } from '../core/maps';
-import { obstacleLift, obstacleShift, OBSTACLE_BOX, POP_DEPTH, swingAngle, type ObstacleKind } from '../core/obstacles';
+import { obstacleLift, obstacleShift, OBSTACLE_BOX, platformLift, POP_DEPTH, swingAngle, type ObstacleKind } from '../core/obstacles';
 import type { ItemKind } from '../core/items';
 import type { PenguinId } from '../core/penguins';
 import type { Sim } from '../core/sim';
@@ -45,6 +45,7 @@ export const DEPTH = { pit: 5, platform: 6, obstacle: 7, item: 8, shadow: 9, pla
 
 const ITEM_LOOK: Record<ItemKind, { keys: PropKey[]; scale: number; float?: boolean }> = {
   jelly: { keys: ['jellyPink', 'jellyMint', 'jellyPurple'], scale: 0.8 },
+  bean: { keys: ['jellyPink', 'jellyMint', 'jellyPurple'], scale: 0.78 },
   bigJelly: { keys: ['bigJelly'], scale: 0.85 },
   coin: { keys: ['coin'], scale: 0.85 },
   bigCoin: { keys: ['bigCoin'], scale: 0.85 },
@@ -125,7 +126,7 @@ export class WorldView {
     for (const p of sim.platforms) {
       if (!near(p.x)) continue;
       seen.add(p.id);
-      this.slice(p.id, mapKey(this.mapId, 'platform'), this.platformDef, p.w + 24, PLATFORM_CAP, DEPTH.platform).setPosition(screenX(p.x) - 12, GROUND_Y - p.h - 6);
+      this.slice(p.id, mapKey(this.mapId, 'platform'), this.platformDef, p.w + 24, PLATFORM_CAP, DEPTH.platform).setPosition(screenX(p.x) - 12, GROUND_Y - p.h - 6 - (p.rise ? platformLift(p.rise, p.x - now, now - p.x - p.w - 20, p.stretch ?? 1) : 0));
     }
     for (const o of sim.obstacles) {
       if (!near(o.x) || o.broken) continue;
@@ -168,7 +169,7 @@ export class WorldView {
       const { float } = ITEM_LOOK[it.kind];
       let image = this.sprites.get(it.id);
       if (!image) {
-        const { key, def, scale } = this.itemLook(it.kind, it.id, it.x, it.kind === 'special' ? sim.skills.id : it.kind === 'petTreat' ? sim.skills.petId : null);
+        const { key, def, scale } = this.itemLook(it.kind, it.id, it.x, it.row ?? 0, it.kind === 'special' ? sim.skills.id : it.kind === 'petTreat' ? sim.skills.petId : null);
         image = placeArt(this.scene, key, def, 0, 0).setDepth(DEPTH.item);
         image.setScale((1 / ART_SCALE) * scale);
         this.sprites.set(it.id, image);
@@ -190,7 +191,7 @@ export class WorldView {
   }
 
   /** 地圖有專屬食物就用專屬的；同一排盡量同一種，看起來才整齊 */
-  private itemLook(kind: ItemKind, id: number, x: number, owner: PenguinId | null): { key: string; def: ArtDef; scale: number } {
+  private itemLook(kind: ItemKind, id: number, x: number, line: number, owner: PenguinId | null): { key: string; def: ArtDef; scale: number } {
     const own = owner && SKILL_TREATS[owner];
     if (own) {
       const key = `skill-treat-${owner}`;
@@ -198,6 +199,12 @@ export class WorldView {
       return { key, def: own, scale: 0.9 };
     }
     const { treats, bigTreat } = this.art;
+    if (kind === 'bean') {
+      // 整片食物一列一種，像彩色條紋
+      if (treats) return { key: mapKey(this.mapId, `treat${line % treats.length}`), def: treats[line % treats.length], scale: 0.88 };
+      const key = ITEM_LOOK.bean.keys[line % ITEM_LOOK.bean.keys.length];
+      return { key, def: PROPS[key], scale: ITEM_LOOK.bean.scale };
+    }
     if (kind === 'jelly' && treats) {
       const n = Math.floor(x / 480) % treats.length;
       return { key: mapKey(this.mapId, `treat${n}`), def: treats[n], scale: 0.9 };

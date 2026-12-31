@@ -48,6 +48,16 @@ export function obstacleLift(kind: ObstacleKind, gap: number, stretch: number): 
   return 0;
 }
 
+/** 浮動平台：還遠時藏在畫面外，接近時滑到定位，走過之後掉下去。回傳離定位多高 */
+export function platformLift(rise: 'up' | 'down', ahead: number, behind: number, stretch: number): number {
+  if (behind > 0) return -420 * Math.min(1, behind / stretch / 260) ** 2;
+  // 剩 RISE_DONE 時已經停好，看得清楚才跳得準
+  const u = Math.min(1, Math.max(0, (ahead / stretch - RISE_DONE) / (RISE_START - RISE_DONE)));
+  return (rise === 'up' ? -260 : 460) * u ** 3;
+}
+const RISE_START = 540;
+const RISE_DONE = 230;
+
 /** 會動的敵人比地面多往前衝一段：越遠偏右越多，剛好在企鵝面前時歸零，所以位置一樣可以預測 */
 const CHARGE: Partial<Record<ObstacleKind, { rate: number; from: number }>> = {
   walk: { rate: 0.35, from: 450 },

@@ -33,7 +33,7 @@ const nextGoal = (id: MapId): string => {
 };
 
 const PICKUP_SFX: Record<ItemKind, SfxId> = {
-  jelly: 'jelly', bigJelly: 'bigItem', coin: 'coin', bigCoin: 'bigItem', soda: 'soda', miniSoda: 'soda', petPotion: 'soda',
+  jelly: 'jelly', bean: 'jelly', bigJelly: 'bigItem', coin: 'coin', bigCoin: 'bigItem', soda: 'soda', miniSoda: 'soda', petPotion: 'soda',
   special: 'jelly', petTreat: 'jelly', heart: 'bigItem', rune: 'star', runaway: 'bigItem',
   star: 'star', magnet: 'power', dash: 'power', giant: 'power', shield: 'power',
 };
@@ -60,6 +60,8 @@ export class GameScene extends Phaser.Scene {
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private pauseBox: Phaser.GameObjects.Container | null = null;
   private ended = false;
+  /** 還沒解鎖的地圖先試跑：不給獎勵也不列入紀錄 */
+  private tryout = false;
   private log = new RunLog();
   private pet: PetView | null = null;
   private relaySkin: Skin | null = null;
@@ -84,8 +86,10 @@ export class GameScene extends Phaser.Scene {
     PenguinView.preload(this);
   }
 
-  create(): void {
-    this.mapDef = mapById(progress.data.map);
+  /** map：指定地圖；不給就用上次選的 */
+  create({ map }: { map?: MapId }): void {
+    this.mapDef = mapById(map ?? progress.data.map);
+    this.tryout = !progress.data.maps.includes(this.mapDef.id);
     sound.music(this.mapDef.id);
     const { penguin, relay, pet } = progress.data;
     this.sim = new Sim({ map: this.mapDef, stats: statsFor(progress.data, penguin), relay: relay && statsFor(progress.data, relay) });
@@ -251,11 +255,14 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'pickup': {
         const y = GROUND_Y - e.h;
+        const small = isSnack(e.kind) || e.kind === 'bean';
+        // 一次吃到一整排時，聲音和亮點只出一次，不會又吵又閃
+        if (small && this.lastPickup <= this.sim.time && this.sim.time - this.lastPickup < 0.055) break;
         // 連續吃軟糖時音高跟著爬升
         this.chain = this.sim.time - this.lastPickup < 0.45 ? Math.min(this.chain + 1, 12) : 0;
         this.lastPickup = this.sim.time;
-        sound.play(PICKUP_SFX[e.kind], isSnack(e.kind) ? 2 ** (this.chain / 24) : 1);
-        this.sparks.explode(isSnack(e.kind) ? 3 : 8, PLAYER_X + 10, y);
+        sound.play(PICKUP_SFX[e.kind], small ? 2 ** (this.chain / 24) : 1);
+        this.sparks.explode(small ? 2 : 8, PLAYER_X + 10, y);
         if (e.kind === 'soda') this.pop('體力回復！', y, C.pink);
         else if (e.kind === 'runaway') this.pop('抓到金豬了！', y, C.yellow);
         else if (e.kind in POWER_NAME) this.pop(POWER_NAME[e.kind as keyof typeof POWER_NAME], y, C.white);
@@ -347,6 +354,10 @@ export class GameScene extends Phaser.Scene {
     sound.music(null);
     const { total, reward, meters, fallen } = this.sim;
     const map = this.mapDef.id;
+    if (this.tryout) {
+      this.finishTryout();
+      return;
+    }
     const old = progress.data.best[map] ?? 0;
     const before = claimable(progress.data).length;
     let opened: MapDef | null = null as MapDef | null;
@@ -383,6 +394,25 @@ export class GameScene extends Phaser.Scene {
         new Button(this, cx + 104, cy + 164, '選擇地圖', () => this.scene.start('MapSelect'), { w: 190, color: 0x8f95c4 }),
       ]);
       // 晚一點才接受空白鍵，避免連按時跳過結算
+      this.time.delayedCall(700, () => this.input.keyboard?.once('keydown-SPACE', () => this.scene.restart()));
+    });
+  }
+
+  /** 試跑的結算：只看成績，什麼都不存 */
+  private finishTryout(): void {
+    const { total, meters, fallen } = this.sim;
+    const n = (v: number): string => v.toLocaleString('en-US');
+    sound.play('over');
+    this.collapse();
+    this.time.delayedCall(fallen ? 1000 : 1500, () => {
+      dialog(this, 460, 340, (cx, cy) => [
+        text(this, cx, cy - 132, `試跑「${this.mapDef.name}」`, { size: 28 }),
+        text(this, cx, cy - 72, n(total), { size: 52, color: C.yellow, stroke: 10 }),
+        text(this, cx, cy - 16, `跑了 ${n(meters)} 公尺`, { size: 21 }),
+        text(this, cx, cy + 26, '試跑不給金幣，也不列入最高分', { size: 17, color: '#6a6fa8' }),
+        new Button(this, cx - 104, cy + 106, '再跑一次', () => this.scene.restart(), { w: 190 }),
+        new Button(this, cx + 104, cy + 106, '選擇地圖', () => this.scene.start('MapSelect'), { w: 190, color: 0x8f95c4 }),
+      ]);
       this.time.delayedCall(700, () => this.input.keyboard?.once('keydown-SPACE', () => this.scene.restart()));
     });
   }

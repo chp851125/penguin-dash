@@ -2,11 +2,11 @@
 export const BASE_SPEED = 340;
 /** 速度倍率只由距離決定：越跑越快，同一張地圖的同一處每次都一樣 */
 export const MIN_PACE = 1.15;
-const PACE_GAIN = 1 / 50000;
+export const MAX_PACE = 1.75;
 /** 金幣倍率和速度都在這裡（px）到頂，之後固定 */
 export const CAP_X = 30000;
-export const MAX_PACE = MIN_PACE + CAP_X * PACE_GAIN;
-export const paceAt = (x: number): number => Math.min(MAX_PACE, MIN_PACE + Math.max(0, x) * PACE_GAIN);
+/** start：這張地圖的起跑速度，越難的地圖越快；到頂的地方與最高速度每張都一樣 */
+export const paceAt = (x: number, start = MIN_PACE): number => start + (MAX_PACE - start) * Math.min(1, Math.max(0, x) / CAP_X);
 /** 速度到頂之後的難度 0～1：再跑 3,000 公尺升到最高，只讓障礙變多、變密、變化更多 */
 export const lateAt = (x: number): number => Math.min(1, Math.max(0, x - CAP_X) / 30000);
 const SQUEEZE = 0.03;
@@ -30,7 +30,8 @@ export interface Input {
   slide: boolean;
 }
 
-export interface Platform { x: number; h: number; w: number }
+/** rise：走近才從下面升起或從上面落下，站上去之前一定會停好 */
+export interface Platform { x: number; h: number; w: number; rise?: 'up' | 'down' }
 export interface Pit { x: number; w: number }
 export interface Terrain { platforms: readonly Platform[]; pits: readonly Pit[]; ignorePits?: boolean }
 

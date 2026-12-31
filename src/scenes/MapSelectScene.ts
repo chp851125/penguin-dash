@@ -7,7 +7,7 @@ import { MAPS, type MapDef } from '../core/maps';
 import { progress } from '../progress';
 import { mapThumb } from './MapView';
 import { ScrollList } from './ScrollList';
-import { Button, coinBadge, confirm, drawMedal, panel, text, toast } from './ui';
+import { Button, coinBadge, dialog, drawMedal, panel, text, toast } from './ui';
 
 const CARD = { w: 164, h: 196, gap: 12 };
 const TOP = 90;
@@ -43,18 +43,26 @@ export class MapSelectScene extends Phaser.Scene {
   private buy(map: MapDef, prev: MapDef): void {
     const { coins } = progress.data;
     const n = (v: number): string => v.toLocaleString('en-US');
-    if (coins < map.price) {
-      toast(this, `「${prev.name}」跑到 ${n(map.goal)} 分，或存到 ${n(map.price)} 金幣就能解鎖`);
-      return;
-    }
-    confirm(this, `解鎖「${map.name}」？`, `花費 ${n(map.price)} 金幣（目前有 ${n(coins)}）。\n在「${prev.name}」跑到 ${n(map.goal)} 分也能免費解鎖。`, '解鎖', () => {
+    const unlock = (): void => {
+      if (coins < map.price) {
+        toast(this, `還差 ${n(map.price - coins)} 金幣`);
+        return;
+      }
       progress.update((d) => {
         d.coins -= map.price;
         d.maps.push(map.id);
       });
       sound.play('upgrade');
       this.scene.restart();
-    });
+    };
+    const box = dialog(this, 600, 330, (cx, cy) => [
+      text(this, cx, cy - 118, map.name, { size: 30 }),
+      text(this, cx, cy - 34, `在「${prev.name}」跑到 ${n(map.goal)} 分免費解鎖，或付 ${n(map.price)} 金幣（目前有 ${n(coins)}）。\n可以先試跑，不給金幣也不列入紀錄。`, { size: 19, wrap: 510 }),
+      new Button(this, cx - 184, cy + 104, '取消', () => box.destroy(), { w: 160, color: 0x8f95c4 }),
+      new Button(this, cx, cy + 104, '解鎖', unlock, { w: 160, color: coins < map.price ? 0xb9bdd6 : 0xffa032 }),
+      new Button(this, cx + 184, cy + 104, '試跑', () => this.scene.start('Game', { map: map.id }), { w: 160 }),
+    ]);
+    box.setData('back', () => box.destroy());
   }
 
   /** 銅、銀、金三面獎牌，沒拿到的是空框 */
@@ -72,7 +80,7 @@ export class MapSelectScene extends Phaser.Scene {
       panel(this, 0, 0, CARD.w, CARD.h),
       text(this, 0, 23, map.name, { size: 20 }),
       text(this, 0, 53, !open ? `${prev.name} ${map.goal / 1000}k 分` : best ? `最高 ${best.toLocaleString('en-US')}` : '還沒跑過', { size: 15, color: best ? C.ink : '#8f95c4' }),
-      ...(open ? [this.medals(medalOn(progress.data, map.id))] : [text(this, 0, -44, '未解鎖', { size: 22, color: C.white, stroke: 8 })]),
+      ...(open ? [this.medals(medalOn(progress.data, map.id))] : [text(this, 0, -44, '未解鎖', { size: 22, color: C.white, stroke: 8 }), text(this, 0, 79, '點我試跑', { size: 16, color: '#c46a10' })]),
     ]);
     list.add(card, CARD.h, {
       // 縮圖等快捲到時才畫
@@ -87,7 +95,7 @@ export class MapSelectScene extends Phaser.Scene {
         if (!open) this.buy(map, prev);
         else {
           progress.update((d) => { d.map = map.id; });
-          this.scene.start('Game');
+          this.scene.start('Game', {});
         }
         return true;
       },

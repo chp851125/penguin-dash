@@ -1,4 +1,4 @@
-import { BASE_SPEED, bodyBox, newBody, overlaps, overPit, paceAt, PIT_DEPTH, stepBody, type Body, type Box, type Pit, type Platform } from './body';
+import { BASE_SPEED, bodyBox, newBody, overlaps, overPit, paceAt, PIT_DEPTH, STAND_BOX, stepBody, type Body, type Box, type Pit, type Platform } from './body';
 import { obstacleBox, type ObstacleKind } from './obstacles';
 
 /**
@@ -12,6 +12,10 @@ export interface Course {
   obstacles: readonly { kind: ObstacleKind; x: number; up?: number }[];
   pits: readonly Pit[];
   platforms: readonly Platform[];
+  /** 這張地圖的起跑速度 */
+  pace?: number;
+  /** 路線一定要吃到的道具 */
+  key?: { x: number; h: number };
 }
 export interface Step { x: number; h: number; move: 'run' | 'slide' | 'air'; /** 這一步按下跳 */ jump: boolean }
 
@@ -41,17 +45,26 @@ interface Node { x: number; body: Body; cost: number; steps: Step[]; prev: Node 
 const near = (a: Box, b: Box, room: number): boolean =>
   overlaps({ left: a.left - room, right: a.right + room, bottom: a.bottom - room / 2, top: a.top + room / 2 }, b);
 
-export function findRoute(course: Course): Step[] | null {
+/** 一點一點算的版本：每試一種走法就停一次，遊戲中可以分散到好幾個畫面 */
+export function* routeWork(course: Course): Generator<void, Step[] | null> {
   // 大多數片段單跳就過得去；有平台或過不去時才連二段跳一起找，省下大半計算
-  return (course.platforms.length ? null : search(course, false)) ?? search(course, true);
+  return (course.platforms.length ? null : yield* search(course, false)) ?? (yield* search(course, true));
 }
 
-function search(course: Course, double: boolean): Step[] | null {
-  const { from, to, stretch, obstacles } = course;
+export function findRoute(course: Course): Step[] | null {
+  const work = routeWork(course);
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+
+function* search(course: Course, double: boolean): Generator<void, Step[] | null> {
+  const { from, to, stretch, obstacles, pace, key } = course;
   // 平台縮短、斷層加寬一點，路線才不會踩在最邊緣
   const platforms = course.platforms.map((p) => ({ ...p, x: p.x + EDGE, w: p.w - EDGE * 2 }));
   const pits = course.pits.map((p) => ({ x: p.x - EDGE, w: p.w + EDGE * 2 }));
-  const things = [...obstacles.map((o) => [o.x, o.x]), ...pits.map((p) => [p.x, p.x + p.w]), ...platforms.map((p) => [p.x, p.x])];
+  const things = [...obstacles.map((o) => [o.x, o.x]), ...pits.map((p) => [p.x, p.x + p.w]), ...platforms.map((p) => [p.x, p.x]), ...(key ? [[key.x, key.x]] : [])];
   const centers = things.map(([a, b]) => (a + b) / 2);
 
   /** 從 node 出發走到下一個能做決定的地方；撞到就回傳 null */
@@ -62,10 +75,12 @@ function search(course: Course, double: boolean): Step[] | null {
     let { x } = node;
     for (let i = 0; ; i++) {
       if (body.grounded && i > 0 && (jumping || i >= GRAIN)) break;
-      x += BASE_SPEED * paceAt(x) * DT;
+      const before = x;
+      x += BASE_SPEED * paceAt(x, pace) * DT;
       const jump = jumping && (i === 0 || i === second);
       stepBody(body, x, { jump, slide: false }, DT, { pits, platforms });
       if (body.h <= -PIT_DEPTH / 4) return null;
+      if (key && before < key.x && x >= key.x && (key.h < body.h || key.h > body.h + STAND_BOX.height)) return null;
       for (const o of obstacles) {
         if (Math.abs(o.x - x) > 130) continue;
         const box = obstacleBox(o.kind, o.x, x, stretch, o.up);
@@ -91,7 +106,7 @@ function search(course: Course, double: boolean): Step[] | null {
   };
 
   // 依位置分格，每格同一高度只留代價最低的；一路往右推進
-  const cell = BASE_SPEED * paceAt(from) * DT * GRAIN;
+  const cell = BASE_SPEED * paceAt(from, pace) * DT * GRAIN;
   const slots: Map<number, Node>[] = [];
   const put = (node: Node | null, after = -1): void => {
     if (!node) return;
@@ -111,10 +126,16 @@ function search(course: Course, double: boolean): Step[] | null {
         continue;
       }
       put(travel(node, null, node.cost), i);
-      const reach = node.x + BASE_SPEED * paceAt(node.x) * (double ? REACH.double : REACH.single);
+      yield;
+      const reach = node.x + BASE_SPEED * paceAt(node.x, pace) * (double ? REACH.double : REACH.single);
       if (!things.some(([a, b]) => b > node.x && a < reach)) continue;
       put(travel(node, Infinity, node.cost + JUMP_COST), i);
-      if (double) for (const second of SECOND) put(travel(node, second, node.cost + DOUBLE_COST), i);
+      if (double) {
+        for (const second of SECOND) {
+          put(travel(node, second, node.cost + DOUBLE_COST), i);
+          yield;
+        }
+      }
     }
   }
   if (!best) return null;

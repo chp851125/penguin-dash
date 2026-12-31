@@ -11,6 +11,12 @@ let loaded: MapId | null = null;
 /** 背景層數多又大張，最多用 2 倍解析度，省手機記憶體 */
 const BACK_SCALE = Math.min(ART_SCALE, 2);
 
+/** 後面的景物捲得比地面慢很多，跑快時眼睛才有穩定的東西可以看 */
+const CALM = 0.3;
+/** 遠景蓋一層天空的顏色，讓障礙和食物比背景清楚 */
+const HAZE = 0.3;
+const MOTES = 7;
+
 /** 圖磚上下各切掉一點，避免取樣到另一側而出現細線 */
 const EDGE = 1;
 
@@ -37,8 +43,12 @@ export class MapView {
       bake(scene, key, def, BACK_SCALE);
       return { speed, sprite: scene.add.tileSprite(COVER.x, y + EDGE, COVER.w, def.h - EDGE * 2, key).setOrigin(0).setTileScale(1 / BACK_SCALE).setTilePosition(0, EDGE * BACK_SCALE).setAlpha(alpha) };
     };
+    const back = art.layers.map((l, i) => strip(`layer${i}`, l.art, l.top ?? GROUND_Y - l.art.oy, l.speed * CALM, l.alpha));
+    const { width: skyW, height: skyH } = scene.textures.get(mapKey(id, 'sky')).getSourceImage();
+    const air = scene.textures.getPixel(skyW / 2, skyH * 0.6, mapKey(id, 'sky'));
+    scene.add.rectangle(COVER.x, COVER.y, COVER.w, COVER.h, air?.color ?? 0xffffff, HAZE).setOrigin(0);
     this.tiles = [
-      ...art.layers.map((l, i) => strip(`layer${i}`, l.art, l.top ?? GROUND_Y - l.art.oy, l.speed, l.alpha)),
+      ...back,
       strip('ground', art.ground, GROUND_Y - art.ground.oy, 1),
     ];
     // 螢幕比 16:9 高時，地面磚下方用同色的地底補滿
@@ -48,7 +58,7 @@ export class MapView {
     scene.add.rectangle(COVER.x, bottom, COVER.w, COVER.y + COVER.h + GAME_HEIGHT, deep?.color ?? 0x2c2f63).setOrigin(0);
     const kinds = art.ambient ?? [];
     kinds.forEach((def, i) => bake(scene, mapKey(id, `mote${i}`), def));
-    this.motes = kinds.length ? Array.from({ length: 16 }, (_, i) => placeArt(scene, mapKey(id, `mote${i % kinds.length}`), kinds[i % kinds.length], 0, 0).setScale((0.5 + (i % 4) * 0.16) / ART_SCALE).setAlpha(0.85)) : [];
+    this.motes = kinds.length ? Array.from({ length: MOTES }, (_, i) => placeArt(scene, mapKey(id, `mote${i % kinds.length}`), kinds[i % kinds.length], 0, 0).setScale((0.5 + (i % 4) * 0.16) / ART_SCALE).setAlpha(0.5)) : [];
   }
 
   /** distance：鏡頭已前進的距離（遊戲座標） */
@@ -61,9 +71,9 @@ export class MapView {
     // 飄落位置只由距離決定，暫停時會跟著停
     this.motes.forEach((mote, i) => {
       const span = view.width + 60;
-      const x = i * 173 - distance * (0.4 + (i % 5) * 0.09);
-      mote.setPosition((((x % span) + span) % span) - 30 + view.left, ((i * 97 + distance * (0.07 + (i % 3) * 0.03)) % (GROUND_Y + 20)) - 20 + Math.sin(distance * 0.006 + i) * 14);
-      mote.setRotation(distance * 0.004 * (i % 2 ? 1 : -1) + i);
+      const x = i * 173 - distance * (0.1 + (i % 5) * 0.02);
+      mote.setPosition((((x % span) + span) % span) - 30 + view.left, ((i * 97 + distance * (0.03 + (i % 3) * 0.01)) % (GROUND_Y + 20)) - 20 + Math.sin(distance * 0.002 + i) * 14);
+      mote.setRotation(distance * 0.0012 * (i % 2 ? 1 : -1) + i);
     });
   }
 }

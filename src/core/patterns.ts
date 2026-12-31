@@ -1,6 +1,10 @@
+import type { ItemKind } from './items';
 import { OBSTACLE_BOX, type ObstacleKind } from './obstacles';
+import { STAGES, type Food } from './stages';
 
-export type Tag = 'jump' | 'slide' | 'tall' | 'stack' | 'pit' | 'platform' | 'bob' | 'drop' | 'mix' | 'foe' | 'gap' | 'swarm' | 'roll' | 'pop';
+export type Tag = 'jump' | 'slide' | 'tall' | 'stack' | 'pit' | 'platform' | 'bob' | 'drop' | 'mix' | 'foe' | 'gap' | 'swarm' | 'roll' | 'pop' | StageTag;
+/** 大段落，內容在 stages.ts */
+export type StageTag = 'feast' | 'lanes' | 'rise' | 'gate';
 
 /** 關卡片段。x 與寬度是基礎速度下的距離，速度變快時等比拉長。點心不寫在這裡，由 route.ts 依實際速度算出路線後排上 */
 export interface Pattern {
@@ -15,6 +19,12 @@ export interface Pattern {
   platforms?: readonly (readonly [x: number, h: number, w: number])[];
   /** 特殊道具可出現的位置，高度由路線決定 */
   slot?: number;
+  /** 平台走近才出現 */
+  rise?: 'up' | 'down';
+  food?: readonly Food[];
+  /** 要吃到 key 才衝得過後面的 walls */
+  key?: { x: number; h: number; kind: ItemKind };
+  walls?: readonly number[];
 }
 
 export const REST: Pattern = { id: 'rest', len: 340, level: 1, tag: 'jump' };
@@ -241,4 +251,4 @@ function tighten(p: Pattern): Pattern {
   };
 }
 
-export const PATTERNS: readonly Pattern[] = [...DRAFTS, ...HARD].map(tighten);
+export const PATTERNS: readonly Pattern[] = [...[...DRAFTS, ...HARD].map(tighten), ...STAGES];

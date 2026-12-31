@@ -6,7 +6,7 @@ import { BASE_STATS, type Stats } from '../src/core/stats';
 
 /** 沒有任何障礙的空場地，方便單獨驗證一種機制 */
 export function emptySim(stats: Partial<Stats> = {}, relay: Stats | null = null): Sim {
-  const sim = new Sim({ map: { ...MAPS[0], weights: {}, trial: undefined }, seed: 1, stats: { ...BASE_STATS, ...stats }, relay });
+  const sim = new Sim({ map: { ...MAPS[0], weights: {}, flow: 'r', trial: undefined }, seed: 1, stats: { ...BASE_STATS, ...stats }, relay });
   sim.items = [];
   return sim;
 }

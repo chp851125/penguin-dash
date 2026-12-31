@@ -1,23 +1,27 @@
 import { BASE_SPEED, bodyBox, FLY_RANGE, lateAt, newBody, overlaps, overPit, paceAt, PIT_DEPTH, stepBody, stretchAt, type Body, type Input as BodyInput, type Pit, type Platform } from './body';
 import { ITEM, POWERS, type ItemKind } from './items';
-import { mapSeed, type MapDef } from './maps';
+import { BEAT, mapSeed, type MapDef } from './maps';
 import type { PenguinId } from './penguins';
 import { obstacleBox, obstacleShift, type ObstacleKind } from './obstacles';
 import { FIRST_STACK, PATTERNS, REST, type Pattern } from './patterns';
 import { makeRng, pick, pickWeighted, type Rng } from './rng';
-import { findRoute, routeHeight, snackLine } from './route';
+import { routeHeight, routeWork, snackLine, type Step } from './route';
 import { Skills } from './skills';
+import { spread } from './stages';
 import { BASE_STATS, type Stats } from './stats';
 
 export const STEP = 1 / 120;
 const SPAWN_AHEAD = 1500;
+/** 提早這麼多開始算下一段的路線，每個畫面算一點，才不會一次算完而頓一下 */
+const PLAN_AHEAD = 1100;
+const PLAN_TRIES = 40;
 /** 寬螢幕左邊看得到比較遠，離開畫面才移除 */
 const KEEP_BEHIND = 1000;
 const SODA_HEAL = 18;
 const DASH_TIME = 4;
 const GIANT_TIME = 5;
 const MAGNET_TIME = 7;
-const DASH_SPEED = 1.7;
+export const DASH_SPEED = 1.5;
 const MAGNET_RANGE = 230;
 const BREAK_SCORE = 200;
 const RELAY_HP = 0.6;
@@ -27,15 +31,26 @@ export const STARS_NEEDED = 5;
 const FULL_DIFFICULTY = 9000;
 /** 開場這段只出最簡單的片段，也沒有斷層，讓人暖身 */
 const WARM_UP = 3000;
+/** 最近出現過的這幾個片段先不再出 */
+const MEMORY = 6;
+/** 到這裡還沒遇過會動的敵人就先出一個 */
+const FOE_BY = 8000;
+/** 後期有這個機率把整片食物換成平常的片段 */
+const LATE_SWAP = 0.8;
 const MINI_HEAL = 8;
 const HEART_SCORE = 400;
 /** 里程回復的間隔（px） */
 const WALK_GAP = 5000;
-/** 點心的間距，以及跳躍、滑行前後多鋪多長（基礎速度下的 px） */
+/** 點心的間距固定，跑得快也是緊緊一排；LEAD 是跳躍、滑行前後多鋪多長（基礎速度下的 px） */
 const SNACK_GAP = 44;
 const SNACK_LEAD = 30;
 /** 特殊道具比同一處的點心高多少 */
 const SLOT_RISE = 24;
+/** 排滿食物的地方前後留多少空，以及走道食物跳過障礙的高度與半寬（秒） */
+const CLEAR = 24;
+const HOP = 105;
+const HOP_TIME = 0.32;
+const HOPPED: readonly ObstacleKind[] = ['low', 'pop', 'walk'];
 /** 每跑這麼遠，路上金幣的價值就再加一級 */
 const RICH_GAP = 3000;
 const RICH_STEP = 0.1;
@@ -51,14 +66,18 @@ export interface Input extends BodyInput {
   /** 跳躍鍵是否按住：獎勵時間用來上升 */
   held?: boolean;
 }
-export interface Obstacle { id: number; kind: ObstacleKind; x: number; stretch: number; broken: boolean; /** 整個墊高多少 */ up?: number }
-export interface PlacedPlatform extends Platform { id: number }
+export interface Obstacle { id: number; kind: ObstacleKind; x: number; stretch: number; broken: boolean; /** 整個墊高多少 */ up?: number; /** 道具牆的一部分 */ wall?: boolean }
+export interface PlacedPlatform extends Platform { id: number; stretch?: number }
 export interface PlacedPit extends Pit { id: number }
 export interface Item {
   id: number;
   kind: ItemKind;
   x: number;
   h: number;
+  /** 道具牆的鑰匙 */
+  key?: boolean;
+  /** 整片食物的第幾列，同一列長得一樣 */
+  row?: number;
   /** 最近一次被磁鐵拉動的時間與位移，給畫面補間用 */
   pulled?: { time: number; dx: number; dh: number };
 }
@@ -128,11 +147,17 @@ export class Sim {
   private readonly rng: Rng;
   private readonly map: MapDef;
   private readonly relay: Stats | null;
-  private pace = BASE_SPEED * paceAt(0);
+  private pace: number;
   private nextId = 1;
   private cursor = 700;
   private lastPattern = '';
+  private recent: string[] = [];
+  /** 跑到 flow 的第幾格 */
+  private beat = 0;
+  /** 正在準備的下一段 */
+  private plan: { pattern: Pattern; at: number; stretch: number; work: Generator<void, Step[] | null>; route?: Step[] } | null = null;
   private metStack = false;
+  private metFoe = false;
   private carry = 0;
   /** 最後一步的位移，給畫面補間用 */
   private readonly last = { dx: 0, dh: 0 };
@@ -152,6 +177,8 @@ export class Sim {
 
   constructor({ map, seed = mapSeed(map.id), stats = BASE_STATS, relay = null }: SimOptions) {
     this.map = map;
+    this.pace = BASE_SPEED * map.pace;
+    this.speed = this.pace;
     this.trialAt = (map.trial?.first ?? Infinity) * 10;
     this.rng = makeRng(seed);
     this.stats = stats;
@@ -166,6 +193,7 @@ export class Sim {
   advance(seconds: number, input: Input): void {
     this.events = [];
     this.carry += Math.min(seconds, 0.1);
+    this.prepare(PLAN_TRIES);
     let jump = input.jump;
     while (this.carry >= STEP && !this.over) {
       this.carry -= STEP;
@@ -233,7 +261,7 @@ export class Sim {
   private step(input: Input): void {
     const dt = STEP;
     this.time += dt;
-    const ratio = paceAt(this.x);
+    const ratio = this.paceAt(this.x);
     if (Math.floor(ratio * 5) > Math.floor((this.pace / BASE_SPEED) * 5)) this.events.push({ type: 'speedup' });
     this.pace = BASE_SPEED * ratio;
     this.speed = this.pace * (this.dash > 0 ? DASH_SPEED : 1);
@@ -456,9 +484,11 @@ export class Sim {
 
   private collect(): void {
     const me = bodyBox(this.body, this.x, this.size);
-    const [left, right] = [me.left - 18, me.right + 18];
-    const taken = this.items.filter((it) => it.x > left && it.x < right && it.h > me.bottom - 16 && it.h < me.top + 16);
-    if (!taken.length) return;
+    const [left, right, low, high] = [me.left - 18, me.right + 18, me.bottom - 16, me.top + 16];
+    // 每一步都會跑，場上可能有幾百顆，所以沒吃到時不建立新陣列
+    const touch = (it: Item): boolean => it.x > left && it.x < right && it.h > low && it.h < high;
+    if (!this.items.some(touch)) return;
+    const taken = this.items.filter(touch);
     this.items = this.items.filter((it) => !taken.includes(it));
     // 吃到最後一顆星會清空場上道具，所以先移除再逐一結算
     taken.forEach((it) => this.pickup(it));
@@ -516,12 +546,43 @@ export class Sim {
     this.hp = Math.min(this.stats.hpMax, this.hp + amount);
   }
 
+  /** 這張地圖跑到 x 時的速度倍率 */
+  private paceAt(x: number): number {
+    return paceAt(x, this.map.pace);
+  }
+
+  /** 先選好下一段並算它的路線，最多試 tries 種走法。算多算少只影響何時算完，不影響結果 */
+  private prepare(tries: number): void {
+    const at = this.cursor;
+    if (at > this.x + SPAWN_AHEAD + PLAN_AHEAD) return;
+    if (this.plan?.at !== at) {
+      const pattern = this.choose();
+      const stretch = stretchAt(this.paceAt(at), lateAt(at));
+      this.plan = { pattern, at, stretch, work: routeWork({ ...this.build(pattern, at, stretch), from: at, to: at + pattern.len * stretch, stretch, pace: this.map.pace }) };
+    }
+    const { plan } = this;
+    for (let i = 0; plan && !plan.route && i < tries; i++) {
+      const { done, value } = plan.work.next();
+      if (done) plan.route = value ?? [];
+    }
+  }
+
+  /** 片段放到 at 之後的實際位置 */
+  private build(p: Pattern, at: number, stretch: number) {
+    return {
+      obstacles: p.obstacles?.map(([kind, x, up]) => ({ kind, x: at + x * stretch, up })) ?? [],
+      pits: p.pits?.map(([x, w]) => ({ x: at + x * stretch, w: w * stretch })) ?? [],
+      platforms: p.platforms?.map(([x, h, w]) => ({ x: at + x * stretch, h, w: w * stretch, rise: p.rise, stretch })) ?? [],
+      key: p.key && { ...p.key, x: at + p.key.x * stretch },
+    };
+  }
+
   private spawn(): void {
     while (this.cursor < this.x + SPAWN_AHEAD) {
-      const pattern = this.choose();
-      const stretch = stretchAt(paceAt(this.cursor), lateAt(this.cursor));
+      this.prepare(Infinity);
+      const { pattern, stretch, route } = this.plan!;
       const skip = this.cursor < this.skipTo;
-      this.place(pattern, this.cursor, stretch, skip);
+      this.place(pattern, this.cursor, stretch, skip, route!);
       if (!skip && this.skippedSoda) {
         // 飛過的路段若有補給，落地後補一瓶
         this.skippedSoda = false;
@@ -544,12 +605,26 @@ export class Sim {
     }
     if (this.cursor < this.trialAt) return;
     // 路上還會加速，用終點附近的速度換算距離
-    this.trialEnd = this.cursor + trial.seconds * BASE_SPEED * paceAt(this.cursor + trial.seconds * 600);
+    this.trialEnd = this.cursor + trial.seconds * BASE_SPEED * this.paceAt(this.cursor + trial.seconds * 600);
     this.trials = [...this.trials.filter((t) => t.to > this.x), { from: this.cursor, to: this.trialEnd }];
   }
 
   private choose(): Pattern {
-    const { trial } = this.map;
+    const next = this.pickPattern();
+    this.lastPattern = next.id;
+    this.metFoe ||= next.tag === 'foe';
+    this.recent = [...this.recent, next.id].slice(-MEMORY);
+    return next;
+  }
+
+  /** 依權重抽一個，盡量避開最近出現過的 */
+  private draw(pool: readonly Pattern[], weight: (p: Pattern) => number): Pattern {
+    const fresh = pool.filter((p) => !this.recent.includes(p.id));
+    return pickWeighted(this.rng, fresh.length ? fresh : pool, weight);
+  }
+
+  private pickPattern(): Pattern {
+    const { trial, rank, flow } = this.map;
     // 速度到頂後改由第 6 級片段接手，越跑出現得越多
     const late = lateAt(this.cursor);
     const fits = (p: Pattern, limit: number): boolean => (p.level === 6 ? late > 0 : p.level <= limit);
@@ -557,27 +632,27 @@ export class Sim {
     if (trial && this.cursor < this.trialEnd) {
       const limit = 3 + 2 * Math.min(1, this.cursor / FULL_DIFFICULTY);
       const wave = PATTERNS.filter((p) => trial.tags.includes(p.tag) && p.level > 1 && fits(p, limit) && p.id !== this.lastPattern);
-      const next = pickWeighted(this.rng, wave, (p) => share(p) * p.level ** (1 + late * 2));
-      this.lastPattern = next.id;
-      return next;
+      return this.draw(wave, (p) => share(p) * p.level ** (1 + late * 2));
     }
-    // 每張地圖難度相同，只看跑了多遠：難的片段陸續加入，簡單的越來越少，喘息段也漸漸消失
-    const far = Math.min(1, this.cursor / FULL_DIFFICULTY);
-    const warm = this.cursor < WARM_UP;
+    // 跑得越遠、地圖越後面，難的片段越早加入，簡單的越來越少，喘息段也漸漸消失
+    const far = Math.min(1, this.cursor / FULL_DIFFICULTY + rank * 0.35);
+    const warm = this.cursor < WARM_UP * (1 - rank * 0.5);
     if (!warm && !this.metStack && this.map.weights.stack) {
       this.metStack = true;
-      this.lastPattern = FIRST_STACK;
       return PATTERNS.find((p) => p.id === FIRST_STACK)!;
     }
     const cap = warm ? 1 : 2 + far * 3;
-    const pool = PATTERNS.filter((p) => fits(p, cap) && !(warm && p.pits) && p.id !== this.lastPattern && this.map.weights[p.tag]);
-    if (!pool.length || (this.lastPattern && this.lastPattern !== REST.id && this.rng() < 0.08 * (1 - far))) {
-      this.lastPattern = REST.id;
-      return REST;
+    // 照這張地圖的段落順序走；平常的片段依地圖特色抽
+    const next = BEAT[flow[this.beat++ % flow.length]];
+    const swap = next === 'feast' && late > 0 && this.rng() < LATE_SWAP * late;
+    const tag = swap ? undefined : !this.metFoe && this.cursor > FOE_BY && this.map.weights.foe ? 'foe' : next;
+    if (tag) {
+      const stages = PATTERNS.filter((p) => p.tag === tag && fits(p, cap) && !(warm && p.pits));
+      if (stages.length) return this.draw(stages, (p) => share(p) * p.level ** (far * 1.6 + late * 1.8));
     }
-    const chosen = pickWeighted(this.rng, pool, (p) => (this.map.weights[p.tag] ?? 0) * share(p) * p.level ** (far * 3.2 + late * 1.8));
-    this.lastPattern = chosen.id;
-    return chosen;
+    const pool = PATTERNS.filter((p) => fits(p, cap) && !(warm && p.pits) && p.id !== this.lastPattern && this.map.weights[p.tag]);
+    if (!pool.length || (this.lastPattern && this.lastPattern !== REST.id && this.rng() < 0.08 * (1 - far))) return REST;
+    return this.draw(pool, (p) => (this.map.weights[p.tag] ?? 0) * share(p) * p.level ** (far * 3.2 + late * 1.8));
   }
 
   newId(): number {
@@ -590,28 +665,46 @@ export class Sim {
     return id;
   }
 
-  private place(p: Pattern, at: number, stretch: number, skip: boolean): void {
-    const obstacles = p.obstacles?.map(([kind, x, up]) => ({ kind, x: at + x * stretch, up })) ?? [];
-    const pits = p.pits?.map(([x, w]) => ({ x: at + x * stretch, w: w * stretch })) ?? [];
-    const platforms = p.platforms?.map(([x, h, w]) => ({ x: at + x * stretch, h, w: w * stretch })) ?? [];
-    const route = findRoute({ from: at, to: at + p.len * stretch, stretch, obstacles, pits, platforms }) ?? [];
-    const snacks = snackLine(route, SNACK_GAP * stretch, SNACK_LEAD * stretch);
+  private place(p: Pattern, at: number, stretch: number, skip: boolean, route: Step[]): void {
+    const { obstacles, pits, platforms, key } = this.build(p, at, stretch);
+    const foods = p.food ?? [];
+    // 已經排滿食物的範圍不再鋪路線點心
+    const full = foods.filter((f) => f.full).map((f) => [at + f.from * stretch - CLEAR, at + f.to * stretch + CLEAR]);
+    const snacks = snackLine(route, SNACK_GAP, SNACK_LEAD * stretch).filter(({ x }) => !full.some(([a, b]) => x > a && x < b));
     if (skip) {
       this.trailCount += snacks.length;
       if (p.slot && this.slotItem(at) === 'soda') this.skippedSoda = true;
       return;
     }
     obstacles.forEach((o) => this.obstacles.push({ ...o, id: this.nextId++, stretch, broken: false }));
+    // 道具牆：下面兩層、上面尖刺，中間的縫鑽不過去
+    p.walls?.forEach((x) => (['stack', 'ceil'] as const).forEach((kind) => this.obstacles.push({ id: this.nextId++, kind, x: at + x * stretch, stretch, broken: false, wall: true })));
     snacks.forEach(({ x, h }) => {
       // 每 5 顆放 1 枚金幣，每 23 顆放 1 顆大軟糖
       const n = ++this.trailCount;
       const kind: ItemKind = n % 23 === 0 ? 'bigJelly' : n % 61 === 0 ? 'bigCoin' : n % 5 === 0 ? 'coin' : this.skills.id === 'strawberry' ? 'special' : 'jelly';
       this.addItem(kind, x, h);
     });
+    // 跳過障礙時走道上的食物跟著抬高；和障礙、路線點心或道具重疊的不放
+    const half = BASE_SPEED * this.paceAt(at) * HOP_TIME;
+    const slotX = at + (p.slot ?? -1) * stretch;
+    for (const food of foods) {
+      const bumps = food.hop ? obstacles.filter((o) => HOPPED.includes(o.kind) && Math.abs((o.up ?? 0) - food.h) < 60) : [];
+      for (const { kind, x, h: base, row } of spread(food, at, stretch)) {
+        const h = base + Math.max(0, ...bumps.map((o) => HOP * (1 - ((x - o.x) / half) ** 2)));
+        const taken = (o: { x: number; h: number }, room: number): boolean => Math.abs(o.x - x) < room && Math.abs(o.h - h) < room;
+        const blocked = this.obstacles.some((o) => {
+          if (Math.abs(o.x - x) > 90) return false;
+          const b = obstacleBox(o.kind, o.x, o.x, stretch, o.up);
+          return x > b.left - 16 && x < b.right + 16 && h > b.bottom - 14 && h < b.top + 14;
+        });
+        if (!blocked && !snacks.some((s) => taken(s, 32)) && !(key && taken(key, 50)) && Math.abs(x - slotX) > 30) this.items.push({ id: this.nextId++, kind, x, h, row });
+      }
+    }
+    if (key) this.items.push({ id: this.nextId++, kind: key.kind, x: key.x, h: key.h, key: true });
     if (p.slot) {
       const kind = this.slotItem(at);
-      const x = at + p.slot * stretch;
-      if (kind) this.addItem(kind, x, routeHeight(route, x) + SLOT_RISE);
+      if (kind) this.addItem(kind, slotX, routeHeight(route, slotX) + SLOT_RISE);
     }
     pits.forEach((pit) => this.pits.push({ ...pit, id: this.nextId++ }));
     platforms.forEach((platform) => this.platforms.push({ ...platform, id: this.nextId++ }));
@@ -619,7 +712,7 @@ export class Sim {
 
   /** 決定片段的特殊道具位置要放什麼。間隔以秒計，換算成當時速度下的距離 */
   private slotItem(at: number): ItemKind | null {
-    const after = (seconds: number): number => at + seconds * BASE_SPEED * paceAt(at);
+    const after = (seconds: number): number => at + seconds * BASE_SPEED * this.paceAt(at);
     if (at >= this.sodaAt) {
       this.sodaAt = after(14);
       return 'soda';

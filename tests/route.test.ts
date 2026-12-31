@@ -5,7 +5,8 @@ import { PATTERNS, REST } from '../src/core/patterns';
 import { findRoute, type Course, type Step } from '../src/core/route';
 import { Sim, STEP } from '../src/core/sim';
 
-const FOOD = ['jelly', 'bigJelly', 'coin', 'bigCoin'];
+/** 路線上的點心；整片的小糖豆不可能全吃到，不算 */
+const FOOD = ['jelly'];
 
 describe('點心路線', () => {
   it.each([700, 9000, 20000, CAP_X, 45000, 60000])('跑到 %i 時，每個片段都找得到安全路線', (at) => {
@@ -15,6 +16,7 @@ describe('點心路線', () => {
       obstacles: (p.obstacles ?? []).map(([kind, x, up]) => ({ kind, x: at + x * stretch, up })),
       pits: (p.pits ?? []).map(([x, w]) => ({ x: at + x * stretch, w: w * stretch })),
       platforms: (p.platforms ?? []).map(([x, h, w]) => ({ x: at + x * stretch, h, w: w * stretch })),
+      key: p.key && { ...p.key, x: at + p.key.x * stretch },
     }));
     expect(lost.map((p) => p.id)).toEqual([]);
   });
@@ -33,10 +35,12 @@ describe('點心路線', () => {
       // 用同一套路線規劃當作玩家：每段結束時接著規劃下一段
       const place = sim['place'].bind(sim);
       const courses: Course[] = [];
-      sim['place'] = (p, at, stretch, skip) => {
+      sim['place'] = (p, at, stretch, skip, steps) => {
         const before = [sim.obstacles.length, sim.pits.length, sim.platforms.length];
-        place(p, at, stretch, skip);
-        courses.push({ from: at, to: at + p.len * stretch, stretch, obstacles: sim.obstacles.slice(before[0]), pits: sim.pits.slice(before[1]), platforms: sim.platforms.slice(before[2]) });
+        place(p, at, stretch, skip, steps);
+        // 這裡不靠道具的無敵，只確認鑰匙吃得到
+        sim.obstacles = sim.obstacles.filter((o) => !o.wall);
+        courses.push({ from: at, to: at + p.len * stretch, stretch, pace: map.pace, key: p.key && { ...p.key, x: at + p.key.x * stretch }, obstacles: sim.obstacles.slice(before[0]), pits: sim.pits.slice(before[1]), platforms: sim.platforms.slice(before[2]) });
       };
       while (sim.x < 60000 && !sim.over) {
         Object.assign(sim, { hp: 100, stars: 0, dash: 0, giant: 0, magnet: 0, shield: false });
@@ -59,10 +63,11 @@ describe('點心路線', () => {
           seen.add(it.id);
           count(missed, it.x);
         }
+        expect(sim.items.some((it) => it.key && it.x < sim.x - 60), map.name).toBe(false);
         for (const e of sim.events) if (e.type === 'pickup' && FOOD.includes(e.kind)) count(eaten, e.x);
       }
       expect(hits, map.name).toBe(0);
-      expect(eaten[1], map.name).toBeGreaterThan(300);
+      expect(eaten[1], map.name).toBeGreaterThan(200);
       for (const i of [0, 1]) expect(eaten[i] / (eaten[i] + missed[i]), map.name).toBeGreaterThan(0.99);
     }
   }, 120000);

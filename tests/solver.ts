@@ -8,8 +8,8 @@ const HOLD = 4;
 const ACTIONS = ['jump', 'slide', 'run'] as const;
 
 /** 找出片段是否有完全不受傷的走法，且結束時站在地面。深度優先，找到一條就停 */
-export function solvable(patterns: readonly Pattern[], speedRatio: number): boolean {
-  const stretch = stretchAt(speedRatio);
+export function solvable(patterns: readonly Pattern[], speedRatio: number, late = 0): boolean {
+  const stretch = stretchAt(speedRatio, late);
   let at = 200;
   const obstacles: { kind: ObstacleKind; x: number; up?: number }[] = [];
   const pits: { x: number; w: number }[] = [];

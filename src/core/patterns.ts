@@ -9,7 +9,8 @@ export type Trail = readonly ['line' | 'arc', x: number, h: number, n: number];
 export interface Pattern {
   id: string;
   len: number;
-  level: 1 | 2 | 3 | 4 | 5;
+  /** 第 6 級只在速度到頂後出現 */
+  level: 1 | 2 | 3 | 4 | 5 | 6;
   tag: Tag;
   /** 第三個數字是離地高度，用在平台上或高空 */
   obstacles?: readonly (readonly [ObstacleKind, x: number, up?: number])[];
@@ -19,6 +20,9 @@ export interface Pattern {
   /** 特殊道具可出現的位置 */
   slot?: readonly [x: number, h: number];
 }
+
+/** 軟糖間距（基礎速度下的 px） */
+export const TRAIL_GAP = 44;
 
 export const REST: Pattern = { id: 'rest', len: 340, level: 1, tag: 'jump', trails: [['line', 60, 26, 7]] };
 
@@ -156,12 +160,68 @@ const DRAFTS: readonly Pattern[] = [
   { id: 'k8', len: 1400, level: 5, tag: 'stack', obstacles: [['hang', 250], ['stack', 640], ['hang', 1040], ['hang', 1130]], trails: [['line', 170, 18, 5], ['arc', 640, 285, 7], ['line', 960, 18, 6]], slot: [1330, 60] },
 ];
 
+/** 要蹲下的障礙，以及各種要跳的障礙的引導線高度 */
+const DUCK: readonly ObstacleKind[] = ['hang', 'fly', 'arrow'];
+const HOP: Partial<Record<ObstacleKind, number>> = { tall: 250, bob: 230, stack: 285, roll: 200, pop: 180 };
+
+/** 第 6 級片段：速度到頂後才出現，一段裡的障礙更多、動作換得更勤。點心引導線由障礙推算 */
+function hard(id: string, tag: Tag, len: number, obstacles: NonNullable<Pattern['obstacles']>, { pits, platforms }: Pick<Pattern, 'pits' | 'platforms'> = {}): Pattern {
+  const trails: Trail[] = [];
+  const ground = obstacles.filter(([kind, , up]) => !up && kind !== 'ceil');
+  for (let i = 0; i < ground.length; i++) {
+    const [kind, from] = ground[i];
+    const duck = DUCK.includes(kind);
+    let to = from;
+    // 靠得很近的同類障礙一次躲過
+    while (i + 1 < ground.length && DUCK.includes(ground[i + 1][0]) === duck && ground[i + 1][1] - to < 100) to = ground[++i][1];
+    if (duck) trails.push(['line', from - 80, 18, 4 + Math.round((to - from) / TRAIL_GAP)]);
+    else {
+      const capped = obstacles.some(([k, x]) => k === 'ceil' && Math.abs(x - from) < 100);
+      trails.push(['arc', (from + to) / 2, capped ? 150 : Math.max(HOP[kind] ?? 160, to > from ? 220 : 0), 5]);
+    }
+  }
+  if (!platforms) pits?.forEach(([x, w]) => trails.push(['arc', x + w / 2, w > 250 ? 250 : 170, 5]));
+  platforms?.forEach(([x, h, w]) => trails.push(['line', x + 20, h + 30, Math.floor((w - 40) / TRAIL_GAP) + 1]));
+  return { id, len, level: 6, tag, obstacles, pits, platforms, trails, slot: [len - 70, 60] };
+}
+
+const HARD: readonly Pattern[] = [
+  hard('j9', 'jump', 1210, [['low', 230], ['low', 285], ['low', 500], ['low', 555], ['low', 780], ['low', 835], ['low', 1050]]),
+  hard('j10', 'jump', 1060, [['low', 240], ['low', 295], ['pop', 520], ['low', 760], ['low', 815], ['low', 870]]),
+  hard('s8', 'slide', 1440, [['hang', 240], ['hang', 320], ['low', 540], ['hang', 760], ['hang', 840], ['low', 1060], ['hang', 1280]]),
+  hard('s9', 'slide', 1490, [['hang', 240], ['hang', 330], ['pop', 620], ['hang', 900], ['hang', 990], ['dart', 1270], ['dart', 1325]]),
+  hard('t8', 'tall', 1490, [['tall', 300], ['hang', 620], ['hang', 700], ['tall', 1000], ['low', 1270], ['low', 1325]]),
+  hard('t9', 'tall', 1580, [['tall', 300], ['tall', 365], ['hang', 860], ['hang', 940], ['hang', 1020], ['tall', 1400]]),
+  hard('p13', 'pit', 1520, [['hang', 600], ['hang', 680], ['hang', 1260], ['hang', 1340]], { pits: [[240, 170], [880, 180]] }),
+  hard('p14', 'pit', 1500, [['low', 850], ['low', 905]], { pits: [[240, 165], [520, 165], [1090, 250]] }),
+  hard('f12', 'platform', 1300, [['low', 420, 80], ['hang', 640, 80], ['low', 860, 80], ['low', 1130]], { pits: [[280, 640]], platforms: [[250, 80, 700]] }),
+  hard('f13', 'platform', 1420, [['low', 400, 70], ['low', 790, 130]], { pits: [[260, 900]], platforms: [[230, 70, 300], [620, 130, 280], [970, 60, 260]] }),
+  hard('b6', 'bob', 1280, [['bob', 330], ['hang', 660], ['hang', 740], ['hang', 820], ['bob', 1120]]),
+  hard('b7', 'bob', 1400, [['bob', 330], ['low', 600], ['low', 655], ['hang', 890], ['hang', 970], ['bob', 1250]]),
+  hard('d6', 'drop', 1220, [['drop', 320], ['drop', 375], ['hang', 650], ['hang', 730], ['drop', 1000], ['drop', 1055]]),
+  hard('d7', 'drop', 1560, [['drop', 320], ['hang', 570], ['hang', 650], ['low', 880], ['drop', 1130], ['drop', 1185], ['hang', 1400]]),
+  hard('w6', 'foe', 1420, [['walk', 330], ['walk', 385], ['fly', 670], ['walk', 930], ['walk', 985], ['fly', 1270]]),
+  hard('w7', 'foe', 1340, [['walk', 330], ['walk', 385], ['low', 640], ['fly', 900], ['walk', 1160]]),
+  hard('m9', 'mix', 1720, [['low', 240], ['low', 295], ['hang', 600], ['hang', 680], ['low', 1000], ['hang', 1310], ['pop', 1540]]),
+  hard('m10', 'mix', 1700, [['tall', 300], ['hang', 620], ['hang', 700], ['drop', 1240], ['drop', 1295], ['hang', 1530]], { pits: [[870, 180]] }),
+  hard('g10', 'gap', 1230, [['ceil', 240], ['low', 290], ['ceil', 340], ['hang', 570], ['ceil', 800], ['pop', 820], ['hang', 1060]]),
+  hard('g11', 'gap', 1430, [['hang', 260], ['hang', 340], ['ceil', 660], ['low', 660], ['hang', 940], ['ceil', 1260], ['pop', 1260]]),
+  hard('v10', 'swarm', 1340, [['dart', 300], ['arrow', 330, 190], ['arrow', 560], ['arrow', 630], ['dart', 860], ['arrow', 880, 215], ['dart', 915], ['arrow', 1160]]),
+  hard('v11', 'swarm', 1540, [['arrow', 300], ['arrow', 370], ['dart', 600], ['arrow', 630, 190], ['arrow', 830], ['arrow', 890], ['arrow', 1380]], { pits: [[1040, 150]] }),
+  hard('r8', 'roll', 1520, [['roll', 340], ['hang', 640], ['hang', 720], ['roll', 1020], ['low', 1300], ['low', 1355]]),
+  hard('r9', 'roll', 1560, [['low', 240], ['roll', 560], ['roll', 640], ['hang', 1000], ['hang', 1080], ['roll', 1390]]),
+  hard('u8', 'pop', 1320, [['pop', 300], ['pop', 355], ['hang', 600], ['pop', 860], ['pop', 915], ['hang', 1160]]),
+  hard('u9', 'pop', 1460, [['pop', 300], ['pop', 355], ['pop', 940], ['pop', 995], ['low', 1240], ['low', 1295]], { pits: [[550, 170]] }),
+  hard('k9', 'stack', 1760, [['stack', 340], ['hang', 720], ['hang', 800], ['stack', 1180], ['low', 1540], ['low', 1595]]),
+  hard('k10', 'stack', 1740, [['low', 250], ['low', 305], ['stack', 690], ['stack', 1140], ['hang', 1500], ['hang', 1580]]),
+];
+
 /** 暖身結束後第一個片段固定是它，先認識要跳兩次的障礙 */
 export const FIRST_STACK = 'k1';
 
-/** 開頭與結尾留多少空檔，依難度 1～5。越難接得越緊 */
-const HEAD = [230, 200, 180, 165, 155];
-const TAIL = [190, 170, 150, 130, 115];
+/** 開頭與結尾留多少空檔，依難度 1～6。越難接得越緊 */
+const HEAD = [230, 200, 180, 165, 155, 150];
+const TAIL = [190, 170, 150, 130, 115, 110];
 /** 障礙之間的空檔超過 GAP 的部分只留下 KEEP */
 const GAP = 170;
 const KEEP = 0.35;
@@ -214,9 +274,6 @@ function tighten(p: Pattern): Pattern {
   };
 }
 
-/** 軟糖間距（基礎速度下的 px） */
-export const TRAIL_GAP = 44;
-
 export function trailPoints([shape, x, h, n]: Trail): { x: number; h: number }[] {
   return Array.from({ length: n }, (_, i) => {
     if (shape === 'line') return { x: x + i * TRAIL_GAP, h };
@@ -225,4 +282,4 @@ export function trailPoints([shape, x, h, n]: Trail): { x: number; h: number }[]
   });
 }
 
-export const PATTERNS: readonly Pattern[] = DRAFTS.map(tighten);
+export const PATTERNS: readonly Pattern[] = [...DRAFTS, ...HARD].map(tighten);

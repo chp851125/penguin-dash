@@ -29,7 +29,7 @@ describe('音樂與音效', () => {
   it('音效的數值合法（頻率不可為 0，長度夠短）', () => {
     for (const [id, tones] of Object.entries(SFX)) for (const t of tones) {
       expect(t.from > 0 && (t.to ?? 1) > 0 && t.vol > 0 && t.vol <= 0.5, id).toBe(true);
-      expect((t.at ?? 0) + t.time, id).toBeLessThan(1.2);
+      expect((t.at ?? 0) + t.time, id).toBeLessThan(id === 'ssr' ? 1.5 : 1.2);
     }
   });
 

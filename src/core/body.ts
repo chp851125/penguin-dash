@@ -2,10 +2,16 @@
 export const BASE_SPEED = 340;
 /** 速度倍率只由距離決定：越跑越快，同一張地圖的同一處每次都一樣 */
 export const MIN_PACE = 1.15;
-export const MAX_PACE = 2.1;
-export const paceAt = (x: number): number => Math.min(MAX_PACE, MIN_PACE + Math.max(0, x) / 50000);
-/** 關卡拉長的幅度比速度小，所以越後面障礙越密 */
-export const stretchAt = (pace: number): number => 1 + (pace - 1) * 0.62;
+const PACE_GAIN = 1 / 50000;
+/** 金幣倍率到 2 倍的地方（px），速度也在這裡到頂 */
+export const CAP_X = 30000;
+export const MAX_PACE = MIN_PACE + CAP_X * PACE_GAIN;
+export const paceAt = (x: number): number => Math.min(MAX_PACE, MIN_PACE + Math.max(0, x) * PACE_GAIN);
+/** 速度到頂之後的難度 0～1：再跑 3,000 公尺升到最高，只讓障礙變多、變密、變化更多 */
+export const lateAt = (x: number): number => Math.min(1, Math.max(0, x - CAP_X) / 30000);
+const SQUEEZE = 0.03;
+/** 關卡拉長的幅度比速度小，所以越後面障礙越密；速度到頂後由 late 繼續縮短間距 */
+export const stretchAt = (pace: number, late = 0): number => (1 + (pace - 1) * 0.62) * (1 - SQUEEZE * late);
 export const GRAVITY = 2600;
 export const JUMP_V = [900, 820, 820] as const;
 export const JUMP_BUFFER = 0.12;

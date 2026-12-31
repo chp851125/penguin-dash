@@ -1,4 +1,4 @@
-import { BASE_SPEED, bodyBox, FLY_RANGE, newBody, overlaps, overPit, paceAt, PIT_DEPTH, stepBody, stretchAt, type Body, type Input as BodyInput, type Pit, type Platform } from './body';
+import { BASE_SPEED, bodyBox, FLY_RANGE, lateAt, newBody, overlaps, overPit, paceAt, PIT_DEPTH, stepBody, stretchAt, type Body, type Input as BodyInput, type Pit, type Platform } from './body';
 import { ITEM, POWERS, type ItemKind } from './items';
 import { mapSeed, type MapDef } from './maps';
 import type { PenguinId } from './penguins';
@@ -22,7 +22,7 @@ const BREAK_SCORE = 200;
 const RELAY_HP = 0.6;
 export const GIANT_SIZE = 2;
 export const STARS_NEEDED = 5;
-/** 跑到這個距離後，所有片段都會出現 */
+/** 跑到這個距離後，第 1～5 級的片段都會出現；第 6 級要等速度到頂（見 lateAt） */
 const FULL_DIFFICULTY = 9000;
 /** 開場這段只出最簡單的片段，也沒有斷層，讓人暖身 */
 const WARM_UP = 3000;
@@ -515,7 +515,7 @@ export class Sim {
   private spawn(): void {
     while (this.cursor < this.x + SPAWN_AHEAD) {
       const pattern = this.choose();
-      const stretch = stretchAt(paceAt(this.cursor));
+      const stretch = stretchAt(paceAt(this.cursor), lateAt(this.cursor));
       const skip = this.cursor < this.skipTo;
       this.place(pattern, this.cursor, stretch, skip);
       if (!skip && this.skippedSoda) {
@@ -546,10 +546,14 @@ export class Sim {
 
   private choose(): Pattern {
     const { trial } = this.map;
+    // 速度到頂後改由第 6 級片段接手，越跑出現得越多
+    const late = lateAt(this.cursor);
+    const fits = (p: Pattern, limit: number): boolean => (p.level === 6 ? late > 0 : p.level <= limit);
+    const share = (p: Pattern): number => (p.level === 6 ? late : 1);
     if (trial && this.cursor < this.trialEnd) {
       const limit = 3 + 2 * Math.min(1, this.cursor / FULL_DIFFICULTY);
-      const wave = PATTERNS.filter((p) => trial.tags.includes(p.tag) && p.level > 1 && p.level <= limit && p.id !== this.lastPattern);
-      const next = pickWeighted(this.rng, wave, (p) => p.level);
+      const wave = PATTERNS.filter((p) => trial.tags.includes(p.tag) && p.level > 1 && fits(p, limit) && p.id !== this.lastPattern);
+      const next = pickWeighted(this.rng, wave, (p) => share(p) * p.level ** (1 + late * 2));
       this.lastPattern = next.id;
       return next;
     }
@@ -562,12 +566,12 @@ export class Sim {
       return PATTERNS.find((p) => p.id === FIRST_STACK)!;
     }
     const cap = warm ? 1 : 2 + far * 3;
-    const pool = PATTERNS.filter((p) => p.level <= cap && !(warm && p.pits) && p.id !== this.lastPattern && this.map.weights[p.tag]);
+    const pool = PATTERNS.filter((p) => fits(p, cap) && !(warm && p.pits) && p.id !== this.lastPattern && this.map.weights[p.tag]);
     if (!pool.length || (this.lastPattern && this.lastPattern !== REST.id && this.rng() < 0.08 * (1 - far))) {
       this.lastPattern = REST.id;
       return REST;
     }
-    const chosen = pickWeighted(this.rng, pool, (p) => (this.map.weights[p.tag] ?? 0) * p.level ** (far * 3.2));
+    const chosen = pickWeighted(this.rng, pool, (p) => (this.map.weights[p.tag] ?? 0) * share(p) * p.level ** (far * 3.2 + late * 1.8));
     this.lastPattern = chosen.id;
     return chosen;
   }

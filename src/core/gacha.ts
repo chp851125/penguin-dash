@@ -5,8 +5,6 @@ import type { SaveData } from './save';
 
 export type Machine = 'penguin' | 'pet';
 export const PRICE = { one: 100, ten: 1000 } as const;
-/** 十連多送 1 抽 */
-export const TEN_DRAWS = 11;
 export const ODDS: Record<Rarity, number> = { N: 0.6, R: 0.27, SR: 0.1, SSR: 0.03 };
 /** 重複時換成的糖屑 */
 export const CRUMBS: Record<Rarity, number> = { N: 5, R: 15, SR: 40, SSR: 100 };
@@ -14,6 +12,8 @@ export const CRUMBS: Record<Rarity, number> = { N: 5, R: 15, SR: 40, SSR: 100 };
 export const TICKETS: Record<Rarity, number> = { N: 8, R: 20, SR: 50, SSR: 100 };
 /** 連續這麼多抽沒有 SR 以上，最後一抽必為 SR 以上 */
 export const PITY = 30;
+/** 連續這麼多抽沒有 SSR，最後一抽必為 SSR */
+export const SSR_PITY = 100;
 
 const ORDER: Rarity[] = ['N', 'R', 'SR', 'SSR'];
 const POOL: Record<Machine, [string, Perk][]> = {
@@ -39,17 +39,19 @@ export function draw(save: SaveData, machine: Machine, count: 1 | 10, rng: Rng):
   const cost = count === 10 ? PRICE.ten : PRICE.one;
   if (save.coins < cost) return null;
   save.coins -= cost;
-  const draws = count === 10 ? TEN_DRAWS : 1;
-  save.tickets += draws;
-  save.records.draws = (save.records.draws ?? 0) + draws;
+  save.tickets += count;
+  save.records.draws = (save.records.draws ?? 0) + count;
   const owned: Record<string, number | undefined> = machine === 'penguin' ? save.penguins : save.pets;
   const prizes: Prize[] = [];
-  for (let i = 0; i < draws; i++) {
+  for (let i = 0; i < count; i++) {
     save.pity[machine] += 1;
-    const lucky = prizes.some((p) => p.rarity !== 'N');
-    const floor: Rarity = save.pity[machine] >= PITY ? 'SR' : count === 10 && i === draws - 1 && !lucky ? 'R' : 'N';
+    save.ssrPity[machine] += 1;
+    // 十連到最後一抽還沒有 SR 以上，就由它保底
+    const due = count === 10 && i === count - 1 && !prizes.some((p) => p.rarity === 'SR' || p.rarity === 'SSR');
+    const floor: Rarity = save.ssrPity[machine] >= SSR_PITY ? 'SSR' : due || save.pity[machine] >= PITY ? 'SR' : 'N';
     const rarity = rollRarity(rng, floor);
     if (rarity === 'SR' || rarity === 'SSR') save.pity[machine] = 0;
+    if (rarity === 'SSR') save.ssrPity[machine] = 0;
     const [id] = pick(rng, POOL[machine].filter(([, perk]) => perk.rarity === rarity));
     const isNew = !owned[id];
     const crumbs = isNew ? 0 : CRUMBS[rarity];

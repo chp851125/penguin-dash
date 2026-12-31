@@ -11,7 +11,8 @@ export function checkPairs(part: number): void {
     const bad: string[] = [];
     PATTERNS.forEach((a, i) => {
       if (i % PAIR_PARTS !== part) return;
-      for (const b of PATTERNS) if (!solvable([a, b], MAX_PACE)) bad.push(`${a.id}+${b.id}`);
+      // 速度到頂的當下，以及後期間距縮到最短時
+      for (const b of PATTERNS) for (const late of [0, 1]) if (!solvable([a, b], MAX_PACE, late)) bad.push(`${a.id}+${b.id}@${late}`);
     });
     expect(bad).toEqual([]);
   }, 60000);

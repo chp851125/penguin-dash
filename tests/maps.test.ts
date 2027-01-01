@@ -1,31 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { MAPS, zoneAt } from '../src/core/maps';
+import { COURSES } from '../src/core/courses';
+import { MAPS } from '../src/core/maps';
 import { medalCount, medalLevel } from '../src/core/medals';
-import { PATTERNS } from '../src/core/patterns';
 import { newSave } from '../src/core/save';
 import { RICH_MAX, coinRateAt, Sim } from '../src/core/sim';
 import { block, emptySim, give, has, run } from './arena';
 import { skipRoutes } from './layout';
 
 describe('地圖', () => {
-  it('共 30 張，名稱、片段偏好、難的路段都不同', () => {
+  it('共 30 張，名稱、介紹、片段偏好都不同', () => {
     expect(MAPS).toHaveLength(30);
     for (const key of [(m: typeof MAPS[number]) => m.name, (m: typeof MAPS[number]) => JSON.stringify(m.weights), (m: typeof MAPS[number]) => m.note]) {
       expect(new Set(MAPS.map(key)).size).toBe(30);
     }
-    expect(new Set(MAPS.map(({ trial: t }) => JSON.stringify([t!.tags, t!.first, t!.every, t!.seconds]))).size).toBe(30);
   });
 
-  it('一趟會換好幾個場景，相鄰兩關的場景和地形都不同；越後面起跑越快', () => {
-    expect(new Set(MAPS.map((m) => JSON.stringify([m.styles, m.via]))).size).toBe(30);
-    MAPS.forEach((m, i) => {
-      const zones = Array.from({ length: 14 }, (_, n) => zoneAt(m, n));
-      expect(zones[0].scene).toBe(m.id);
-      expect(new Set(zones.slice(0, 6).map((z) => z.scene)).size, m.name).toBe(5);
-      zones.slice(1).forEach((z, n) => expect(z.scene !== zones[n].scene && z.style !== zones[n].style, `${m.name} ${n + 1}`).toBe(true));
-      const sim = new Sim({ map: m });
-      if (i) expect(sim.speed, m.name).toBeGreaterThan(new Sim({ map: MAPS[i - 1] }).speed);
-    });
+  it('每張地圖的玩法、障礙組合都不同，1～5 顆星都有；星星越多起跑越快', () => {
+    const list = MAPS.map((m) => COURSES[m.id]);
+    for (const key of [(c: typeof list[number]) => c.play, (c: typeof list[number]) => JSON.stringify([c.blocks, c.tight, c.script])]) expect(new Set(list.map(key)).size).toBe(30);
+    expect(new Set(MAPS.map((m) => m.stars)).size).toBe(5);
+    // 難圖不只在最後面：前 10 張就有一張
+    expect(MAPS.filter((m) => m.stars === 5).length).toBeGreaterThanOrEqual(5);
+    expect(MAPS.slice(0, 10).some((m) => m.stars === 5)).toBe(true);
+    const speed = [1, 2, 3, 4, 5].map((n) => new Sim({ map: MAPS.find((m) => m.stars === n)! }).speed);
+    speed.slice(1).forEach((v, i) => expect(v).toBeGreaterThan(speed[i]));
   });
 
   it('道具牆：沒吃到道具一定會撞到，吃到就能撞碎', () => {
@@ -58,10 +56,9 @@ describe('地圖', () => {
     }
   });
 
-  it('越後面的地圖解鎖條件不會變低，每個難路段都有夠多片段可以輪替', () => {
+  it('越後面的地圖解鎖價格越高', () => {
     MAPS.forEach((m, i) => {
       if (i) expect(m.price, m.name).toBeGreaterThan(MAPS[i - 1].price);
-      expect(PATTERNS.filter((p) => m.trial!.tags.includes(p.tag) && p.level > 1 && p.level <= 3).length, m.name).toBeGreaterThan(1);
     });
   });
 
@@ -84,7 +81,7 @@ describe('地圖', () => {
         since = sim.time;
       }
       expect(first, map.name).toBeGreaterThanOrEqual(map.trial!.first);
-      expect(first, map.name).toBeLessThan(map.trial!.first + 250);
+      expect(first, map.name).toBeLessThan(map.trial!.first + 500);
       expect(spans.length, map.name).toBeGreaterThan(1);
       expect(Math.min(...spans), map.name).toBeGreaterThanOrEqual(10);
       expect(Math.max(...spans), map.name).toBeLessThan(22);

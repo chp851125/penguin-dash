@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { lateAt, paceAt, stretchAt } from '../src/core/body';
+import { COURSES, makePlay, type Part } from '../src/core/courses';
 import { MAPS } from '../src/core/maps';
 import type { Pattern } from '../src/core/patterns';
 import { makeRng, type Rng } from '../src/core/rng';
@@ -8,15 +9,14 @@ import { SIGNATURES } from '../src/core/signatures';
 import { Draft } from '../src/core/stages';
 import { solvable } from './solver';
 
-export const WEIGHTS = { jump: 3, slide: 3, tall: 1, stack: 3, pit: 2, foe: 2, bob: 1, drop: 1, gap: 1, swarm: 1, roll: 1, pop: 2 };
 /** 從剛開始到後期的位置與難度 */
 const SPOTS = [[3000, 0.35], [12000, 1], [31000, 1], [60000, 1.8]] as const;
 
 /** 每一條走法的路線；走不通的是 null */
-export const routesOf = (p: Pattern, at: number, pace: number): (Step[] | null)[] => {
-  const s = stretchAt(paceAt(at, pace), lateAt(at));
+export const routesOf = (p: Pattern, at: number, pace: number, top?: number): (Step[] | null)[] => {
+  const s = stretchAt(paceAt(at, pace, top), lateAt(at));
   return p.lanes!.map(({ via }) => findRoute({
-    from: at, to: at + p.len * s, stretch: s, pace,
+    from: at, to: at + p.len * s, stretch: s, pace, top,
     obstacles: p.obstacles!.map(([kind, x, up]) => ({ kind, x: at + x * s, up })),
     pits: p.pits!.map(([x, w]) => ({ x: at + x * s, w: w * s })),
     platforms: p.platforms!.map(([x, h, w]) => ({ x: at + x * s, h, w: w * s })),
@@ -51,6 +51,36 @@ export function checkStage(id: string, make: (rng: Rng, hard: number) => Pattern
 /** 每張地圖專屬的路段。分成數個測試檔平行執行 */
 export function checkSignatures(part: number, parts: number): void {
   it.each(MAPS.filter((_, i) => i % parts === part).map((m) => [m.name, m.id] as const))('%s 的專屬路段都走得通', (_name, map) => {
-    for (const [id, build] of Object.entries(SIGNATURES[map])) checkStage(id, (rng, hard) => build(new Draft(rng, hard, WEIGHTS)));
+    for (const [id, build] of Object.entries(SIGNATURES[map])) checkStage(id, (rng, hard) => build(new Draft(rng, hard)));
   }, 30000);
+}
+
+/** 每張地圖自己的跑法：和遊戲一樣，排出走不通的就放鬆一點重排，幾次內一定要走得通。分成數個測試檔平行執行 */
+export function checkPlays(part: number, parts: number): void {
+  it.each(MAPS.filter((_, i) => i % parts === part).map((m) => [m.name, m] as const))('%s 的跑法都走得通', (_name, map) => {
+    const kinds: Part[] = ['main', 'side', ...(COURSES[map.id].script.includes('y') ? ['fork' as const] : [])];
+    for (const kind of kinds) {
+      const rng = makeRng(31);
+      const count = { again: 0, slow: 0 };
+      const looks = new Set<string>();
+      for (const [at, hard] of SPOTS) {
+        for (let i = 0; i < 6; i++) {
+          let main: Step[] | null = null;
+          for (let tries = 0; !main && tries <= 4; tries++) {
+            const p = makePlay(map.id, kind, rng, hard + map.rank * 0.3, at / 60000, tries * 0.07);
+            main = routesOf(p, at, map.pace, map.top)[0];
+            if (!main) { count.again += 1; continue; }
+            looks.add(JSON.stringify([p.obstacles, p.pits, p.platforms, p.food]));
+            expect(Math.max(...main.map((s) => s.h)), `${kind} 太高`).toBeLessThan(470);
+            // 反應比較慢也過得去；檢查的時間格子很粗，容許極少數剛好卡在格子之間
+            if (!solvable([p], paceAt(at, map.pace, map.top), lateAt(at))) count.slow += 1;
+          }
+          expect(main, `${kind} ${at}`).not.toBeNull();
+        }
+      }
+      expect(looks.size, kind).toBe(SPOTS.length * 6);
+      expect(count.again, `${kind} 重排太多次`).toBeLessThanOrEqual(8);
+      expect(count.slow, `${kind} 太趕`).toBeLessThanOrEqual(1);
+    }
+  }, 60000);
 }

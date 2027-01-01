@@ -37,7 +37,9 @@ export class Bot {
     const obstacles = sim.obstacles.filter((o) => !o.broken && !o.wall && near(o));
     // 道具牆的鑰匙一定要吃到
     const gate = sim.items.find((i) => i.key && near(i));
-    const terrain = { platforms: sim.platforms.filter(near).map((p) => ({ ...p, x: p.x + 10 * margin, w: p.w - 20 * margin })), pits: sim.pits.filter(near), ignorePits: sim.ignorePits && !(sim.grace > 0 && !overPit(sim.x, sim.pits)) };
+    // 平台照真正的長度計算，只是不落在太靠邊的地方
+    const steady = (px: number, h: number): boolean => h === 0 || sim.platforms.some((p) => p.h === h && px > p.x + 10 * margin && px < p.x + p.w - 10 * margin);
+    const terrain = { platforms: sim.platforms.filter(near), pits: sim.pits.filter(near), ignorePits: sim.ignorePits && !(sim.grace > 0 && !overPit(sim.x, sim.pits)) };
     for (let step = 0; step < LOOK; step++) {
       const next = new Map<number, Node>();
       // 同一段時間裡每條路線的位置都一樣，障礙範圍與附近地形先算好共用
@@ -54,9 +56,10 @@ export class Bot {
           let ok = true;
           for (let i = 0; i < HOLD && ok; i++) {
             const px = xs[i];
+            const flying = !body.grounded;
             stepBody(body, px, { jump: action === 'jump' && i === 0, slide: action === 'slide' }, DT, local);
             const passing = gate && px >= gate.x && px - speedAt(step * HOLD + i) * DT < gate.x;
-            ok = body.h > -PIT_DEPTH && !(body.grounded && body.h === 0 && !terrain.ignorePits && overPit(px, shy)) && (!passing || (gate.h > body.h + 4 && gate.h < body.h + 84)) && (!boxes[i].length || !boxes[i].some((b) => overlaps(bodyBox(body, px), b)));
+            ok = body.h > -PIT_DEPTH && !(flying && body.grounded && !steady(px, body.h)) && !(body.grounded && body.h === 0 && !terrain.ignorePits && overPit(px, shy)) && (!passing || (gate.h > body.h + 4 && gate.h < body.h + 84)) && (!boxes[i].length || !boxes[i].some((b) => overlaps(bodyBox(body, px), b)));
           }
           if (!ok) continue;
           const cost = node.cost + (action === 'run' ? 0 : 1);

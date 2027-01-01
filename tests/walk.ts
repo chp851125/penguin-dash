@@ -34,6 +34,8 @@ export function checkWalk(part: number, parts: number): void {
       };
       while (sim.x < 60000 && !sim.over) {
         Object.assign(sim, { hp: 100, stars: 0, dash: 0, giant: 0, magnet: 0, shield: false });
+        // 拉炮會把障礙清掉、金粉罐會把點心換掉，都先拿走
+        if (sim.items.some((it) => it.kind === 'popper' || it.kind === 'gold')) sim.items = sim.items.filter((it) => it.kind !== 'popper' && it.kind !== 'gold');
         // 只照路線按跳和滑，身體由遊戲的物理推動
         // 路線和遊戲的步伐差不到一步，所以把這一步經過的按鍵都算進去
         const due = route.findIndex((s) => s.x > sim.x + sim.speed * STEP * 1.5);
@@ -56,7 +58,7 @@ export function checkWalk(part: number, parts: number): void {
         for (const e of sim.events) if (e.type === 'pickup' && FOOD.includes(e.kind)) count(eaten, e.x);
       }
       // 後面每秒要做的動作不會突然變少
-      const busy = (from: number, to: number): number => acts.filter((x) => x >= from && x < to).length * paceAt((from + to) / 2, map.pace) * (BASE_SPEED / (to - from));
+      const busy = (from: number, to: number): number => acts.filter((x) => x >= from && x < to).length * paceAt((from + to) / 2, map.pace, map.top) * (BASE_SPEED / (to - from));
       const rates = [busy(0, 12000), busy(24000, 36000), busy(42000, 60000)];
       expect(rates[1], map.name).toBeGreaterThan(rates[0] * 0.7);
       rates.forEach((r, i) => { total[i] += r; });

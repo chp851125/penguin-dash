@@ -5,13 +5,16 @@ export const MIN_PACE = 1.15;
 export const MAX_PACE = 1.75;
 /** 金幣倍率和速度都在這裡（px）到頂，之後固定 */
 export const CAP_X = 30000;
-/** start：這張地圖的起跑速度，越難的地圖越快；到頂的地方與最高速度每張都一樣 */
-export const paceAt = (x: number, start = MIN_PACE): number => start + (MAX_PACE - start) * Math.min(1, Math.max(0, x) / CAP_X);
+/** 困難的地圖速度上限比較高，到這裡（px）才停 */
+export const TOP_X = 60000;
+/** start：這張地圖的起跑速度；top：最高速度。一般地圖在 CAP_X 到頂，困難的地圖（top 比 MAX_PACE 高）一路加到 TOP_X */
+export const paceAt = (x: number, start = MIN_PACE, top = MAX_PACE): number =>
+  start + (top - start) * Math.min(1, Math.max(0, x) / (top > MAX_PACE ? TOP_X : CAP_X));
 /** 速度到頂之後的難度 0～1：再跑 3,000 公尺升到最高，只讓障礙變多、變密、變化更多 */
 export const lateAt = (x: number): number => Math.min(1, Math.max(0, x - CAP_X) / 30000);
 const SQUEEZE = 0.03;
-/** 關卡拉長的幅度比速度小，所以越後面障礙越密；速度到頂後由 late 繼續縮短間距 */
-export const stretchAt = (pace: number, late = 0): number => (1 + (pace - 1) * 0.62) * (1 - SQUEEZE * late);
+/** 關卡拉長的幅度比速度小，所以越後面障礙越密；超過一般上限的部分照比例拉長，反應時間才不會短到跳不過去。late 再繼續縮短間距 */
+export const stretchAt = (pace: number, late = 0): number => (1 + (Math.min(pace, MAX_PACE) - 1) * 0.62) * Math.max(1, pace / MAX_PACE) * (1 - SQUEEZE * late);
 export const GRAVITY = 2600;
 export const JUMP_V = [900, 820, 820] as const;
 export const JUMP_BUFFER = 0.12;

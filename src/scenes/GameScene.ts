@@ -18,12 +18,11 @@ import { mapById, unlockByScore, MAPS, type MapDef, type MapId } from '../core/m
 import type { ItemKind } from '../core/items';
 import type { ClassicId, PenguinId } from '../core/penguins';
 import { castOf } from '../core/roster';
-import { Sim, STARS_NEEDED, type SimEvent } from '../core/sim';
+import { DOUBLE_TIME, Sim, STARS_NEEDED, type SimEvent } from '../core/sim';
 import { isSnack } from '../core/skills';
 import { progress } from '../progress';
 import { Controls } from './Controls';
 import { MapView } from './MapView';
-import { SceneShift } from './SceneShift';
 import { PetView } from './PetView';
 import { Button, dialog, text, volumeRow } from './ui';
 import { DEPTH, WorldView } from './WorldView';
@@ -37,10 +36,10 @@ const nextGoal = (id: MapId): string => {
 const PICKUP_SFX: Record<ItemKind, SfxId> = {
   jelly: 'jelly', bean: 'jelly', bigJelly: 'bigItem', coin: 'coin', bigCoin: 'bigItem', soda: 'soda', miniSoda: 'soda', petPotion: 'soda',
   special: 'jelly', petTreat: 'jelly', heart: 'bigItem', rune: 'star', runaway: 'bigItem',
-  star: 'star', magnet: 'power', dash: 'power', giant: 'power', shield: 'power',
+  star: 'star', magnet: 'power', dash: 'power', giant: 'power', shield: 'power', popper: 'power', gold: 'power', double: 'power',
 };
 
-const POWER_NAME = { magnet: '磁鐵！', dash: '衝刺！', giant: '變大！', shield: '泡泡護盾！' } as const;
+const POWER_NAME = { magnet: '磁鐵！', dash: '衝刺！', giant: '變大！', shield: '泡泡護盾！', popper: '糖霜拉炮！', gold: '變成金幣！', double: '得分加倍！' } as const;
 
 /** 技能發動時企鵝頭上的字 */
 const SKILL_NAME: Record<ClassicId, string> = {
@@ -53,7 +52,6 @@ export class GameScene extends Phaser.Scene {
   private map!: MapView;
   private mapDef!: MapDef;
   private world!: WorldView;
-  private shift!: SceneShift;
   private controls!: Controls;
   private penguin!: PenguinView;
   private shadow!: Phaser.GameObjects.Ellipse;
@@ -115,7 +113,6 @@ export class GameScene extends Phaser.Scene {
     this.events.on(Phaser.Scenes.Events.PRE_RENDER, frame);
     this.map = new MapView(this, this.mapDef.id, stage);
     this.world = new WorldView(this, this.mapDef.id);
-    this.shift = new SceneShift(this, this.map, this.world, this.mapDef);
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 8, 88, 13, 0x2c2f63, 0.16).setDepth(DEPTH.shadow);
     this.penguin = this.addPenguin(SKINS[penguin]);
     this.pet = pet && new PetView(this, pet, PLAYER_X - 92, GROUND_Y, DEPTH.shadow);
@@ -174,8 +171,7 @@ export class GameScene extends Phaser.Scene {
     this.sim.events.forEach((e) => this.react(e));
     this.spin = Math.max(0, this.spin - dt);
     this.look(dt);
-    this.map.scrollTo(this.sim.viewX, dt);
-    this.shift.update(this.sim);
+    this.map.scrollTo(this.sim.viewX);
     this.world.sync(this.sim);
     this.syncPenguin(dt);
     this.syncEffects(dt);
@@ -217,8 +213,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private powers(): PowerGauge[] {
-    const { dash, giant, magnet, shield, bonus } = this.sim;
-    return ([['bolt', dash / 4], ['giantPuff', giant / 5], ['magnet', magnet / 7], ['shield', shield ? 1 : 0], ['bonusStar', bonus / 8]] as const)
+    const { dash, giant, magnet, shield, bonus, double } = this.sim;
+    return ([['bolt', dash / 4], ['giantPuff', giant / 5], ['magnet', magnet / 7], ['shield', shield ? 1 : 0], ['syrup', double / DOUBLE_TIME], ['bonusStar', bonus / 8]] as const)
       .filter(([, left]) => left > 0)
       .map(([key, left]) => ({ key, left: Math.min(1, left) }));
   }

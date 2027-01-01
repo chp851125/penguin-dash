@@ -12,8 +12,9 @@ export interface Course {
   obstacles: readonly { kind: ObstacleKind; x: number; up?: number }[];
   pits: readonly Pit[];
   platforms: readonly Platform[];
-  /** 這張地圖的起跑速度 */
+  /** 這張地圖的起跑速度、最高速度 */
   pace?: number;
+  top?: number;
   /** 路線在這些位置必須落在指定的高度 */
   via?: readonly { x: number; min?: number; max?: number }[];
 }
@@ -69,7 +70,7 @@ export function findRoute(course: Course): Step[] | null {
 }
 
 function* search(course: Course, double: boolean, edge: number): Generator<void, Step[] | null> {
-  const { from, to, stretch, obstacles, pace, platforms, pits, via = [] } = course;
+  const { from, to, stretch, obstacles, pace, top, platforms, pits, via = [] } = course;
   // 物理完全照遊戲，只是不在平台、坑洞的邊緣起跳或落地
   const brink = pits.map((p) => ({ x: p.x - edge, w: p.w + edge * 2 }));
   const steady = (x: number, h: number): boolean => (h === 0 ? !overPit(x, brink) : platforms.some((p) => p.h === h && x > p.x + edge && x < p.x + p.w - edge));
@@ -87,7 +88,7 @@ function* search(course: Course, double: boolean, edge: number): Generator<void,
     for (let i = 0; ; i++) {
       if (body.grounded && i > 0 && (jumping || i >= GRAIN)) break;
       const before = x;
-      x += BASE_SPEED * paceAt(x, pace) * DT;
+      x += BASE_SPEED * paceAt(x, pace, top) * DT;
       const jump = jumping && (i === 0 || i === second);
       const high = body.h;
       stepBody(body, x, { jump, slide: false }, DT, { pits, platforms });
@@ -121,7 +122,7 @@ function* search(course: Course, double: boolean, edge: number): Generator<void,
   };
 
   // 依位置分格，每格同一高度只留代價最低的；一路往右推進
-  const cell = BASE_SPEED * paceAt(from, pace) * DT * GRAIN;
+  const cell = BASE_SPEED * paceAt(from, pace, top) * DT * GRAIN;
   const slots: Map<number, Node>[] = [];
   const put = (node: Node | null, after = -1): void => {
     if (!node) return;
@@ -143,7 +144,7 @@ function* search(course: Course, double: boolean, edge: number): Generator<void,
       put(travel(node, null, node.cost), i);
       yield;
       if (node.fresh) continue;
-      const reach = node.x + BASE_SPEED * paceAt(node.x, pace) * (double ? REACH.double : REACH.single);
+      const reach = node.x + BASE_SPEED * paceAt(node.x, pace, top) * (double ? REACH.double : REACH.single);
       if (!things.some(([a, b]) => b > node.x && a < reach)) continue;
       put(travel(node, Infinity, node.cost + JUMP_COST), i);
       if (double) {

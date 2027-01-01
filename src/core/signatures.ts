@@ -2,10 +2,10 @@ import type { MapId } from './maps';
 import type { ObstacleKind } from './obstacles';
 import type { Pattern } from './patterns';
 import { pick, type Rng } from './rng';
-import { CRAWL, Draft, ROWS, UNDER, type Builder, type Weights } from './stages';
+import { CRAWL, Draft, ROWS, UNDER, type Builder } from './stages';
 
 /**
- * 每張地圖專屬的路段，別張地圖不會出現。大約四成的路段是它們，所以每張地圖要用不同的跑法。
+ * 每張地圖專屬的路段，別張地圖不會出現。穿插在這張地圖的主要跑法（courses.ts）之間。
  * 寬度、高度、數量由亂數決定，走不走得通一樣由 route.ts 確認。
  *
  * 尺寸（基礎速度下的距離）：單跳約跨 250、跳 155 高；同高的平台要「空隙 ≤ 190 且 2 倍寬度＋空隙 ≥ 330」才能一跳一塊；
@@ -805,7 +805,7 @@ export const SIGNATURES: Record<MapId, Pair> = {
 export const signatureIds = (map: MapId): string[] => Object.keys(SIGNATURES[map]);
 
 /** 做出 map 的一段專屬路段；avoid 是剛出過的，換另一種 */
-export function makeSignature(map: MapId, avoid: readonly string[], rng: Rng, hard: number, weights: Weights): Pattern {
+export function makeSignature(map: MapId, avoid: readonly string[], rng: Rng, hard: number): Pattern {
   const ids = signatureIds(map).filter((id) => !avoid.includes(id));
-  return SIGNATURES[map][pick(rng, ids)](new Draft(rng, hard, weights));
+  return SIGNATURES[map][pick(rng, ids)](new Draft(rng, hard));
 }

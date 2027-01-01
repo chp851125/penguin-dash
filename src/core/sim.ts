@@ -1,6 +1,7 @@
 import { BASE_SPEED, bodyBox, CAP_X, FLY_RANGE, lateAt, newBody, overlaps, overPit, paceAt, PICKUP, PIT_DEPTH, stepBody, stretchAt, type Body, type Input as BodyInput, type Pit, type Platform } from './body';
 import { ITEM, POWERS, type ItemKind } from './items';
-import { mapById, mapSeed, zoneAt, type MapDef, type MapId, type Zone } from './maps';
+import { COURSES, makePlay, type Part } from './courses';
+import { mapSeed, type MapDef } from './maps';
 import type { PenguinId } from './penguins';
 import { obstacleBox, obstacleShift, type ObstacleKind } from './obstacles';
 import { FIRST_STACK, PATTERNS, REST, type Pattern } from './patterns';
@@ -8,7 +9,7 @@ import { makeRng, pick, pickWeighted, type Rng } from './rng';
 import { routeHeight, routeWork, snackLine, type Course, type Step } from './route';
 import { Skills } from './skills';
 import { makeSignature } from './signatures';
-import { FEASTS, FORKS, makeStage, spread, STYLES, treat, type BuilderId } from './stages';
+import { FEASTS, makeStage, spread, treat, type BuilderId } from './stages';
 import { BASE_STATS, type Stats } from './stats';
 
 export const STEP = 1 / 120;
@@ -24,6 +25,12 @@ const GIANT_TIME = 5;
 const MAGNET_TIME = 7;
 export const DASH_SPEED = 1.5;
 const MAGNET_RANGE = 230;
+/** 彩虹糖漿的時間；金粉罐最多變幾顆；拉炮與金粉罐作用到前方多遠 */
+export const DOUBLE_TIME = 8;
+const GOLD_MAX = 16;
+const GIFT_RANGE = 950;
+/** 抽到這張地圖偏好道具的機率 */
+const GIFT_SHARE = 0.55;
 const BREAK_SCORE = 200;
 const RELAY_HP = 0.6;
 export const GIANT_SIZE = 2;
@@ -36,19 +43,15 @@ const WARM_UP = 3000;
 const MEMORY = 6;
 /** 到這裡還沒遇過會動的敵人或斷層，就先出一個 */
 const MEET_BY = 8000;
-/** 每一關跑多長（px），之後出一段整片食物收尾就換下一關 */
-const ZONE = 8500;
-/** 一關裡的節奏：S 這張地圖專屬的路段、s 這一關場景的地形、y 岔路、c 連續障礙、r 手排的片段、f 整片食物、g 道具牆。大約一半是專屬的 */
-const BEATS = ['SySsScSyfSg', 'SsSySfScSyg', 'ySScSySgSsf', 'SfSySsSySgc', 'cSySSsSyfSg', 'SgSySsScSfy', 'SySrSySsSfg'] as const;
-/** 一種路段隔幾段才能再出現 */
+/** 每跑這麼遠（px）出一段整片食物讓人喘口氣；最難的地圖隔兩倍遠 */
+const BREAK_GAP = 8500;
+/** 一種共用地形隔幾段才能再出現 */
 const STAGE_MEMORY = 4;
-/** 連續這麼多段沒有岔路就補一段 */
-const FORK_BY = 2;
-/** 把整片食物換成連續障礙的機率：速度到頂時是 SWAP，後期再升到 LATE_SWAP；岔路和地形後期也會換掉一些 */
+/** 後期把整片食物換成主要跑法的機率：速度到頂時是 SWAP，再慢慢升到 LATE_SWAP */
 const SWAP = 0.35;
 const LATE_SWAP = 0.9;
-const LATE_FORK = 0.5;
-const LATE_PUSH = { from: 0.55, grow: 0.2 };
+/** 走不通時放鬆一點重排，最多幾次；還是不行才換手排的片段 */
+const RETRIES = 4;
 const MINI_HEAL = 8;
 const HEART_SCORE = 400;
 /** 里程回復的間隔（px） */
@@ -140,6 +143,8 @@ export class Sim {
   giant = 0;
   magnet = 0;
   shield = false;
+  /** 彩虹糖漿剩餘時間 */
+  double = 0;
   stars = 0;
   bonus = 0;
   /** 威力道具結束後的短暫保護 */
@@ -163,14 +168,15 @@ export class Sim {
   private recent: string[] = [];
   private recentStages: BuilderId[] = [];
   private signatures: string[] = [];
-  /** 已經連續幾段沒有岔路 */
-  private sinceFork = 0;
   /** 這張地圖怎麼用共用的地形；沒有放障礙的測試場地不會用到 */
   private readonly accent: number;
-  /** 目前排到第幾關，以及節奏走到哪裡（換關時接著走） */
-  private zone = { n: 0, beat: 0, ending: false };
-  /** 排好的每一關從哪裡開始；畫面用它決定場景 */
-  zones: (Zone & { n: number; from: number })[];
+  /** 節奏走到哪裡，以及下一次喘口氣的位置 */
+  private beat = 0;
+  /** 主要跑法連著出現了幾段 */
+  private streak = 0;
+  private breakAt: number;
+  /** 正在準備的這一段是哪一種跑法，重排過幾次 */
+  private play: { part: Part; extra: number; tries: number } | null = null;
   /** 正在準備的下一段。routes 依走法排列，走不通的岔路是空的 */
   private plan: { pattern: Pattern; at: number; stretch: number; work: Generator<void, Step[][] | null>; routes?: Step[][] } | null = null;
   private metStack = false;
@@ -197,7 +203,7 @@ export class Sim {
   constructor({ map, seed = mapSeed(map.id), stats = BASE_STATS, relay = null }: SimOptions) {
     this.map = map;
     this.accent = mapSeed(map.id);
-    this.zones = [{ ...zoneAt(map, 0), n: 0, from: 0 }];
+    this.breakAt = this.breakGap;
     this.pace = BASE_SPEED * map.pace;
     this.speed = this.pace;
     this.trialAt = (map.trial?.first ?? Infinity) * 10;
@@ -281,6 +287,8 @@ export class Sim {
 
   private step(input: Input): void {
     const dt = STEP;
+    const points = this.score;
+    const doubled = this.double > 0;
     this.time += dt;
     const ratio = this.paceAt(this.x);
     if (Math.floor(ratio * 5) > Math.floor((this.pace / BASE_SPEED) * 5)) this.events.push({ type: 'speedup' });
@@ -305,6 +313,7 @@ export class Sim {
     }
     this.pull(dt);
     this.collect();
+    if (doubled) this.score += Math.max(0, this.score - points);
     this.cleanup();
     this.last.dx = this.x - before;
     this.last.dh = this.body.h - height;
@@ -316,6 +325,7 @@ export class Sim {
     this.hurt = Math.max(0, this.hurt - dt);
     this.magnet = Math.max(0, this.magnet - dt);
     this.grace = Math.max(0, this.grace - dt);
+    this.double = Math.max(0, this.double - dt);
     if (this.bonus > 0) return;
     this.dash = Math.max(0, this.dash - dt);
     this.giant = Math.max(0, this.giant - dt);
@@ -555,6 +565,15 @@ export class Sim {
       case 'shield':
         this.shield = true;
         break;
+      case 'popper':
+        this.obstacles.filter((o) => !o.broken && this.where(o) > this.x - 20 && o.x < this.x + GIFT_RANGE).forEach((o) => this.smash(o, true));
+        break;
+      case 'gold':
+        this.skills.swap('coin', GIFT_RANGE, GOLD_MAX);
+        break;
+      case 'double':
+        this.double = Math.max(this.double, DOUBLE_TIME * s.powerTime);
+        break;
       case 'star':
         this.stars += 1;
         if (this.stars >= STARS_NEEDED && this.bonus <= 0) this.startBonus();
@@ -569,14 +588,7 @@ export class Sim {
 
   /** 這張地圖跑到 x 時的速度倍率 */
   private paceAt(x: number): number {
-    return paceAt(x, this.map.pace);
-  }
-
-  /** x 所在的場景 */
-  sceneAt(x: number): MapId {
-    let { scene } = this.zones[0];
-    for (const z of this.zones) if (z.from <= x) scene = z.scene;
-    return scene;
+    return paceAt(x, this.map.pace, this.map.top);
   }
 
   /** 先選好下一段並算它的路線，最多試 tries 種走法。算多算少只影響何時算完，不影響結果 */
@@ -588,8 +600,8 @@ export class Sim {
       const { done, value } = this.plan!.work.next();
       if (!done) continue;
       if (value) this.plan!.routes = value;
-      // 抽到走不通的組合就換一段手排的
-      else this.plan = this.draft(this.common(), at);
+      // 抽到走不通的組合就放鬆一點重排，真的不行才換一段手排的
+      else this.plan = this.draft(this.again() ?? this.common(), at);
     }
   }
 
@@ -602,7 +614,7 @@ export class Sim {
   private* findRoutes(p: Pattern, at: number, stretch: number): Generator<void, Step[][] | null> {
     const routes: Step[][] = [];
     for (const { via } of p.lanes ?? [{ via: [] }]) {
-      const course: Course = { ...this.build(p, at, stretch), from: at, to: at + p.len * stretch, stretch, pace: this.map.pace, via: via.map((v) => ({ ...v, x: at + v.x * stretch })) };
+      const course: Course = { ...this.build(p, at, stretch), from: at, to: at + p.len * stretch, stretch, pace: this.map.pace, top: this.map.top, via: via.map((v) => ({ ...v, x: at + v.x * stretch })) };
       const route = yield* routeWork(course);
       if (!route && !routes.length) return null;
       routes.push(route ?? []);
@@ -653,9 +665,19 @@ export class Sim {
   }
 
   private choose(): Pattern {
-    const next = this.pickPattern();
+    this.play = null;
+    let next = this.pickPattern();
+    // 主要跑法連著四段就換第二種，才不會膩
+    this.streak = next.id.startsWith('main-') ? this.streak + 1 : 0;
+    if (this.streak > 4) {
+      next = this.run('side');
+      this.streak = 0;
+    } else if (!this.streak && next.id === this.lastPattern && this.play) {
+      // 第二種跑法、岔路不連著來
+      next = this.run('main');
+      this.streak = 1;
+    }
     this.lastPattern = next.id;
-    this.sinceFork = (next.lanes?.length ?? 1) > 1 ? 0 : this.sinceFork + 1;
     this.metFoe ||= Boolean(next.obstacles?.some(([kind]) => kind === 'walk' || kind === 'fly'));
     this.metPit ||= Boolean(next.pits?.length);
     this.recent = [...this.recent, next.id].slice(-MEMORY);
@@ -678,11 +700,6 @@ export class Sim {
     return Math.min(1, this.cursor / FULL_DIFFICULTY + this.map.rank * 0.35);
   }
 
-  /** 目前這一關場景的障礙特色與難的路段 */
-  private get here(): MapDef {
-    return mapById(this.zones[this.zones.length - 1].scene);
-  }
-
   /** 速度到頂後改由第 6 級片段接手，越跑出現得越多 */
   private fits(p: Pattern, limit: number): boolean {
     return p.level === 6 ? lateAt(this.cursor) > 0 : p.level <= limit;
@@ -692,49 +709,60 @@ export class Sim {
     return p.level === 6 ? lateAt(this.cursor) : 1;
   }
 
-  /** 手排的片段，依這一關場景的特色抽 */
+  /** 手排的片段，依這張地圖的權重抽 */
   private common(warm = false): Pattern {
     const { far } = this;
     const late = lateAt(this.cursor);
-    const weights = this.map.weights.stack ? this.here.weights : this.map.weights;
+    const { weights } = this.map;
     const pool = PATTERNS.filter((p) => this.fits(p, warm ? 1 : 2 + far * 3) && !(warm && p.pits) && p.id !== this.lastPattern && weights[p.tag]);
     if (!pool.length) return REST;
     return this.draw(pool, (p) => (weights[p.tag] ?? 0) * this.share(p) * p.level ** (far * 3.2 + late * 1.8));
   }
 
   /** 從幾種路段裡抽一種，最近用過的先不出 */
-  private stage(ids: readonly BuilderId[], extra = 0): Pattern {
+  private stage(ids: readonly BuilderId[]): Pattern {
     const fresh = ids.filter((id) => !this.recentStages.includes(id));
     const others = fresh.length ? fresh : ids.filter((id) => id !== this.recentStages[this.recentStages.length - 1]);
     if (!others.length) return this.common();
     const id = pick(this.rng, others);
     this.recentStages = [...this.recentStages, id].slice(-STAGE_MEMORY);
-    return makeStage(id, this.rng, this.hard + extra, this.here.weights, this.accent);
+    return makeStage(id, this.rng, this.hard, this.accent);
   }
 
   /** 這張地圖專屬的路段，三種輪流 */
   private signature(extra = 0): Pattern {
-    const next = makeSignature(this.map.id, this.signatures, this.rng, Math.max(0, this.hard + extra), this.here.weights);
+    const next = makeSignature(this.map.id, this.signatures, this.rng, Math.max(0, this.hard + extra));
     // 三種都輪過才會再出現
     this.signatures = [...this.signatures, next.id].slice(-2);
     return next;
   }
 
+  /** 這張地圖的跑法；extra 是難路段再加多少 */
+  private run(part: Part, extra = 0, tries = 0): Pattern {
+    this.play = { part, extra, tries };
+    // 開頭到速度到頂先變密一半，剩下的到後期才變
+    const t = 0.45 * Math.min(1, this.cursor / CAP_X) + 0.55 * lateAt(this.cursor) + extra;
+    return makePlay(this.map.id, part, this.rng, this.hard + extra, t, tries * 0.07);
+  }
+
+  private again(): Pattern | null {
+    if (!this.play || this.play.tries >= RETRIES) return null;
+    const { part, extra, tries } = this.play;
+    return this.run(part, extra, tries + 1);
+  }
+
+  private get breakGap(): number {
+    return BREAK_GAP * (this.map.stars === 5 ? 2 : 1);
+  }
+
   private pickPattern(): Pattern {
-    const { zone, map } = this;
-    const late = lateAt(this.cursor);
-    if (map.trial && this.cursor < this.trialEnd) {
-      const limit = 3 + 2 * Math.min(1, this.cursor / FULL_DIFFICULTY);
-      // 難的路段也跟著場景換，並穿插這張地圖專屬的路段和連續障礙，不會一直是同一種
-      const { tags } = this.here.trial ?? map.trial;
-      const turn = this.trialTurn++ % 4;
-      if (turn % 2) return this.signature(0.4);
-      if (turn === 2) return this.stage(this.sinceFork >= FORK_BY ? FORKS : ['combo'], 0.4);
-      const wave = PATTERNS.filter((p) => tags.includes(p.tag) && p.level > 1 && this.fits(p, limit) && p.id !== this.lastPattern);
-      return this.draw(wave, (p) => this.share(p) * p.level ** (1 + late * 2));
-    }
+    const { map } = this;
     // 沒有設定障礙的空場地，只給測試用
     if (!map.weights.stack) return this.common();
+    const missing = this.cursor < MEET_BY ? null : !this.metFoe ? 'foe' : !this.metPit ? 'pit' : null;
+    if (missing) return this.draw(PATTERNS.filter((p) => p.tag === missing && this.fits(p, 4)), () => 1);
+    // 難的路段：同樣的跑法，但更密、更長
+    if (map.trial && this.cursor < this.trialEnd) return this.trialTurn++ % 4 === 2 ? this.signature(0.4) : this.run(this.trialTurn % 4 ? 'main' : 'side', 0.4);
     if (this.cursor < WARM_UP * (1 - map.rank * 0.5)) {
       // 第一段很簡單，接著就是這張地圖專屬的路段（簡單版），一開跑就知道在哪張地圖
       if (this.lastPattern && !this.signatures.length) return this.signature(-1);
@@ -744,26 +772,21 @@ export class Sim {
       this.metStack = true;
       return PATTERNS.find((p) => p.id === FIRST_STACK)!;
     }
-    const missing = this.cursor < MEET_BY ? null : !this.metFoe ? 'foe' : !this.metPit ? 'pit' : null;
-    if (missing) return this.draw(PATTERNS.filter((p) => p.tag === missing && this.fits(p, 4)), () => 1);
-    if (zone.ending) {
-      this.zone = { ...zone, n: zone.n + 1, ending: false };
-      this.zones = [...this.zones, { ...zoneAt(map, zone.n + 1), n: zone.n + 1, from: this.cursor }];
-    } else if (this.cursor > this.zones[this.zones.length - 1].from + ZONE) {
-      // 用一大片食物收尾，下一段就換場景
-      zone.ending = true;
-      return this.stage(this.rng() < LATE_SWAP * late ? ['combo'] : FEASTS);
+    const { script, shared } = COURSES[map.id];
+    const swap = SWAP * Math.min(1, this.cursor / CAP_X) + (LATE_SWAP - SWAP) * lateAt(this.cursor);
+    if (this.cursor > this.breakAt) {
+      this.breakAt = this.cursor + this.breakGap;
+      if (this.rng() > swap) return this.stage(FEASTS);
     }
-    const beats = BEATS[mapSeed(map.id) % BEATS.length];
-    const next = beats[this.zone.beat++ % beats.length];
-    // 太久沒有岔路就補一段，讓人一直有路可以選
-    const beat = (this.sinceFork >= FORK_BY && 'scr'.includes(next)) || (this.sinceFork > FORK_BY + 1 && next !== 'g') ? 'y' : next;
-    if (beat === 'S') return this.signature();
-    if (beat === 'r') return this.common();
-    if (beat === 'c' || (beat === 'f' && this.rng() < SWAP * Math.min(1, this.cursor / CAP_X) + (LATE_SWAP - SWAP) * late) || (beat === 's' && late > 0 && this.rng() < LATE_PUSH.from + LATE_PUSH.grow * late) || (next === 'y' && this.sinceFork < FORK_BY && late > 0 && this.rng() < LATE_FORK * late)) return this.stage(['combo']);
-    if (beat === 'f') return this.stage(FEASTS);
-    if (beat === 'g') return this.stage(['gate']);
-    return this.stage(beat === 'y' ? FORKS : STYLES[this.zones[this.zones.length - 1].style]);
+    const next = script[this.beat++ % script.length];
+    if (next === 'S') return this.signature();
+    if (next === 'N') return this.run('side');
+    if (next === 'y') return this.run('fork');
+    if (next === 'g') return this.stage(['gate']);
+    if (next === 'x' && shared) return this.stage(shared);
+    // 難圖難歸難，打完一段還是有一大片可以吃
+    if (next === 'f' && (map.stars >= 4 || this.rng() > swap)) return this.stage(FEASTS);
+    return this.run('main');
   }
 
   newId(): number {
@@ -841,15 +864,15 @@ export class Sim {
       return 'star';
     }
     if (at >= this.powerAt) {
-      this.powerAt = after(11);
-      return pick(this.rng, POWERS);
+      // 困難的地圖道具比較多
+      this.powerAt = after(this.map.stars >= 4 ? 8 : 11);
+      return pick(this.rng, this.rng() < GIFT_SHARE ? COURSES[this.map.id].gifts : POWERS);
     }
     return null;
   }
 
   private cleanup(): void {
     const edge = this.x - KEEP_BEHIND;
-    if (this.zones[1]?.from < edge) this.zones = this.zones.slice(1);
     if (this.items.length && this.items[0].x < edge) this.items = this.items.filter((it) => it.x >= edge);
     if (this.obstacles.length && this.obstacles[0].x < edge) this.obstacles.shift();
     if (this.pits.length && this.pits[0].x + this.pits[0].w < edge) this.pits.shift();

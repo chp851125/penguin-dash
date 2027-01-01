@@ -36,7 +36,7 @@ const JELLIES: PropKey[] = ['jellyPink', 'jellyMint', 'jellyPurple'];
 
 const GALLERY: [string, [PropKey, string, number][]][] = [
   ['障礙物', [['pudding', '生氣布丁', 0.8], ['thornCandy', '刺刺糖', 0.85], ['gummyStack', '疊疊軟糖熊', 0.62], ['chocoTower', '巧克力捲', 0.62], ['lollipop', '暈暈棒棒糖', 0.7], ['donut', '甜甜圈吊飾', 0.7], ['icicle', '糖霜冰柱', 0.75], ['biscuit', '餅乾平台', 0.42]]],
-  ['道具', [['jellyPink', '小軟糖', 1.2], ['coin', '金幣', 1.2], ['bigCoin', '大金幣', 0.95], ['heartSoda', '愛心汽水', 0.95], ['magnet', '磁鐵', 1], ['bolt', '衝刺閃電', 1], ['shield', '泡泡護盾', 0.95], ['giantPuff', '變大菇', 0.95], ['bonusStar', '獎勵星星', 0.95]]],
+  ['道具', [['jellyPink', '小軟糖', 1.2], ['coin', '金幣', 1.2], ['bigCoin', '大金幣', 0.95], ['heartSoda', '愛心汽水', 0.95], ['magnet', '磁鐵', 1], ['bolt', '衝刺閃電', 1], ['shield', '泡泡護盾', 0.95], ['giantPuff', '變大菇', 0.95], ['popper', '糖霜拉炮', 0.95], ['goldJar', '金粉罐', 0.95], ['syrup', '彩虹糖漿', 0.95], ['bonusStar', '獎勵星星', 0.95]]],
 ];
 
 /** 美術預覽（網址加 ?art）：自動展示的遊戲畫面與素材一覽 */

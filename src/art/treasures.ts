@@ -179,4 +179,149 @@ export const TREASURE_ART: Record<TreasureId, ArtDef> = {
     stroke(p, 'M-24-4Q0 6 24-4', 9, '#ff5f6e');
     p.shape(star(0, 18, 5, 10, 5), C.yellow, 4);
   }),
+  spring: icon((p) => {
+    box(p, -34, -42, 68, 16, 8, C.pink, 7);
+    stem(p, 'M-22-22L22-12L-22 0L22 12L-22 22', 7, '#c9d2f0');
+    box(p, -30, 26, 60, 15, 7, '#ff9cc4', 7);
+    p.fill(star(0, -34, 5, 6, 3), C.white);
+  }),
+  cape: icon((p) => {
+    cut(p, 'M-20-34H20C26 0 36 22 46 36Q34 30 24 42Q12 30 0 42Q-12 30-24 42Q-34 30-46 36C-36 22-26 0-20-34Z', '#7f8ff0');
+    stroke(p, 'M-8-26Q-12 8-20 28M8-26Q12 8 20 28', 5, '#5f6fd0');
+    box(p, -24, -44, 48, 15, 7, C.yellow, 6);
+    ball(p, 0, -30, 15, 15, C.pink, 5);
+  }),
+  firstaid: icon((p) => {
+    stem(p, 'M-16-26V-38H16V-26', 5, '#b9c3e6');
+    box(p, -42, -28, 84, 66, 13, '#ffffff');
+    p.fill(rect(-42, 24, 84, 9), '#ffd3dd');
+    p.fill(rect(-7, -18, 14, 40, 4), '#ff5f6e');
+    p.fill(rect(-20, -5, 40, 14, 4), '#ff5f6e');
+  }),
+  hardhat: icon((p) => {
+    cut(p, 'M-36 16C-38-44 38-44 36 16Z', C.yellow);
+    p.fill(path('M-8-30H8V12H-8Z'), '#fff0a8');
+    box(p, -48, 10, 96, 16, 8, '#ffb02e', 7);
+    p.shine(-22, -12, 9, 18, 0.4);
+  }),
+  kneepad: icon((p) => {
+    box(p, -44, -26, 88, 13, 6, '#5f6fd0', 6);
+    box(p, -44, 16, 88, 13, 6, '#5f6fd0', 6);
+    cut(p, 'M-28-34Q0-46 28-34Q36 0 24 32Q0 44-24 32Q-36 0-28-34Z', C.mint);
+    ball(p, 0, 0, 36, 42, '#d5fff4', 6);
+    p.face(0, 0, 0.6);
+  }),
+  boots: icon((p) => {
+    cut(p, 'M-26-42H10V0C26 0 44 6 44 28H-30Z', '#ff9a4a');
+    box(p, -34, 22, 82, 17, 7, '#b8683c', 7);
+    box(p, -31, -46, 46, 16, 7, '#ffe3a6', 6);
+    p.fill(star(-8, -4, 5, 11, 5), C.yellow);
+  }),
+  lifebuoy: icon((p) => {
+    p.line(ellipse(0, 0, 66, 66), 39);
+    p.line(ellipse(0, 0, 66, 66), 25, '#ffffff');
+    p.ctx.lineCap = 'butt';
+    ['M-12-31A33 33 0 0 1 12-31', 'M31-12A33 33 0 0 1 31 12', 'M12 31A33 33 0 0 1-12 31', 'M-31 12A33 33 0 0 1-31-12'].forEach((d) => stroke(p, d, 25, '#ff6a5a'));
+    p.ctx.lineCap = 'round';
+  }),
+  bracelet: icon((p) => {
+    p.line(ellipse(0, 6, 68, 62), 20);
+    p.line(ellipse(0, 6, 68, 62), 9, '#a98bff');
+    ([[-32, 8], [32, 8], [-20, 32], [20, 32]] as const).forEach(([x, y]) => ball(p, x, y, 17, 17, '#8fe3ff', 5));
+    ball(p, 0, -24, 42, 42, '#c8f3ff', 7);
+    p.shine(-9, -34, 11, 7);
+  }),
+  shrink: icon((p) => {
+    p.fill(ellipse(0, 4, 84, 78), '#c9b8ff', 0.5);
+    cut(p, 'M-26 24C-38-40 38-40 26 24Q0 34-26 24Z', '#a98bff');
+    p.face(0, 2, 0.8);
+    stem(p, 'M-50-34L-36-22M50-34L36-22', 5, C.yellow);
+    stem(p, 'M-50 40L-36 30M50 40L36 30', 5, C.yellow);
+  }),
+  softsole: icon((p) => p.at(0, 0, 0.35, 1, () => {
+    cut(p, 'M-18-44C10-54 28-34 22-10C18 8 26 20 20 36C12 52-14 50-18 32C-22 12-30-6-30-22C-30-34-26-41-18-44Z', '#ffc98f');
+    ([[-8, -28], [8, -22], [-10, -10], [6, -4], [0, 14], [4, 30], [-8, 28]] as const).forEach(([x, y]) => p.fill(ellipse(x, y, 9, 9), '#f09a52'));
+  })),
+  stopwatch: icon((p) => {
+    box(p, -9, -50, 18, 16, 5, C.yellow, 6);
+    ball(p, 0, 4, 78, 78, C.yellow);
+    ball(p, 0, 4, 56, 56, '#ffffff', 5);
+    stroke(p, 'M0 4V-14M0 4L13 11', 6);
+    p.fill(ellipse(0, 4, 9, 9), C.pink);
+  }),
+  cannon: icon((p) => {
+    p.at(4, -4, -0.55, 1, () => {
+      box(p, -34, -19, 64, 38, 16, '#5f6fd0');
+      box(p, 20, -24, 17, 48, 7, '#8fa0f5', 7);
+    });
+    ball(p, -12, 24, 36, 36, '#ffb35c', 7);
+    p.fill(ellipse(-12, 24, 12, 12), C.ink);
+    p.shape(star(38, -42, 5, 11, 5), C.yellow, 4);
+    ball(p, 22, -46, 9, 9, C.pink, 4);
+  }),
+  lantern: icon((p) => {
+    stem(p, 'M-20-26Q0-56 20-26', 5, '#c98a4e');
+    box(p, -27, -32, 54, 14, 6, '#c98a4e', 7);
+    box(p, -24, -18, 48, 46, 9, '#fff3c0', 7);
+    p.fill(path('M0-12C14 2 11 20 0 20C-11 20-14 2 0-12Z'), '#ffa63a');
+    p.fill(path('M0 2C6 8 5 17 0 17C-5 17-6 8 0 2Z'), '#fff0a0');
+    box(p, -31, 26, 62, 14, 6, '#c98a4e', 7);
+  }),
+  bell: icon((p) => {
+    ball(p, 0, 34, 20, 18, '#c98a4e', 6);
+    cut(p, 'M-40 28C-26 16-32-36 0-38C32-36 26 16 40 28Z', C.yellow);
+    p.fill(path('M-31 18Q0 26 31 18L36 24H-36Z'), '#ffb02e');
+    ball(p, 0, -41, 15, 13, '#ff7fb5', 5);
+    p.face(0, -2, 0.75);
+  }),
+  badge: icon((p) => {
+    cut(p, 'M-22 6L-30 46L-13 38L-3 48V8ZM22 6L30 46L13 38L3 48V8Z', '#5fc8f0', 6);
+    p.shape(star(0, -10, 12, 37, 31), C.pink);
+    ball(p, 0, -10, 44, 44, '#fff6d8', 5);
+    stroke(p, 'M-10-10L-2-2L12-18', 7, C.mint);
+  }),
+  climber: icon((p) => {
+    cut(p, 'M-28 12C-30-44 30-44 28 12Z', '#6fcf8a');
+    cut(p, 'M-50 16Q0-8 50 16Q0 34-50 16Z', '#4fae72', 7);
+    stroke(p, 'M-26 4Q0-4 26 4', 7, '#ffcf5e');
+    stem(p, 'M18-6Q34-30 30-48', 5, '#ff7f5f');
+    p.fill(path('M-12-8L0-26L12-8Z'), '#eafff0');
+  }),
+  wallet: icon((p) => {
+    ball(p, 14, -24, 32, 32, C.yellow, 6);
+    cut(p, 'M-40-12Q0-26 40-12Q50 20 30 36H-30Q-50 20-40-12Z', '#ff8fb5');
+    stroke(p, 'M-38-10Q0 4 38-10', 5, '#d9587f');
+    ball(p, 0, -6, 17, 17, '#ffe08a', 5);
+    p.face(0, 18, 0.7);
+  }),
+  ribbon: icon((p) => {
+    stem(p, 'M10 10C36 0 52 14 38 24C24 34 30 44 48 42', 9, C.mint);
+    stem(p, 'M4 16C18 26 14 42-2 46', 9, C.yellow);
+    ball(p, -10, -8, 66, 66, C.pink);
+    p.line(ellipse(-10, -8, 46, 46), 5, '#ffc3d4');
+    ball(p, -10, -8, 24, 24, '#ffffff', 6);
+  }),
+  lunchbox: icon((p) => {
+    box(p, -44, -20, 88, 56, 14, '#6f8fec');
+    box(p, -35, -12, 70, 38, 9, '#ffffff', 4);
+    ball(p, -14, 6, 34, 30, '#fffaf0', 4);
+    p.fill(rect(-20, 8, 12, 13, 3), C.ink);
+    ball(p, 18, -1, 20, 17, '#ffb35c', 4);
+    ball(p, 19, 16, 20, 15, '#6fcf62', 4);
+    stem(p, 'M-30-36L30-30', 5, '#ffcf5e');
+  }),
+  pouch: icon((p) => {
+    stem(p, 'M-50-14Q0-34 50-14', 9, '#5f6fd0');
+    cut(p, 'M-36-16Q0-26 36-16Q42 22 24 36H-24Q-42 22-36-16Z', '#35cdb0');
+    cut(p, 'M-36-16Q0-26 36-16Q30 10 0 12Q-30 10-36-16Z', '#7ff0d8', 6);
+    p.shape(star(0, 10, 5, 12, 6), C.yellow, 5);
+  }),
+  satchel: icon((p) => {
+    p.at(-18, 34, 0, 1, () => { p.fill(path('M-12 0Q0 30 12 0Z'), '#ff8a3a'); p.fill(path('M-6 0Q0 17 6 0Z'), '#fff0a0'); });
+    p.at(18, 34, 0, 1, () => { p.fill(path('M-12 0Q0 30 12 0Z'), '#ff8a3a'); p.fill(path('M-6 0Q0 17 6 0Z'), '#fff0a0'); });
+    [-18, 18].forEach((x) => box(p, x - 12, -30, 24, 64, 11, '#c9d2f0', 7));
+    box(p, -24, -40, 48, 62, 13, '#ff5f6e');
+    box(p, -15, -6, 30, 20, 6, '#ffd3d8', 5);
+    p.shape(star(0, -22, 5, 10, 5), C.yellow, 4);
+  }),
 };

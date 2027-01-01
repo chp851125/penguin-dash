@@ -7,10 +7,11 @@ import { obstacleBox, obstacleShift, type ObstacleKind } from './obstacles';
 import { FIRST_STACK, PATTERNS, REST, type Pattern } from './patterns';
 import { makeRng, pick, pickWeighted, type Rng } from './rng';
 import { routeHeight, routeWork, snackLine, type Course, type Step } from './route';
-import { Skills } from './skills';
+import { isSnack, Skills } from './skills';
 import { makeSignature } from './signatures';
 import { FEASTS, makeStage, spread, treat, type BuilderId } from './stages';
 import { BASE_STATS, type Stats } from './stats';
+import { layTrail, type Crumb, type TrailId } from './trails';
 
 export const STEP = 1 / 120;
 const SPAWN_AHEAD = 1700;
@@ -53,12 +54,19 @@ const LATE_SWAP = 0.9;
 /** 走不通時放鬆一點重排，最多幾次；還是不行才換手排的片段 */
 const RETRIES = 4;
 const MINI_HEAL = 8;
+/** 滑翔斗篷：往下掉最快多少 */
+const GLIDE_FALL = 110;
 const HEART_SCORE = 400;
 /** 里程回復的間隔（px） */
 const WALK_GAP = 5000;
 /** 點心的間距固定，跑得快也是緊緊一排；LEAD 是跳躍、滑行前後多鋪多長（基礎速度下的 px） */
 const SNACK_GAP = 44;
 const SNACK_LEAD = 30;
+/** 連著幾段只有一條路時，下一段就出岔路；5 顆星的地圖以連續障礙為主，隔久一點 */
+const PLAIN_MAX = 2;
+const PLAIN_HARD = 4;
+/** 岔路盡頭的獎品輪流換：難走的那條路常有補給 */
+const PRIZES: readonly ItemKind[] = ['bigCoin', 'miniSoda', 'bigCoin', 'bigJelly', 'miniSoda'];
 /** 特殊道具比同一處的點心高多少 */
 const SLOT_RISE = 24;
 /** 排滿食物的地方前後留多少空 */
@@ -69,7 +77,7 @@ const RICH_STEP = 0.1;
 export const RICH_MAX = 2;
 /** 體力每秒減少的量，以及每過一秒再多減多少 */
 const DRAIN = 1.9;
-const DRAIN_GROW = 0.024;
+const DRAIN_GROW = 0.03;
 
 /** 跑到 x 時，一枚金幣值多少 */
 export const coinRateAt = (x: number): number => Math.min(RICH_MAX, 1 + Math.floor(Math.max(0, x) / RICH_GAP) * RICH_STEP);
@@ -105,7 +113,21 @@ export type SimEvent =
   /** 障礙變成點心 */
   | { type: 'morph'; x: number; kind: ObstacleKind }
   | { type: 'dodge'; points: number }
-  | { type: 'skillEnd' | 'land' | 'slide' | 'hit' | 'fall' | 'block' | 'bonus' | 'bonusEnd' | 'relay' | 'revive' | 'speedup' | 'over' };
+  | { type: 'skillEnd' | 'land' | 'slide' | 'hit' | 'fall' | 'block' | 'bonus' | 'bonusEnd' | 'relay' | 'revive' | 'blast' | 'speedup' | 'over' };
+
+/** 受傷的原因：頭上的、地上的、會動的、掉進斷層 */
+export type Danger = 'high' | 'low' | 'foe' | 'pit';
+const DANGER: Record<ObstacleKind, Danger> = { hang: 'high', ceil: 'high', arrow: 'high', fly: 'high', low: 'low', tall: 'low', stack: 'low', pop: 'low', drop: 'low', walk: 'foe', dart: 'foe', roll: 'foe', bob: 'foe' };
+/** 連擊鈴鐺：每隔幾秒疊一層、最多幾層 */
+const CALM_STEP = 8;
+export const CALM_MAX = 10;
+/** 全勤徽章的距離（px）、便當每幾顆點心、受傷後放慢的倍率、急救箱幾秒補完 */
+const CLEAN_GAP = 10000;
+const BITES = 60;
+const SLOW = 0.7;
+const MEND_TIME = 6;
+/** 站在多高以上算「高處」 */
+const HIGH = 100;
 
 export interface SimOptions {
   map: MapDef;
@@ -132,7 +154,21 @@ export class Sim {
   relayed = false;
   /** 掉進斷層而結束 */
   fallen = false;
-  private umbrellaUsed = false;
+  /** 掉進斷層被救起來的次數 */
+  private saved = 0;
+  /** 第三跳、泡泡手環、反擊彩砲還要等幾秒；滑翔還能飄多久 */
+  private wait = { spring: 0, bubble: 0, confetti: 0 };
+  private float = 0;
+  /** 急救箱還沒補完的體力、受傷後放慢的剩餘時間、最後衝刺 */
+  private mend = 0;
+  slow = 0;
+  private blast: 'ready' | 'on' | 'off' = 'ready';
+  /** 幾秒沒受傷、上一次受傷的位置、便當吃了幾顆 */
+  calm = 0;
+  private cleanFrom = 0;
+  private bites = 0;
+  /** 這一場被什麼撞到幾次，結算時建議寶物用 */
+  readonly hurtBy: Record<Danger, number> = { high: 0, low: 0, foe: 0, pit: 0 };
   private rescued = false;
 
   invincible = 0;
@@ -174,9 +210,14 @@ export class Sim {
   private beat = 0;
   /** 主要跑法連著出現了幾段 */
   private streak = 0;
+  /** 連著幾段沒有岔路、輪到第幾種岔路、第幾種食物排法、第幾個獎品 */
+  private plain = 0;
+  private forkTurn = 0;
+  private trailTurn = 0;
+  private prizeTurn = 0;
   private breakAt: number;
   /** 正在準備的這一段是哪一種跑法，重排過幾次 */
-  private play: { part: Part; extra: number; tries: number } | null = null;
+  private play: { part: Part; extra: number; tries: number; turn: number } | null = null;
   /** 正在準備的下一段。routes 依走法排列，走不通的岔路是空的 */
   private plan: { pattern: Pattern; at: number; stretch: number; work: Generator<void, Step[][] | null>; routes?: Step[][] } | null = null;
   private metStack = false;
@@ -293,7 +334,7 @@ export class Sim {
     const ratio = this.paceAt(this.x);
     if (Math.floor(ratio * 5) > Math.floor((this.pace / BASE_SPEED) * 5)) this.events.push({ type: 'speedup' });
     this.pace = BASE_SPEED * ratio;
-    this.speed = this.pace * (this.dash > 0 ? DASH_SPEED : 1);
+    this.speed = this.pace * (this.dash > 0 ? DASH_SPEED : this.slow > 0 ? SLOW : 1);
     const before = this.x;
     const height = this.body.h;
     this.x += this.speed * dt;
@@ -313,6 +354,8 @@ export class Sim {
     }
     this.pull(dt);
     this.collect();
+    const combo = this.stats.comboRate * Math.min(CALM_MAX, Math.floor(this.calm / CALM_STEP)) + (this.bonus > 0 ? this.stats.bonusScore : 0);
+    if (combo) this.score += Math.max(0, this.score - points) * combo;
     if (doubled) this.score += Math.max(0, this.score - points);
     this.cleanup();
     this.last.dx = this.x - before;
@@ -326,13 +369,40 @@ export class Sim {
     this.magnet = Math.max(0, this.magnet - dt);
     this.grace = Math.max(0, this.grace - dt);
     this.double = Math.max(0, this.double - dt);
+    this.slow = Math.max(0, this.slow - dt);
     if (this.bonus > 0) return;
+    this.charms(dt);
     this.dash = Math.max(0, this.dash - dt);
     this.giant = Math.max(0, this.giant - dt);
     if (powered && this.dash <= 0 && this.giant <= 0) this.grace = 0.9;
     // 保護結束時如果正好在坑上，等走過去才恢復
     if (powered || this.grace > 0 || this.skills.safe) this.ignorePits = true;
     else if (!overPit(this.x, this.pits)) this.ignorePits = false;
+  }
+
+  /** 隨時間起作用的寶物 */
+  private charms(dt: number): void {
+    const { stats: s, wait } = this;
+    this.calm += dt;
+    wait.spring = Math.max(0, wait.spring - dt);
+    wait.confetti = Math.max(0, wait.confetti - dt);
+    if (s.shieldEvery && !this.shield) {
+      wait.bubble += dt;
+      if (wait.bubble >= s.shieldEvery) {
+        wait.bubble = 0;
+        this.shield = true;
+      }
+    }
+    if (this.mend > 0) {
+      const back = Math.min(this.mend, Math.max(0.4, this.mend / MEND_TIME) * dt);
+      this.mend -= back;
+      this.heal(back);
+    }
+    if (s.cleanScore && this.x - this.cleanFrom >= CLEAN_GAP) {
+      this.cleanFrom += CLEAN_GAP;
+      this.score += s.cleanScore;
+      this.events.push({ type: 'dodge', points: Math.round(s.cleanScore) });
+    }
   }
 
   private move(input: Input, dt: number): void {
@@ -348,7 +418,16 @@ export class Sim {
     }
     const wasGrounded = b.grounded;
     const wasSliding = b.sliding;
-    const stage = stepBody(b, this.x, input, dt, this, 2);
+    const { stats: s } = this;
+    const stage = stepBody(b, this.x, input, dt, this, s.springWait && !this.wait.spring ? 3 : 2);
+    // 緩衝鞋：跑出平台邊緣後還有多一點時間可以起跳
+    if (wasGrounded && !b.grounded && !b.jumps) b.coyote += s.ledge;
+    if (b.grounded || stage === 1) this.float = s.glide;
+    else if (this.float > 0 && input.held && b.jumps >= 2 && b.v < -GLIDE_FALL) {
+      b.v = -GLIDE_FALL;
+      this.float -= dt;
+    }
+    if (stage === 3) this.wait.spring = s.springWait;
     if (stage) {
       this.events.push({ type: 'jump', stage });
       if (stage === 2) this.score += this.stats.doubleJumpScore;
@@ -404,14 +483,16 @@ export class Sim {
   private fall(): void {
     this.events.push({ type: 'fall' });
     // 掉進斷層就直接結束，不接力也不復活；只有帶小雨傘時每場能飄回來一次
-    if (!this.stats.umbrella || this.umbrellaUsed) {
+    this.hurtBy.pit += 1;
+    if (this.saved >= Number(this.stats.umbrella) + this.stats.lifebuoys) {
       this.hp = 0;
       this.fallen = true;
       this.over = true;
       this.events.push({ type: 'over' });
       return;
     }
-    this.umbrellaUsed = true;
+    this.saved += 1;
+    this.broken();
     this.hp -= this.stats.fallDamage;
     this.bubble = 1.1;
     this.hurt = 0.4;
@@ -424,15 +505,39 @@ export class Sim {
     const smash = this.dash > 0 || this.giant > 0 || this.skills.smashing;
     if (!smash && (this.invincible > 0 || this.grace > 0)) return;
     const me = bodyBox(this.body, this.x, this.size);
+    const slim = smash ? 0 : this.stats.slim;
+    if (slim) {
+      const [w, h] = [(me.right - me.left) * slim * 0.5, (me.top - me.bottom) * slim * 0.5];
+      Object.assign(me, { left: me.left + w, right: me.right - w, bottom: me.bottom + h, top: me.top - h });
+    }
     for (const o of this.obstacles) {
       if (o.broken || Math.abs(o.x - this.x) > 110) continue;
-      if (!overlaps(me, obstacleBox(o.kind, o.x, this.x, o.stretch, o.up))) continue;
+      const box = obstacleBox(o.kind, o.x, this.x, o.stretch, o.up);
+      if (!overlaps(me, box)) continue;
       if (smash) this.smash(o, false);
+      else if (this.stomps(o, box.top)) continue;
       else {
-        this.hit();
+        this.hit(DANGER[o.kind]);
         return;
       }
     }
+  }
+
+  /** 踩踩靴：從上面落到會動的敵人頭上就踩扁，再彈起來 */
+  private stomps(o: Obstacle, top: number): boolean {
+    const b = this.body;
+    if (!this.stats.stompScore || DANGER[o.kind] !== 'foe' || b.grounded || b.v > 0 || b.h < top - 34) return false;
+    this.smash(o, false);
+    this.score += this.stats.stompScore;
+    b.v = 560;
+    b.jumps = 1;
+    return true;
+  }
+
+  /** 受傷就中斷的累積 */
+  private broken(): void {
+    this.calm = 0;
+    this.cleanFrom = this.x;
   }
 
   smash(o: Obstacle, zap: boolean): void {
@@ -447,7 +552,7 @@ export class Sim {
     return o.x + obstacleShift(o.kind, o.x - this.x, o.stretch);
   }
 
-  private hit(): void {
+  private hit(by: Danger): void {
     if (this.shield) {
       this.shield = false;
       this.score += this.stats.blockScore;
@@ -455,8 +560,18 @@ export class Sim {
       this.skills.onBlock();
     } else {
       this.events.push({ type: 'hit' });
-      this.hp -= this.stats.hitDamage;
+      const s = this.stats;
+      const pain = s.hitDamage * this.map.sting * (1 - Math.min(0.85, by === 'high' ? s.guardHigh : by === 'low' ? s.guardLow : 0));
+      this.hp -= pain;
+      this.mend = pain * s.mend;
+      this.slow = s.slowTime;
       this.hurt = 0.5;
+      this.hurtBy[by] += 1;
+      this.broken();
+      if (s.blowback && !this.wait.confetti) {
+        this.wait.confetti = 8;
+        this.obstacles.filter((o) => !o.broken && this.where(o) > this.x - 60 && o.x < this.x + s.blowback).forEach((o) => this.smash(o, true));
+      }
       this.skills.onHit();
     }
     this.invincible = this.stats.invincible;
@@ -464,12 +579,23 @@ export class Sim {
 
   private drain(dt: number): void {
     const s = this.stats;
+    if (this.blast === 'on') {
+      // 最後衝刺：跑完這段就真的結束
+      if (this.dash > 0) return;
+      this.blast = 'off';
+      this.hp = 0;
+    }
     const low = this.hp < s.hpMax * 0.25 ? s.lowDrain : 1;
     this.hp -= (DRAIN + DRAIN_GROW * this.time) * this.skills.drain * s.drain * low * dt;
     if (this.hp > 0) return;
     if (this.skills.rescue() || this.rescue()) {
       this.invincible = 2;
       this.events.push({ type: 'revive' });
+    } else if (s.lastDash && this.blast === 'ready') {
+      this.blast = 'on';
+      this.hp = 0.01;
+      this.dash = s.lastDash;
+      this.events.push({ type: 'blast' });
     } else if (this.relay && !this.relayed) {
       this.relayed = true;
       this.stats = this.relay;
@@ -535,6 +661,7 @@ export class Sim {
     const { snackScore, starScore } = this.stats;
     if (kind === 'special') return this.skills.points * snackScore;
     if (kind === 'petTreat') return this.skills.petPoints * snackScore;
+    if (kind === 'coin' || kind === 'bigCoin') return ITEM[kind].score + this.stats.coinScore;
     if (kind === 'jelly' || kind === 'bigJelly') return ITEM[kind].score * snackScore;
     if (kind === 'star') return ITEM.star.score + starScore;
     if (kind === 'heart') return HEART_SCORE * (this.stats.skill?.k ?? 1);
@@ -544,7 +671,10 @@ export class Sim {
   private pickup({ kind, x, h }: Item): void {
     const s = this.stats;
     this.events.push({ type: 'pickup', kind, x, h });
-    this.score += this.worth(kind);
+    const snack = isSnack(kind) || kind === 'bean' || kind === 'bigJelly';
+    this.score += this.worth(kind) * (snack && h > HIGH ? 1 + s.highScore : 1);
+    if (snack && s.biteHeal && ++this.bites % BITES === 0) this.heal(s.biteHeal);
+    if ((POWERS as readonly ItemKind[]).includes(kind)) this.heal(s.powerHeal);
     this.coins += ITEM[kind].coins * s.coinValue * this.coinRate;
     switch (kind) {
       case 'soda':
@@ -677,6 +807,12 @@ export class Sim {
       next = this.run('main');
       this.streak = 1;
     }
+    // 一直只有一條路會膩：排一段可以選的
+    if (this.plain >= (this.map.stars === 5 ? PLAIN_HARD : PLAIN_MAX) && /^(main|side)-/.test(next.id) && this.cursor >= this.trialEnd && (next.lanes?.length ?? 1) < 2) {
+      next = this.run('fork');
+      this.streak = 0;
+    }
+    this.plain = (next.lanes?.length ?? 1) > 1 ? 0 : this.plain + 1;
     this.lastPattern = next.id;
     this.metFoe ||= Boolean(next.obstacles?.some(([kind]) => kind === 'walk' || kind === 'fly'));
     this.metPit ||= Boolean(next.pits?.length);
@@ -738,17 +874,17 @@ export class Sim {
   }
 
   /** 這張地圖的跑法；extra 是難路段再加多少 */
-  private run(part: Part, extra = 0, tries = 0): Pattern {
-    this.play = { part, extra, tries };
+  private run(part: Part, extra = 0, tries = 0, turn = part === 'fork' ? this.forkTurn++ : 0): Pattern {
+    this.play = { part, extra, tries, turn };
     // 開頭到速度到頂先變密一半，剩下的到後期才變
     const t = 0.45 * Math.min(1, this.cursor / CAP_X) + 0.55 * lateAt(this.cursor) + extra;
-    return makePlay(this.map.id, part, this.rng, this.hard + extra, t, tries * 0.07);
+    return makePlay(this.map.id, part, this.rng, this.hard + extra, t, tries * 0.07, turn);
   }
 
   private again(): Pattern | null {
     if (!this.play || this.play.tries >= RETRIES) return null;
-    const { part, extra, tries } = this.play;
-    return this.run(part, extra, tries + 1);
+    const { part, extra, tries, turn } = this.play;
+    return this.run(part, extra, tries + 1, turn);
   }
 
   private get breakGap(): number {
@@ -800,7 +936,8 @@ export class Sim {
   }
 
   private place(p: Pattern, at: number, stretch: number, skip: boolean, [route, ...forks]: Step[][]): void {
-    const { obstacles, pits, platforms, key } = this.build(p, at, stretch);
+    const { obstacles, pits, platforms: boards, key } = this.build(p, at, stretch);
+    const platforms = p.loose && !forks.some((f) => f.length) ? [] : boards;
     const foods = p.food ?? [];
     // 已經排滿食物的範圍不再鋪路線點心
     const full = foods.filter((f) => f.full).map((f) => [at + f.from * stretch - CLEAR, at + f.to * stretch + CLEAR]);
@@ -813,24 +950,28 @@ export class Sim {
     obstacles.forEach((o) => this.obstacles.push({ ...o, id: this.nextId++, stretch, broken: false }));
     // 道具牆：下面兩層、上面尖刺，中間的縫鑽不過去
     p.walls?.forEach((x) => (['stack', 'ceil'] as const).forEach((kind) => this.obstacles.push({ id: this.nextId++, kind, x: at + x * stretch, stretch, broken: false, wall: true })));
-    snacks.forEach(({ x, h }) => {
-      // 每 4 顆放 1 枚金幣，每 23 顆放 1 顆大軟糖
-      const n = ++this.trailCount;
-      const kind: ItemKind = n % 23 === 0 ? 'bigJelly' : n % 61 === 0 ? 'bigCoin' : n % 4 === 0 ? 'coin' : this.skills.id === 'strawberry' ? 'special' : 'jelly';
-      this.addItem(kind, x, h);
-    });
+    // 食物的排法一段換一種；草莓波的小點心會變成草莓
+    const trail = layTrail(this.nextTrail(), snacks, this.trailCount);
+    this.trailCount += snacks.length;
+    trail.forEach(({ kind, x, h }) => this.addItem(kind === 'jelly' && this.skills.id === 'strawberry' ? 'special' : kind, x, h));
     const slotX = at + (p.slot ?? -1) * stretch;
     const taken = (o: { x: number; h: number }, x: number, h: number, room: number): boolean => Math.abs(o.x - x) < room && Math.abs(o.h - h) < room;
     // 岔路：只在和主線分開的地方放食物，盡頭放獎品
-    const laid = [...snacks];
+    const laid: { x: number; h: number }[] = [...snacks, ...trail];
     forks.forEach((fork, i) => {
       const { treats = 'o', prize } = p.lanes![i + 1];
       const line = snackLine(fork, SNACK_GAP, Infinity, { platforms, pits }).filter(({ x, h }) => Math.abs(h - routeHeight(route, x)) > 40 && !laid.some((s) => taken(s, x, h, 34)));
-      line.forEach(({ x, h }, n) => {
+      const last = line[line.length - 1];
+      const extra: Crumb[] = layTrail(this.nextTrail(), line, 0);
+      extra.forEach(({ kind, x, h }, n) => {
+        if (prize && x === last.x) return;
         laid.push({ x, h });
-        const last = prize && n === line.length - 1;
-        this.items.push({ id: this.nextId++, kind: last ? prize : treat(treats[n % treats.length]), x, h, row: i });
+        this.items.push({ id: this.nextId++, kind: kind === 'jelly' ? treat(treats[n % treats.length]) : kind, x, h, row: i });
       });
+      if (!prize || !last) return;
+      const gift = prize === 'bigCoin' ? PRIZES[this.prizeTurn++ % PRIZES.length] : prize;
+      laid.push(last);
+      this.addItem(gift, last.x, last.h);
     });
     // 整片食物：和障礙、路線點心或道具重疊的不放
     for (const food of foods) {
@@ -850,6 +991,11 @@ export class Sim {
     }
     pits.forEach((pit) => this.pits.push({ ...pit, id: this.nextId++ }));
     platforms.forEach((platform) => this.platforms.push({ ...platform, id: this.nextId++ }));
+  }
+
+  private nextTrail(): TrailId {
+    const { trails } = COURSES[this.map.id];
+    return trails[this.trailTurn++ % trails.length];
   }
 
   /** 決定片段的特殊道具位置要放什麼。間隔以秒計，換算成當時速度下的距離 */

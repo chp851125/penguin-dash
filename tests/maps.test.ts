@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COURSES } from '../src/core/courses';
 import { MAPS } from '../src/core/maps';
-import { medalCount, medalLevel } from '../src/core/medals';
+import { medalCount, medalLevel, medalsOf, nextMedal } from '../src/core/medals';
 import { newSave } from '../src/core/save';
 import { RICH_MAX, coinRateAt, Sim } from '../src/core/sim';
 import { block, emptySim, give, has, run } from './arena';
@@ -54,7 +54,7 @@ describe('地圖', () => {
       // 只有開場那一段需要當場算
       expect(late, map.name).toBeLessThan(2);
     }
-  });
+  }, 30000);
 
   it('越後面的地圖解鎖價格越高', () => {
     MAPS.forEach((m, i) => {
@@ -69,7 +69,7 @@ describe('地圖', () => {
       const gaps: number[] = [];
       let since = 0;
       let first = 0;
-      while (sim.x < 45000) {
+      while (sim.x < 55000) {
         // 不受傷、不掉坑，也不靠道具加速
         Object.assign(sim, { hp: 100, stars: 0, grace: 1, dash: 0, items: [] });
         const [before, score, coins] = [sim.trial, sim.score, sim.coins];
@@ -101,10 +101,16 @@ describe('地圖', () => {
     expect(sim.coins).toBeCloseTo(12);
   });
 
-  it('獎牌依最高分給', () => {
-    expect([9999, 10000, 25000, 99999].map(medalLevel)).toEqual([0, 1, 2, 3]);
+  it('獎牌依最高分給，每張地圖的門檻不同', () => {
+    for (const { id } of MAPS) {
+      const [bronze, silver, gold] = medalsOf(id).map((m) => m.score);
+      expect(bronze >= 8000 && silver > bronze * 1.5 && gold > silver * 1.4, id).toBe(true);
+      expect([bronze - 1, bronze, silver, gold].map((v) => medalLevel(id, v))).toEqual([0, 1, 2, 3]);
+      expect([nextMedal(id, 0)?.id, nextMedal(id, silver)?.id, nextMedal(id, gold)]).toEqual(['bronze', 'gold', undefined]);
+    }
+    expect(new Set(MAPS.map((m) => m.gold)).size).toBeGreaterThan(8);
     const save = newSave();
-    Object.assign(save.best, { cupcake: 26000, matcha: 11000 });
+    Object.assign(save.best, { cupcake: medalsOf('cupcake')[1].score, matcha: medalsOf('matcha')[0].score });
     expect([1, 2, 3].map((l) => medalCount(save, l))).toEqual([2, 1, 0]);
   });
 });

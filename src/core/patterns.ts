@@ -21,6 +21,8 @@ export interface Pattern {
   slot?: number;
   /** 平台走近才出現 */
   rise?: 'up' | 'down';
+  /** 平台只給岔路用：岔路走不通時整塊拿掉 */
+  loose?: boolean;
   food?: readonly Food[];
   /** 走法；不寫就只有一條，由路線自己找 */
   lanes?: readonly Lane[];

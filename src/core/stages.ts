@@ -30,9 +30,6 @@ export interface Lane {
 }
 export interface Via { x: number; min?: number; max?: number }
 
-/** 一張地圖裡每一關的地形 */
-export type Style = 'isles' | 'decks' | 'stairs' | 'tunnel' | 'sky' | 'spikes' | 'storm';
-
 export const CELL = { w: 40, h: 38 } as const;
 const FOOD_KIND: Record<string, ItemKind> = { o: 'bean', c: 'coin', B: 'bigJelly' };
 export const treat = (code: string): ItemKind => FOOD_KIND[code];
@@ -107,7 +104,7 @@ export class Draft {
   lanes: Lane[] = [{ via: [] }];
   private asked = 0;
   /** accent：這張地圖的習慣。共用的地形在每張地圖各有偏好的寬度、高度、數量，不給就平均抽 */
-  constructor(readonly g: Rng, readonly hard: number, readonly weights: Weights, private readonly accent = 0) {}
+  constructor(readonly g: Rng, readonly hard: number, private readonly accent = 0) {}
 
   int(a: number, b: number): number {
     if (!this.accent) return int(this.g, a, b);
@@ -209,9 +206,6 @@ const BLOCKS = ['columns', 'checks', 'zigzag', 'slope', 'fall', 'bricks', 'chevr
 export type Builder = (d: Draft) => Pattern;
 
 export const BUILDERS = {
-  /** 平地上連續換動作，障礙照這一關的特色抽 */
-  combo: (d) => d.done('combo', d.fill(200, 1050 + 450 * d.hard, d.weights)),
-
   /** 上下兩層路：上層幾塊板子，下層另一套障礙 */
   deck: (d) => {
     const h = d.int(168, 200);
@@ -553,19 +547,7 @@ export const BUILDERS = {
 
 export type BuilderId = keyof typeof BUILDERS;
 
-/** 每種地形出哪些路段 */
-export const STYLES: Record<Style, readonly BuilderId[]> = {
-  isles: ['isles', 'posts', 'bridge', 'rise'],
-  decks: ['deck', 'triple', 'hill', 'weave'],
-  stairs: ['stairs', 'highroad', 'hill', 'fall'],
-  tunnel: ['pillars', 'cloudbank', 'weave', 'bridge'],
-  sky: ['rise', 'highroad', 'posts', 'cloudbank'],
-  spikes: ['ridge', 'pillars', 'isles', 'fall'],
-  storm: ['combo', 'deck', 'ridge', 'highroad'],
-};
-/** 有岔路可以選的路段 */
-export const FORKS: readonly BuilderId[] = ['deck', 'triple', 'hill', 'highroad', 'cloudbank', 'stairs'];
 export const FEASTS: readonly BuilderId[] = ['gallery', 'buffet'];
 
 /** hard：0 剛開始、1 全部難度、再往上是後期 */
-export const makeStage = (id: BuilderId, rng: Rng, hard: number, weights: Weights, accent = 0): Pattern => (BUILDERS[id] as Builder)(new Draft(rng, hard, weights, accent));
+export const makeStage = (id: BuilderId, rng: Rng, hard: number, accent = 0): Pattern => (BUILDERS[id] as Builder)(new Draft(rng, hard, accent));

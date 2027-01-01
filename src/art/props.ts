@@ -202,6 +202,46 @@ const giantPuff: ArtDef = {
   },
 };
 
+/** 糖霜拉炮 */
+const popper: ArtDef = {
+  w: 84, h: 84, ox: 42, oy: 42,
+  draw: (p) => {
+    const cone = path('M-30 32L-8-14L14 8Z');
+    p.shape(cone, '#8f7bf0', 7);
+    p.clip(cone, () => [[-24, 16], [-12, 4]].forEach(([x, y]) => p.line(path(`M${x - 6} ${y - 8}L${x + 18} ${y + 16}`), 6, C.yellow)));
+    p.shape(ellipse(4, -4, 34, 15), '#ffd6e4', 6);
+    p.line(path('M10-14Q14-26 8-32M18-6Q28-10 33-4'), 5, C.pink);
+    ([[22, -24, C.yellow], [32, -14, C.mint], [-4, -28, C.orange], [26, 10, C.pink]] as const).forEach(([x, y, c]) => p.shape(ellipse(x, y, 8, 8), c, 4));
+  },
+};
+
+/** 金粉罐 */
+const goldJar: ArtDef = {
+  w: 76, h: 88, ox: 38, oy: 46,
+  draw: (p) => {
+    const jar = path('M-22-14H22Q28-6 27 8L24 28Q23 34 16 34H-16Q-23 34-24 28L-27 8Q-28-6-22-14Z');
+    p.shape(jar, '#eafaff', 7);
+    p.clip(jar, () => p.fill(path('M-32 2Q-16-6 0 2T32 2V40H-32Z'), '#ffc933'));
+    p.shape(rect(-20, -27, 40, 13, 5), '#d99556', 6);
+    p.fill(star(0, 17, 5, 11, 5.5), '#fff3b8');
+    p.fill(star(18, -34, 4, 9, 3), '#ffc933');
+    p.shine(-17, 0, 5, 12, 0.2);
+  },
+};
+
+/** 彩虹糖漿 */
+const syrup: ArtDef = {
+  w: 72, h: 90, ox: 36, oy: 47,
+  draw: (p) => {
+    const bottle = path('M-9-26H9V-14Q24-8 24 10V26Q24 34 16 34H-16Q-24 34-24 26V10Q-24-8-9-14Z');
+    p.shape(bottle, C.white, 7);
+    p.clip(bottle, () => [C.pink, C.orange, C.yellow, C.mint, '#6fc8f2'].forEach((c, i) => p.fill(rect(-28, -12 + i * 10, 56, 10.5), c)));
+    p.shape(rect(-12, -36, 24, 11, 4), '#8f7bf0', 6);
+    p.shape(ellipse(0, 11, 30, 26), C.white, 4);
+    p.line(path('M-9 7L-2 15M-2 7L-9 15M4 7Q11 5 10 9Q9 12 4 15H11'), 3.5);
+  },
+};
+
 const bonusStar: ArtDef = {
   w: 86, h: 86, ox: 43, oy: 44,
   draw: (p) => {
@@ -255,7 +295,7 @@ const runaway: ArtDef = {
 export const OBSTACLES = { pudding, thornCandy, gummyStack, chocoTower, lollipop, donut, icicle, biscuit };
 export const ITEMS = {
   jellyPink: jelly(C.pink), jellyMint: jelly(C.mint), jellyPurple: jelly(C.purple), bigJelly,
-  coin, bigCoin, potion, bigHeart: BIG_HEART, heartSoda, magnet, bolt, shield, giantPuff, bonusStar, rune, runaway,
+  coin, bigCoin, potion, bigHeart: BIG_HEART, heartSoda, magnet, bolt, shield, giantPuff, popper, goldJar, syrup, bonusStar, rune, runaway,
 };
 export const PROPS: Record<keyof typeof OBSTACLES | keyof typeof ITEMS, ArtDef> = { ...OBSTACLES, ...ITEMS };
 export type PropKey = keyof typeof PROPS;

@@ -1,12 +1,12 @@
 import * as Phaser from 'phaser';
-import { ART_SCALE, bake, bakeStrips, placeArt, type ArtDef } from '../art/bake';
+import { ART_SCALE, bake, placeArt, type ArtDef } from '../art/bake';
 import { MAP_ART } from '../art/maps';
 import { Pen } from '../art/Pen';
-import { GAME_HEIGHT, GAME_WIDTH, GROUND_Y, PLAYER_X, STAGE } from '../config';
+import { GAME_HEIGHT, GAME_WIDTH, GROUND_Y, STAGE } from '../config';
 import { view } from '../screen';
 import type { MapId } from '../core/maps';
 
-/** 目前有貼圖的場景 */
+/** 目前有貼圖的地圖 */
 const loaded = new Set<MapId>();
 
 /** 背景層數多又大張，最多用 2 倍解析度，省手機記憶體 */
@@ -24,24 +24,24 @@ const EDGE = 1;
 /** 地圖貼圖的 key 前綴 */
 export const mapKey = (id: MapId, part: string): string => `map-${id}-${part}`;
 
-/** 背景在最後面，新的場景疊在舊的上面 */
+/** 背景在最後面 */
 const BACK_DEPTH = -20;
 const GROUND_DEPTH = -10;
 
 /** 看得到的範圍 */
 type Frame = Readonly<{ left: number; top: number; width: number }>;
 
-/** 一個場景的背景與地面 */
-class Backdrop {
-  readonly back: Phaser.GameObjects.Container;
-  readonly front: Phaser.GameObjects.Container;
+/** 背景、遠景與地面 */
+export class MapView {
   private readonly motes: Phaser.GameObjects.Image[];
   private readonly sky: Phaser.GameObjects.Image;
   private readonly tiles: { sprite: Phaser.GameObjects.TileSprite; speed: number; /** 掛在天上的，跟著畫面上緣走一半 */ hung: number | null }[];
   private readonly ground: Phaser.GameObjects.TileSprite;
 
-  constructor(scene: Phaser.Scene, readonly id: MapId, order: number, private readonly frame: Frame) {
-    backdropBakes(scene, id).forEach((job) => job());
+  /** frame：這個場景看得到的範圍，會隨時更新 */
+  constructor(scene: Phaser.Scene, id: MapId, private readonly frame: Frame = view) {
+    release(scene, id);
+    bakeBackdrop(scene, id);
     const art = MAP_ART[id];
     this.sky = scene.add.image(0, 0, mapKey(id, 'sky')).setOrigin(0);
     const strip = (part: string, def: ArtDef, y: number, alpha = 1): Phaser.GameObjects.TileSprite =>
@@ -52,18 +52,18 @@ class Backdrop {
     const haze = scene.add.rectangle(STAGE.x, STAGE.y, STAGE.w, STAGE.h, air?.color ?? 0xffffff, HAZE).setOrigin(0);
     const kinds = art.ambient ?? [];
     this.motes = kinds.length ? Array.from({ length: MOTES }, (_, i) => placeArt(scene, mapKey(id, `mote${i % kinds.length}`), kinds[i % kinds.length], 0, 0).setScale((0.5 + (i % 4) * 0.16) / ART_SCALE).setAlpha(0.5)) : [];
-    this.back = scene.add.container(0, 0, [this.sky, ...this.tiles.map((t) => t.sprite), haze, ...this.motes]).setDepth(BACK_DEPTH + order);
+    scene.add.container(0, 0, [this.sky, ...this.tiles.map((t) => t.sprite), haze, ...this.motes]).setDepth(BACK_DEPTH);
     // 螢幕比 16:9 高時，地面磚下方用同色的地底補滿
     this.ground = strip('ground', art.ground, GROUND_Y - art.ground.oy).setX(0);
     const { width, height } = scene.textures.get(mapKey(id, 'ground')).getSourceImage();
     const deep = scene.textures.getPixel(width / 2, height - 4, mapKey(id, 'ground'));
     const bottom = GROUND_Y - art.ground.oy + art.ground.h - 2;
     const soil = scene.add.rectangle(0, bottom, STAGE.w, STAGE.y + STAGE.h + GAME_HEIGHT, deep?.color ?? 0x2c2f63).setOrigin(0);
-    this.front = scene.add.container(STAGE.x, 0, [this.ground, soil]).setDepth(GROUND_DEPTH + order);
+    scene.add.container(STAGE.x, 0, [this.ground, soil]).setDepth(GROUND_DEPTH);
   }
 
-  /** distance：鏡頭已前進的距離；edge：地面從畫面的哪裡開始 */
-  scrollTo(distance: number, edge: number): void {
+  /** distance：鏡頭已前進的距離（遊戲座標） */
+  scrollTo(distance: number): void {
     // 天空等比放大到蓋滿寬度，太陽、彩虹不會變形
     const { left, top, width } = this.frame;
     // 往上多蓋一點，鏡頭移動時邊緣才不會露出空白
@@ -72,8 +72,7 @@ class Backdrop {
       if (hung !== null) sprite.y = hung + EDGE + top / 2;
       sprite.tilePositionX = (distance * speed + STAGE.x) * BACK_SCALE;
     });
-    this.front.setX(Math.max(STAGE.x, edge));
-    this.ground.tilePositionX = (distance + this.front.x) * BACK_SCALE;
+    this.ground.tilePositionX = (distance + STAGE.x) * BACK_SCALE;
     // 飄落位置只由距離決定，暫停時會跟著停
     this.motes.forEach((mote, i) => {
       const span = width + 60;
@@ -82,80 +81,24 @@ class Backdrop {
       mote.setRotation(distance * 0.0012 * (i % 2 ? 1 : -1) + i);
     });
   }
-
-  destroy(): void {
-    this.back.destroy();
-    this.front.destroy();
-  }
 }
 
-/** 途中換場景時，一大張背景切成幾條畫 */
-export const STRIPS = 6;
-
-/** 一個場景的背景貼圖，拆成一小份一小份，才能分散到好幾個畫面畫 */
-export const backdropBakes = (scene: Phaser.Scene, id: MapId, strips = 1): (() => void)[] => {
+/** 一張地圖的背景貼圖 */
+const bakeBackdrop = (scene: Phaser.Scene, id: MapId): void => {
   const { sky, layers, ground, ambient = [] } = MAP_ART[id];
-  const big = [['sky', sky] as const, ...layers.map((l, i) => [`layer${i}`, l.art] as const), ['ground', ground] as const];
-  return [
-    ...big.flatMap(([part, def]) => (strips > 1 ? bakeStrips(scene, mapKey(id, part), def, BACK_SCALE, strips) : [() => bake(scene, mapKey(id, part), def, BACK_SCALE)])),
-    ...ambient.map((def, i) => () => bake(scene, mapKey(id, `mote${i}`), def)),
-  ];
+  [['sky', sky] as const, ...layers.map((l, i) => [`layer${i}`, l.art] as const), ['ground', ground] as const].forEach(([part, def]) => bake(scene, mapKey(id, part), def, BACK_SCALE));
+  ambient.forEach((def, i) => bake(scene, mapKey(id, `mote${i}`), def));
 };
 
-/** 刪掉用不到的場景貼圖，避免占用太多記憶體 */
-export function releaseScenes(scene: Phaser.Scene, keep: readonly MapId[]): void {
+/** 刪掉上一張地圖的貼圖，避免占用太多記憶體 */
+function release(scene: Phaser.Scene, keep: MapId): void {
   for (const id of loaded) {
-    if (keep.includes(id)) continue;
+    if (id === keep) continue;
     const old = mapKey(id, '');
     scene.textures.getTextureKeys().filter((key) => key.startsWith(old)).forEach((key) => scene.textures.remove(key));
     loaded.delete(id);
   }
-}
-export const holdScene = (id: MapId): void => void loaded.add(id);
-
-/** 換場景時背景淡入要幾秒 */
-const FADE = 0.9;
-
-/** 背景、遠景與地面。途中可以換場景：地面從交界處接上，背景慢慢淡入 */
-export class MapView {
-  private drops: Backdrop[];
-  private edges: number[] = [-Infinity];
-  private order = 0;
-
-  /** frame：這個場景看得到的範圍，會隨時更新 */
-  constructor(private readonly scene: Phaser.Scene, id: MapId, private readonly frame: Frame = view) {
-    releaseScenes(scene, [id]);
-    holdScene(id);
-    this.drops = [new Backdrop(scene, id, 0, frame)];
-  }
-
-  /** 從 x 開始換成另一個場景 */
-  enter(id: MapId, x: number): void {
-    holdScene(id);
-    this.order = (this.order + 0.01) % 5;
-    const next = new Backdrop(this.scene, id, this.order, this.frame);
-    next.back.setAlpha(0);
-    this.drops.push(next);
-    this.edges.push(x);
-  }
-
-  /** 還在畫面上的場景 */
-  get scenes(): MapId[] {
-    return this.drops.map((d) => d.id);
-  }
-
-  /** distance：鏡頭已前進的距離（遊戲座標） */
-  scrollTo(distance: number, dt = 0): void {
-    this.drops.forEach((drop, i) => {
-      drop.scrollTo(distance, PLAYER_X + this.edges[i] - distance);
-      if (this.edges[i] < distance) drop.back.alpha = Math.min(1, drop.back.alpha + dt / FADE);
-    });
-    // 新的背景全蓋住、舊的地面也離開畫面後，就收掉舊的
-    if (this.drops.length > 1 && this.drops[1].back.alpha >= 1 && PLAYER_X + this.edges[1] - distance < STAGE.x) {
-      this.drops.shift()!.destroy();
-      this.edges.shift();
-    }
-  }
+  loaded.add(keep);
 }
 
 const THUMB = { w: 480, h: 270 };

@@ -62,6 +62,9 @@ const ITEM_LOOK: Record<ItemKind, { keys: PropKey[]; scale: number; float?: bool
   dash: { keys: ['bolt'], scale: 0.9, float: true },
   giant: { keys: ['giantPuff'], scale: 0.9, float: true },
   shield: { keys: ['shield'], scale: 0.85, float: true },
+  popper: { keys: ['popper'], scale: 0.9, float: true },
+  gold: { keys: ['goldJar'], scale: 0.9, float: true },
+  double: { keys: ['syrup'], scale: 0.9, float: true },
 };
 
 /** 特殊道具背後的光芒，和一般食物區分 */
@@ -87,54 +90,39 @@ function lowest(scene: Phaser.Scene, key: string, def: ArtDef): number {
   return 0;
 }
 
-/** 一個場景的造型；hangBase 是每種懸掛物原點離地多高，讓圖的最低點剛好在 HANG_CLEARANCE */
-interface Kit { art: FullMapArt; pit: ArtDef; platform: ArtDef; hangBase: number[] }
-const newKit = (id: MapId): Kit => ({ art: MAP_ART[id], pit: pitArt(MAP_ART[id].pit), platform: platformArt(MAP_ART[id].platform), hangBase: [] });
-
 /** 把模擬裡的障礙、平台、坑洞畫到畫面上 */
 export class WorldView {
   private readonly sprites = new Map<number, Phaser.GameObjects.Image | Phaser.GameObjects.NineSlice>();
   private readonly warnings = new Map<number, Phaser.GameObjects.Ellipse>();
   private readonly halos = new Map<number, Phaser.GameObjects.Image>();
 
-  private readonly kits = new Map<MapId, Kit>();
+  private readonly art: FullMapArt;
+  private readonly pit: ArtDef;
+  private readonly platform: ArtDef;
+  /** 每種懸掛物原點離地多高，讓圖的最低點剛好在 HANG_CLEARANCE */
+  private readonly hangBase: number[] = [];
 
-  constructor(private readonly scene: Phaser.Scene, mapId: MapId) {
+  constructor(private readonly scene: Phaser.Scene, private readonly mapId: MapId) {
     (Object.keys(PROPS) as PropKey[]).forEach((key) => bake(scene, key, PROPS[key]));
     bake(scene, 'halo', HALO);
-    this.kit(mapId);
-  }
-
-  private kit(id: MapId): Kit {
-    let kit = this.kits.get(id);
-    if (!kit) {
-      kit = newKit(id);
-      this.kits.set(id, kit);
-      this.bakes(id).forEach((job) => job());
-    }
-    return kit;
-  }
-
-  /** 一個場景的障礙與食物貼圖，拆成一張一張，才能分散到好幾個畫面畫 */
-  bakes(id: MapId): (() => void)[] {
-    const { scene } = this;
-    let kit = this.kits.get(id);
-    if (!kit) this.kits.set(id, (kit = newKit(id)));
-    const { art, pit, platform, hangBase } = kit;
-    return [
-      () => bake(scene, mapKey(id, 'platform'), platform),
-      () => bake(scene, mapKey(id, 'pit'), pit),
-      ...(art.treats ?? []).map((def, i) => () => bake(scene, mapKey(id, `treat${i}`), def)),
-      () => art.bigTreat && bake(scene, mapKey(id, 'bigTreat'), art.bigTreat),
-      ...Object.entries(art.looks).flatMap(([kind, looks]) => looks.map((look, i) => () => {
-        const key = mapKey(id, `${kind}${i}`);
+    this.art = MAP_ART[mapId];
+    this.pit = pitArt(this.art.pit);
+    this.platform = platformArt(this.art.platform);
+    bake(scene, mapKey(mapId, 'platform'), this.platform);
+    bake(scene, mapKey(mapId, 'pit'), this.pit);
+    this.art.treats?.forEach((def, i) => bake(scene, mapKey(mapId, `treat${i}`), def));
+    if (this.art.bigTreat) bake(scene, mapKey(mapId, 'bigTreat'), this.art.bigTreat);
+    for (const [kind, looks] of Object.entries(this.art.looks)) {
+      looks.forEach((look, i) => {
+        const key = mapKey(mapId, `${kind}${i}`);
         bake(scene, key, look.art);
-        if (kind === 'hang') hangBase[i] = HANG_CLEARANCE + lowest(scene, key, look.art) * (look.scale ?? 1);
-      })),
-    ];
+        if (kind === 'hang') this.hangBase[i] = HANG_CLEARANCE + lowest(scene, key, look.art) * (look.scale ?? 1);
+      });
+    }
   }
 
   sync(sim: Sim): void {
+    const { art, hangBase, mapId, pit } = this;
     const seen = new Set<number>();
     const now = sim.viewX;
     const screenX = (x: number): number => PLAYER_X + x - now;
@@ -142,28 +130,23 @@ export class WorldView {
     for (const p of sim.pits) {
       if (!near(p.x)) continue;
       seen.add(p.id);
-      const id = sim.sceneAt(p.x);
-      const { pit } = this.kit(id);
-      this.slice(p.id, mapKey(id, 'pit'), pit, p.w + 12, PIT_EDGE, DEPTH.pit, pit.h + Math.max(0, stage.top + stage.height - GAME_HEIGHT)).setPosition(screenX(p.x) - 6, GROUND_Y - 8);
+      this.slice(p.id, mapKey(mapId, 'pit'), pit, p.w + 12, PIT_EDGE, DEPTH.pit, pit.h + Math.max(0, stage.top + stage.height - GAME_HEIGHT)).setPosition(screenX(p.x) - 6, GROUND_Y - 8);
     }
     for (const p of sim.platforms) {
       if (!near(p.x)) continue;
       seen.add(p.id);
-      const id = sim.sceneAt(p.x);
-      this.slice(p.id, mapKey(id, 'platform'), this.kit(id).platform, p.w + 24, PLATFORM_CAP, DEPTH.platform).setPosition(screenX(p.x) - 12, GROUND_Y - p.h - 6 - (p.rise ? platformLift(p.rise, p.x - now, now - p.x - p.w - 20, p.stretch ?? 1) : 0));
+      this.slice(p.id, mapKey(mapId, 'platform'), this.platform, p.w + 24, PLATFORM_CAP, DEPTH.platform).setPosition(screenX(p.x) - 12, GROUND_Y - p.h - 6 - (p.rise ? platformLift(p.rise, p.x - now, now - p.x - p.w - 20, p.stretch ?? 1) : 0));
     }
     for (const o of sim.obstacles) {
       if (!near(o.x) || o.broken) continue;
       seen.add(o.id);
-      const id = sim.sceneAt(o.x);
-      const { art, hangBase } = this.kit(id);
       const looks = art.looks[o.kind];
       // 用位置決定外觀，固定關卡每次看起來才會一樣
       const n = Math.floor(o.x) % looks.length;
       const look = looks[n];
       let image = this.sprites.get(o.id);
       if (!image) {
-        image = placeArt(this.scene, mapKey(id, `${o.kind}${n}`), look.art, 0, 0).setDepth(DEPTH.obstacle);
+        image = placeArt(this.scene, mapKey(mapId, `${o.kind}${n}`), look.art, 0, 0).setDepth(DEPTH.obstacle);
         image.setScale((1 / ART_SCALE) * (look.scale ?? 1));
         this.sprites.set(o.id, image);
       }
@@ -195,7 +178,7 @@ export class WorldView {
       const { float } = ITEM_LOOK[it.kind];
       let image = this.sprites.get(it.id);
       if (!image) {
-        const { key, def, scale } = this.itemLook(sim.sceneAt(it.x), it.kind, it.id, it.x, it.row ?? 0, it.kind === 'special' ? sim.skills.id : it.kind === 'petTreat' ? sim.skills.petId : null);
+        const { key, def, scale } = this.itemLook(it.kind, it.id, it.x, it.row ?? 0, it.kind === 'special' ? sim.skills.id : it.kind === 'petTreat' ? sim.skills.petId : null);
         image = placeArt(this.scene, key, def, 0, 0).setDepth(DEPTH.item);
         image.setScale((1 / ART_SCALE) * scale);
         this.sprites.set(it.id, image);
@@ -217,25 +200,25 @@ export class WorldView {
   }
 
   /** 地圖有專屬食物就用專屬的；同一排盡量同一種，看起來才整齊 */
-  private itemLook(scene: MapId, kind: ItemKind, id: number, x: number, line: number, owner: PenguinId | null): { key: string; def: ArtDef; scale: number } {
+  private itemLook(kind: ItemKind, id: number, x: number, line: number, owner: PenguinId | null): { key: string; def: ArtDef; scale: number } {
     const own = owner && SKILL_TREATS[owner];
     if (own) {
       const key = `skill-treat-${owner}`;
       bake(this.scene, key, own);
       return { key, def: own, scale: 0.9 };
     }
-    const { treats, bigTreat } = this.kit(scene).art;
+    const { treats, bigTreat } = this.art;
     if (kind === 'bean') {
       // 整片食物一列一種，像彩色條紋
-      if (treats) return { key: mapKey(scene, `treat${line % treats.length}`), def: treats[line % treats.length], scale: 0.88 };
+      if (treats) return { key: mapKey(this.mapId, `treat${line % treats.length}`), def: treats[line % treats.length], scale: 0.88 };
       const key = ITEM_LOOK.bean.keys[line % ITEM_LOOK.bean.keys.length];
       return { key, def: PROPS[key], scale: ITEM_LOOK.bean.scale };
     }
     if (kind === 'jelly' && treats) {
       const n = Math.floor(x / 480) % treats.length;
-      return { key: mapKey(scene, `treat${n}`), def: treats[n], scale: 0.9 };
+      return { key: mapKey(this.mapId, `treat${n}`), def: treats[n], scale: 0.9 };
     }
-    if (kind === 'bigJelly' && bigTreat) return { key: mapKey(scene, 'bigTreat'), def: bigTreat, scale: 0.85 };
+    if (kind === 'bigJelly' && bigTreat) return { key: mapKey(this.mapId, 'bigTreat'), def: bigTreat, scale: 0.85 };
     const { keys, scale } = ITEM_LOOK[kind];
     const key = keys[id % keys.length];
     return { key, def: PROPS[key], scale };

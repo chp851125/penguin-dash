@@ -91,4 +91,34 @@ describe('特殊機制', () => {
     sim.hp = 0.01;
     expect(has(run(sim, 0.1), 'over')).toBe(true);
   });
+
+  it('糖霜拉炮：打碎眼前的障礙，遠的不受影響', () => {
+    const sim = emptySim();
+    sim.obstacles = [300, 600, 1500].map((ahead, id) => ({ id, kind: 'stack', x: sim.x + ahead, stretch: 1, broken: false }));
+    give(sim, 'popper');
+    expect(sim.obstacles.map((o) => o.broken)).toEqual([true, true, false]);
+  });
+
+  it('金粉罐：眼前的點心變成金幣，數量有上限', () => {
+    const sim = emptySim();
+    for (let i = 0; i < 30; i++) sim.addItem('jelly', sim.x + 200 + i * 20, 400);
+    sim.addItem('gold', sim.x + 20, 40);
+    run(sim, 0.1);
+    expect([...(['coin', 'jelly'] as const).map((kind) => sim.items.filter((i) => i.h === 400 && i.kind === kind).length)]).toEqual([16, 14]);
+  });
+
+  it('彩虹糖漿：8 秒內得分加倍，之後恢復', () => {
+    const gain = (sim: ReturnType<typeof emptySim>): number => {
+      const before = sim.score;
+      give(sim, 'bigJelly');
+      return sim.score - before;
+    };
+    const sim = emptySim();
+    const normal = gain(sim);
+    give(sim, 'double');
+    expect(gain(sim)).toBeCloseTo(normal * 2, 0);
+    sim.hp = 1000;
+    run(sim, 8.2);
+    expect(gain(sim)).toBeCloseTo(normal, 0);
+  });
 });

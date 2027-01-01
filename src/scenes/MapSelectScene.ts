@@ -3,6 +3,7 @@ import { sound } from '../audio/sound';
 import { C } from '../art/Pen';
 import { COVER, GAME_WIDTH } from '../config';
 import { MEDALS, medalOn } from '../core/medals';
+import { COURSES } from '../core/courses';
 import { MAPS, type MapDef } from '../core/maps';
 import { progress } from '../progress';
 import { mapThumb } from './MapView';
@@ -56,8 +57,9 @@ export class MapSelectScene extends Phaser.Scene {
       this.scene.restart();
     };
     const box = dialog(this, 600, 330, (cx, cy) => [
-      text(this, cx, cy - 118, map.name, { size: 30 }),
-      text(this, cx, cy - 34, `在「${prev.name}」跑到 ${n(map.goal)} 分免費解鎖，或付 ${n(map.price)} 金幣（目前有 ${n(coins)}）。\n可以先試跑，不給金幣也不列入紀錄。`, { size: 19, wrap: 510 }),
+      text(this, cx, cy - 124, map.name, { size: 30 }),
+      text(this, cx, cy - 88, `${'★'.repeat(map.stars)} ${COURSES[map.id].play}`, { size: 18, color: '#c46a10' }),
+      text(this, cx, cy - 20, `在「${prev.name}」跑到 ${n(map.goal)} 分免費解鎖，或付 ${n(map.price)} 金幣（目前有 ${n(coins)}）。\n可以先試跑，不給金幣也不列入紀錄。`, { size: 19, wrap: 510 }),
       new Button(this, cx - 184, cy + 104, '取消', () => box.destroy(), { w: 160, color: 0x8f95c4 }),
       new Button(this, cx, cy + 104, '解鎖', unlock, { w: 160, color: coins < map.price ? 0xb9bdd6 : 0xffa032 }),
       new Button(this, cx + 184, cy + 104, '試跑', () => this.scene.start('Game', { map: map.id }), { w: 160 }),
@@ -76,10 +78,13 @@ export class MapSelectScene extends Phaser.Scene {
     const open = progress.data.maps.includes(map.id);
     const prev = MAPS[MAPS.indexOf(map) - 1];
     const best = progress.data.best[map.id];
+    const { stars } = map;
+    const { play } = COURSES[map.id];
     const card = this.add.container(x, y, [
       panel(this, 0, 0, CARD.w, CARD.h),
       text(this, 0, 23, map.name, { size: 20 }),
       text(this, 0, 53, !open ? `${prev.name} ${map.goal / 1000}k 分` : best ? `最高 ${best.toLocaleString('en-US')}` : '還沒跑過', { size: 15, color: best ? C.ink : '#8f95c4' }),
+      text(this, 0, -10, `${'★'.repeat(stars)} ${play}`, { size: 14, color: stars === 5 ? '#ffe06b' : C.white, stroke: 5 }),
       ...(open ? [this.medals(medalOn(progress.data, map.id))] : [text(this, 0, -44, '未解鎖', { size: 22, color: C.white, stroke: 8 }), text(this, 0, 79, '點我試跑', { size: 16, color: '#c46a10' })]),
     ]);
     list.add(card, CARD.h, {

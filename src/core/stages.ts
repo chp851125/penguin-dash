@@ -101,6 +101,8 @@ export class Draft {
   pits: [number, number][] = [];
   platforms: [number, number, number][] = [];
   food: Food[] = [];
+  /** 要二段跳飛過去的範圍，上面不能再架板子 */
+  solo: [number, number][] = [];
   lanes: Lane[] = [{ via: [] }];
   private asked = 0;
   /** accent：這張地圖的習慣。共用的地形在每張地圖各有偏好的寬度、高度、數量，不給就平均抽 */
@@ -176,8 +178,8 @@ export class Draft {
 
   /** 加一條岔路；swap 時它變成主線 */
   fork(low: Via[], high: Via[], prize: ItemKind = 'bigJelly'): void {
-    // 高的那條要跳上去、比較難，所以給金幣；也有些路段反過來
-    const swap = this.chance(0.35);
+    // 高的那條要跳上去、比較難，所以給金幣；也有些路段反過來，越後面越少，平常走的那條才會越來越忙
+    const swap = this.chance(this.hard > 1 ? 0.12 : 0.35);
     this.lanes = [{ via: swap ? high : low }, { via: swap ? low : high, treats: swap ? 'ooooc' : 'ooc', prize: swap ? 'bigJelly' : prize }];
   }
 

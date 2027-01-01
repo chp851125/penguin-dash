@@ -49,7 +49,8 @@ describe('固定關卡', () => {
       total[0] += rate(0, 12000);
       total[1] += rate(24000, 36000);
     }
-    expect(total[1]).toBeGreaterThan(total[0] * 1.05);
+    // 岔路兩邊的障礙都算在內，所以差距看起來比較小；照主線跑的差距在 walk.ts 檢查
+    expect(total[1]).toBeGreaterThan(total[0] * 1.02);
   });
 
   it('速度在金幣 2 倍時到頂，之後不再增加', () => {

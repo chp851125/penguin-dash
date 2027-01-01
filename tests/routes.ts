@@ -58,8 +58,9 @@ export function checkSignatures(part: number, parts: number): void {
 /** 每張地圖自己的跑法：和遊戲一樣，排出走不通的就放鬆一點重排，幾次內一定要走得通。分成數個測試檔平行執行 */
 export function checkPlays(part: number, parts: number): void {
   it.each(MAPS.filter((_, i) => i % parts === part).map((m) => [m.name, m] as const))('%s 的跑法都走得通', (_name, map) => {
-    const kinds: Part[] = ['main', 'side', ...(COURSES[map.id].script.includes('y') ? ['fork' as const] : [])];
-    for (const kind of kinds) {
+    const kinds: [Part, number][] = [['main', 0], ['side', 0], ...COURSES[map.id].forks.map((_, i): [Part, number] => ['fork', i])];
+    for (const [kind, turn] of kinds) {
+      const name = `${kind}${turn}`;
       const rng = makeRng(31);
       const count = { again: 0, slow: 0 };
       const looks = new Set<string>();
@@ -67,20 +68,20 @@ export function checkPlays(part: number, parts: number): void {
         for (let i = 0; i < 6; i++) {
           let main: Step[] | null = null;
           for (let tries = 0; !main && tries <= 4; tries++) {
-            const p = makePlay(map.id, kind, rng, hard + map.rank * 0.3, at / 60000, tries * 0.07);
+            const p = makePlay(map.id, kind, rng, hard + map.rank * 0.3, at / 60000, tries * 0.07, turn);
             main = routesOf(p, at, map.pace, map.top)[0];
             if (!main) { count.again += 1; continue; }
             looks.add(JSON.stringify([p.obstacles, p.pits, p.platforms, p.food]));
-            expect(Math.max(...main.map((s) => s.h)), `${kind} 太高`).toBeLessThan(470);
+            expect(Math.max(...main.map((s) => s.h)), `${name} 太高`).toBeLessThan(470);
             // 反應比較慢也過得去；檢查的時間格子很粗，容許極少數剛好卡在格子之間
             if (!solvable([p], paceAt(at, map.pace, map.top), lateAt(at))) count.slow += 1;
           }
-          expect(main, `${kind} ${at}`).not.toBeNull();
+          expect(main, `${name} ${at}`).not.toBeNull();
         }
       }
-      expect(looks.size, kind).toBe(SPOTS.length * 6);
-      expect(count.again, `${kind} 重排太多次`).toBeLessThanOrEqual(8);
-      expect(count.slow, `${kind} 太趕`).toBeLessThanOrEqual(1);
+      expect(looks.size, name).toBe(SPOTS.length * 6);
+      expect(count.again, `${name} 重排太多次`).toBeLessThanOrEqual(8);
+      expect(count.slow, `${name} 太趕`).toBeLessThanOrEqual(1);
     }
   }, 60000);
 }

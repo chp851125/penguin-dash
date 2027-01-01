@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { C } from '../art/Pen';
 import { COVER, GAME_WIDTH } from '../config';
-import { MEDALS, medalOn } from '../core/medals';
+import { medalOn, nextMedal } from '../core/medals';
 import { COURSES } from '../core/courses';
 import { MAPS, type MapDef } from '../core/maps';
 import { progress } from '../progress';
@@ -30,13 +30,7 @@ export class MapSelectScene extends Phaser.Scene {
     this.add.rectangle(COVER.x, -COVER.h, COVER.w, COVER.h + TOP, BACKGROUND).setOrigin(0).setInteractive();
     list.show(rowOf(MAPS.findIndex((m) => m.id === progress.data.map)));
     text(this, GAME_WIDTH / 2, 30, '選擇地圖', { size: 32 });
-    // 每張地圖的獎牌門檻都一樣，寫在標題下面
-    const legend = this.add.graphics();
-    MEDALS.forEach((medal, i) => {
-      const x = GAME_WIDTH / 2 + (i - 1) * 148;
-      drawMedal(legend, x - 58, 68, i + 1);
-      text(this, x - 42, 68, `${medal.name} ${medal.score.toLocaleString('en-US')}`, { size: 16, align: 'left' });
-    });
+    text(this, GAME_WIDTH / 2, 67, '最高分／下一面獎牌要幾分，每張地圖不同', { size: 16, color: '#6a6fa8' });
     new Button(this, 74, 42, '返回', () => this.scene.start('Title'), { w: 104, h: 44, size: 19, color: 0x8f95c4 });
     coinBadge(this);
   }
@@ -78,12 +72,14 @@ export class MapSelectScene extends Phaser.Scene {
     const open = progress.data.maps.includes(map.id);
     const prev = MAPS[MAPS.indexOf(map) - 1];
     const best = progress.data.best[map.id];
+    const next = nextMedal(map.id, best ?? 0);
+    const n = (v: number): string => v.toLocaleString('en-US');
     const { stars } = map;
     const { play } = COURSES[map.id];
     const card = this.add.container(x, y, [
       panel(this, 0, 0, CARD.w, CARD.h),
       text(this, 0, 23, map.name, { size: 20 }),
-      text(this, 0, 53, !open ? `${prev.name} ${map.goal / 1000}k 分` : best ? `最高 ${best.toLocaleString('en-US')}` : '還沒跑過', { size: 15, color: best ? C.ink : '#8f95c4' }),
+      text(this, 0, 53, !open ? `${prev.name} ${map.goal / 1000}k 分` : !best ? `${next!.name} ${n(next!.score)}` : next ? `${n(best)}／${n(next.score)}` : `最高 ${n(best)}`, { size: 15, color: best ? C.ink : '#8f95c4' }),
       text(this, 0, -10, `${'★'.repeat(stars)} ${play}`, { size: 14, color: stars === 5 ? '#ffe06b' : C.white, stroke: 5 }),
       ...(open ? [this.medals(medalOn(progress.data, map.id))] : [text(this, 0, -44, '未解鎖', { size: 22, color: C.white, stroke: 8 }), text(this, 0, 79, '點我試跑', { size: 16, color: '#c46a10' })]),
     ]);

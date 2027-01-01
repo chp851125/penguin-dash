@@ -3,7 +3,7 @@ import type { SaveData } from './save';
 import { MAX_LEVEL, PENGUIN_IDS, PENGUINS, type PenguinId, type Rarity } from './penguins';
 import { PETS, type PetId } from './pets';
 import { MAPS } from './maps';
-import { MEDALS, medalCount } from './medals';
+import { medalCount, medalsOf } from './medals';
 import { TREASURE_IDS } from './treasures';
 import { isSnack } from './skills';
 import type { Sim } from './sim';
@@ -127,7 +127,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   ...family('collect', 'treasures', (g) => `擁有 ${g} 件寶物`, (save) => count(save.treasures), [
     [3, '尋寶新手', { coins: 500 }], [TREASURE_IDS.length, '寶物館長', { coins: 5000 }]]),
   // 每張地圖各自的銅、銀、金牌
-  ...MAPS.flatMap((map) => MEDALS.map((medal, i): Achievement => ({
+  ...MAPS.flatMap((map) => medalsOf(map.id).map((medal, i): Achievement => ({
     id: `medal-${map.id}-${i + 1}`, group: 'map', name: `${map.name}・${medal.name}`, note: `在「${map.name}」拿到 ${n(medal.score)} 分`,
     goal: medal.score, reward: MEDAL_REWARD[i], now: (save) => save.best[map.id] ?? 0,
   }))),

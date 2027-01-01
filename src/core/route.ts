@@ -218,13 +218,13 @@ function safeBands(route: readonly Step[], terrain: Terrain): Map<number, [low: 
 }
 
 /** 沿著路線等距排點心：從起跳連到落地、蹲下的整段；純跑步的路段只留短短的連接 */
-export function snackLine(route: readonly Step[], gap: number, lead: number, terrain: Terrain): { x: number; h: number }[] {
+export function snackLine(route: readonly Step[], gap: number, lead: number, terrain: Terrain): { x: number; h: number; move: Step['move'] }[] {
   if (!route.length) return [];
   const bands = safeBands(route, terrain);
   const moves = route.filter((s) => s.move !== 'run' || s.h > 0);
   // 沒有障礙的喘息段就整段鋪
   const busy = (moves.length ? moves : route).map((s) => s.x);
-  const points: { x: number; h: number }[] = [];
+  const points: { x: number; h: number; move: Step['move'] }[] = [];
   let last: { x: number; h: number } | null = null;
   let k = 0;
   route.forEach((step, i) => {
@@ -236,7 +236,8 @@ export function snackLine(route: readonly Step[], gap: number, lead: number, ter
     const h = band ? Math.max(band[0], Math.min(band[1], own)) : own;
     // 間距沿著路線量，急速下墜時才不會稀稀落落看不出要往哪裡掉
     if (last && step.x < last.x + gap && Math.hypot(step.x - last.x, h - last.h) < gap * 1.3) return;
-    points.push(last = { x: step.x, h });
+    last = { x: step.x, h };
+    points.push({ x: step.x, h, move: step.move });
   });
   return points;
 }

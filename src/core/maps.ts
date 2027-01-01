@@ -18,6 +18,10 @@ export interface MapDef {
   /** 起跑速度、最高速度（倍率） */
   pace: number;
   top: number;
+  /** 金牌要幾分 */
+  gold: number;
+  /** 撞到障礙扣的體力倍率 */
+  sting: number;
   /** 開場暖身用的手排片段各類的權重；整張地圖怎麼跑在 courses.ts */
   weights: Partial<Record<Tag, number>>;
   trial?: Trial;
@@ -40,10 +44,21 @@ export type MapId = 'cupcake' | 'matcha' | 'beach' | 'maple' | 'snow' | 'night' 
 /** 雙層障礙每張地圖都有，出現的權重相同 */
 const STACK_WEIGHT = 3;
 
-/** 依星級的起跑速度與最高速度；困難的地圖過了 3,000 公尺還會繼續加速，到 6,000 公尺才停 */
-const PACE: Record<Stars, readonly [start: number, top: number]> = { 1: [1.15, MAX_PACE], 2: [1.2, MAX_PACE], 3: [1.3, MAX_PACE], 4: [1.5, 2.1], 5: [1.7, 2.4] };
+/** 依星級的起跑速度與最高速度；3 顆星以上過了 3,000 公尺還會繼續加速，到 6,000 公尺才停 */
+const PACE: Record<Stars, readonly [start: number, top: number]> = { 1: [1.25, MAX_PACE], 2: [1.35, MAX_PACE], 3: [1.5, 1.95], 4: [1.7, 2.2], 5: [1.85, 2.45] };
+/** 撞到障礙扣的體力倍率：越難的地圖越痛 */
+const STING: Record<Stars, number> = { 1: 1.15, 2: 1.25, 3: 1.35, 4: 1.5, 5: 1.6 };
 
-const LIST: readonly Omit<MapDef, 'rank' | 'pace' | 'top'>[] = [
+/** 每張地圖的金牌分數。用測試機器人（SSR、SR 各 5 級，沒帶寶物）一次都沒撞的分數往上加兩成，所以要跑得熟，再配好寶物和夥伴 */
+const GOLD: Record<MapId, number> = {
+  cupcake: 34000, matcha: 36000, beach: 34000, maple: 39000, snow: 49000, night: 35000,
+  jelly: 46000, volcano: 36000, cloudcity: 39000, galaxy: 34000, meadow: 34000, desert: 43000,
+  onsen: 43000, mushroom: 34000, toybox: 41000, castle: 48000, bakery: 47000, harbor: 38000,
+  jungle: 35000, crystal: 48000, circus: 56000, rainy: 58000, orchard: 60000, clock: 34000,
+  pumpkin: 42000, lab: 53000, music: 40000, rail: 44000, storm: 38000, wish: 49000,
+};
+
+const LIST: readonly Omit<MapDef, 'rank' | 'pace' | 'top' | 'sting' | 'gold'>[] = [
   { id: 'cupcake', name: '杯子蛋糕丘', stars: 1, note: '大片點心，偶爾跳一下', goal: 0, price: 0, weights: { jump: 5, slide: 3, pit: 2, foe: 3, mix: 1 },
     trial: { first: 700, every: 900, seconds: 10 } },
   { id: 'matcha', name: '抹茶森林', stars: 2, note: '三層樹屋，想走哪層都可以', goal: 3000, price: 500, weights: { platform: 8, foe: 2, pit: 1, jump: 1, slide: 1 },
@@ -106,7 +121,7 @@ const LIST: readonly Omit<MapDef, 'rank' | 'pace' | 'top'>[] = [
     trial: { first: 900, every: 700, seconds: 16 } },
 ];
 
-export const MAPS: readonly MapDef[] = LIST.map((m) => ({ ...m, rank: (m.stars - 1) / 4, pace: PACE[m.stars][0], top: PACE[m.stars][1], weights: { ...m.weights, stack: STACK_WEIGHT } }));
+export const MAPS: readonly MapDef[] = LIST.map((m) => ({ ...m, rank: (m.stars - 1) / 4, pace: PACE[m.stars][0], top: PACE[m.stars][1], sting: STING[m.stars], gold: GOLD[m.id], weights: { ...m.weights, stack: STACK_WEIGHT } }));
 
 export const mapById = (id: string): MapDef => MAPS.find((m) => m.id === id) ?? MAPS[0];
 

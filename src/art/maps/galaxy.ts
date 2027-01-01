@@ -25,17 +25,18 @@ const rocket = (p: Pen): void => {
 
 /** 10 彩虹銀河 */
 export const galaxyArt: MapArt = enrich({
-  sky: sky('#1d1b54', '#7a4fc0', (p) => {
-    [['#ff8fb5', 0], ['#ffcf7a', 22], ['#8ff0c8', 44], ['#86c5ff', 66]].forEach(([color, d]) => p.line(path(`M-40 ${230 + (d as number)}Q420 ${10 + (d as number)} 1000 ${190 + (d as number)}`), 24, color as string, 0.28));
-    stars(p, 90, '#ffffff');
-    dots(p, '#ffffff', 0.07, 2.4, 14);
+  sky: sky('#8f8ad8', '#efd6f2', (p) => {
+    [['#ff8fb5', 0], ['#ffcf7a', 22], ['#8ff0c8', 44], ['#86c5ff', 66]].forEach(([color, d]) => p.line(path(`M-40 ${230 + (d as number)}Q420 ${10 + (d as number)} 1000 ${190 + (d as number)}`), 24, color as string, 0.2));
+    // 整片夜空又深又亮點多會刺眼，所以用黃昏的淡紫色，星星也少一點
+    stars(p, 26, '#fff3d6');
+    dots(p, '#ffffff', 0.08, 2.4, 10);
   }),
   layers: [
-    hills('#4a3a9c', '#5a48b4', [[320, -40, 1.05, crystal('#6f5fd0', '#8f80ea')], [780, -96, 0.9, planet('#8a6fe0', '#a088f0', '#c9b8ff')], [1220, -36, 0.9, crystal('#6f5fd0', '#8f80ea')]]),
+    hills('#a59ce0', '#b3a9e8', [[320, -40, 1.05, crystal('#958be0', '#b0a8f0')], [780, -96, 0.9, planet('#a996ea', '#bcabf2', '#dccfff')], [1220, -36, 0.9, crystal('#958be0', '#b0a8f0')]]),
     { speed: 0.32, alpha: 0.88, art: scenery(230, [[130, -36, 1.05, planet('#ff9fb8', '#ffc0d0', '#ffe39a')], [400, 6, 1, crystal('#5fc9d6', '#a4f0ee')], [650, -10, 1.05, rocket], [900, -30, 0.95, planet('#7fd8c8', '#a8ecdd', '#ffb0c8')], [1130, 6, 1.1, crystal('#d08af0', '#efc0ff')]]) },
   ],
-  ground: ground({ top: '#ff9fd0', shade: '#ffd3ea', base: '#5a48b4', spot: '#4a3a9c', bands: ['#ffcf7a', '#8ff0c8'], deep: '#86c5ff', edge: 'drip' }),
-  pit: ['#2a2468', '#151238'],
+  ground: ground({ top: '#ff9fd0', shade: '#ffd3ea', base: '#8b7ad0', spot: '#7c6bc4', bands: ['#ffcf7a', '#8ff0c8'], deep: '#86c5ff', edge: 'drip' }),
+  pit: ['#4b4390', '#322b6b'],
   platform: { base: '#7fd8f0', top: '#e3fbff', dot: '#4aa8cc' },
   looks: {
     low: [
